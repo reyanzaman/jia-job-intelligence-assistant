@@ -150,7 +150,7 @@ function ListEditor({ k, items, onChange, errs }: { k: ListKey; items: Record<st
 
 /** The live preview. The first version loads via srcdoc; later versions are swapped into the same document,
  *  so the page never blanks, keeps its scroll position and just fades softly. Scripts stay blocked (sandbox). */
-function Paper({ html, updating }: { html: string; updating: boolean }) {
+function Paper({ html, updating, bar }: { html: string; updating: boolean; bar?: React.ReactNode }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [first, setFirst] = useState("");
   const latest = useRef("");
@@ -187,6 +187,8 @@ function Paper({ html, updating }: { html: string; updating: boolean }) {
   }, [fit, first]);
   return (
     <div className="cv-paper">
+      {bar && <div className="cv-bar">{bar}</div>}
+      <div className="cv-sheet">
       {first ? (
         <iframe ref={ref} srcDoc={first} sandbox="allow-same-origin" title="CV preview"
           onLoad={() => { shown.current = first; fit(); if (latest.current !== first) patch(latest.current); }} />
@@ -200,6 +202,7 @@ function Paper({ html, updating }: { html: string; updating: boolean }) {
           </motion.span>
         )}
       </AnimatePresence>
+      </div>
     </div>
   );
 }
@@ -425,6 +428,10 @@ export function CvBuilder() {
                 <Button onClick={tailor} disabled={!tailorJob || !!busy}><Icon name="sparkle" />Tailor</Button>
               </div>
               {busy === "tailor" && <Working label={tailorLabel} />}
+              <AnimatePresence>
+                {problem?.what === "tailor" && <Problem key="tailor" msg={problem.msg} onRetry={problem.retry} />}
+                {note && !problem && busy !== "tailor" && <motion.p key="note" className="small cv-note" role="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><Icon name="check" size={14} />{note}</motion.p>}
+              </AnimatePresence>
             </section>
           )}
 
@@ -503,18 +510,17 @@ export function CvBuilder() {
         </div>
 
         <div className="preview cv-side">
-          <div className="row spread cv-status">
-            <span className="small" aria-live="polite">
-              {save.s === "saving" ? <Working label="Saving…" /> : save.s === "saved" ? <span className="cv-saved"><Icon name="check" size={14} />Saved</span> : save.s === "error" ? <span className="err">Not saved yet</span> : " "}
-            </span>
-            {ats != null && <span className={`pill ${ats >= 85 ? "have" : ats >= 70 ? "miss" : "warn"} num`} title="How well an applicant tracking system can read the PDF">ATS score {ats}</span>}
-          </div>
           <AnimatePresence>
             {save.s === "error" && <Problem key="save" msg={`Your last edits aren't saved yet: ${save.msg} They're kept in this tab.`} onRetry={() => void saveNow()} />}
-            {problem && problem.what !== "load" && <Problem key={problem.what} msg={problem.msg} onRetry={problem.retry} />}
-            {note && !problem && busy !== "tailor" && <motion.p key="note" className="small cv-note" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><Icon name="check" size={14} />{note}</motion.p>}
+            {problem && problem.what !== "load" && (problem.what !== "tailor" || !jobs.length) && <Problem key={problem.what} msg={problem.msg} onRetry={problem.retry} />}
           </AnimatePresence>
-          <Paper html={html} updating={previewing && !!html} />
+          <Paper html={html} updating={previewing && !!html} bar={<>
+            <span className="cv-bar-state" aria-live="polite">
+              <b>Live preview</b>
+              {save.s === "saving" ? <Working label="Saving…" /> : save.s === "saved" ? <span className="cv-saved"><Icon name="check" size={14} />Saved</span> : save.s === "error" ? <span className="err">Not saved yet</span> : null}
+            </span>
+            {ats != null && <span className={`pill ${ats >= 85 ? "have" : ats >= 70 ? "miss" : "warn"} num`} title="How well an applicant tracking system can read the PDF">ATS score {ats}</span>}
+          </>} />
           <div className="cv-actions">
             {busy === "render" ? <span className="btn cv-wait"><Working label={renderLabel} /></span>
               : <Button variant={files ? "default" : "primary"} onClick={render} disabled={!!busy}><Icon name="file" />{files ? "Remake PDF + Word" : "Make PDF + Word"}</Button>}

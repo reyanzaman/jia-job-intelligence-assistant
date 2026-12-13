@@ -3,7 +3,7 @@
 /* ---- "Recommended" badge (interview mode tab, Answer by voice) ---- */
 .rec-badge {
   display: inline-flex; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: var(--r-pill);
-  font-size: 11px; font-weight: 700; line-height: 18px; letter-spacing: 0.01em; white-space: nowrap;
+  font-size: 0.8125rem; font-weight: 700; line-height: 20px; letter-spacing: 0.01em; white-space: nowrap;
   background: var(--mint-soft); color: var(--mint-ink);
 }
 .seg button .rec-badge { position: relative; z-index: 1; }
@@ -16,7 +16,7 @@
 .ar-seats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; border-top: 1px solid var(--line); padding-top: 20px; }
 .ar-rival { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; max-width: 92%; }
 .ar-bubble {
-  font-size: var(--t-13); line-height: 1.55; padding: 10px 14px; border-radius: 16px 16px 16px 4px;
+  font-size: 1rem; line-height: 1.55; padding: 10px 14px; border-radius: 16px 16px 16px 4px;
   background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-wrap;
 }
 .ar-bubble.me { justify-self: end; max-width: 80%; border-radius: 16px 16px 4px 16px; background: var(--brand); border-color: transparent; color: #fff; }
@@ -24,7 +24,7 @@
 .ar-thread { display: grid; gap: 6px; padding-left: 14px; border-left: 2px solid var(--line-2); }
 .ar-thread .ar-bubble.me { justify-self: start; }
 .ar-cut {
-  font-size: var(--t-13); padding: 8px 12px; border-radius: 12px; background: var(--amber-soft); color: var(--amber-ink);
+  font-size: 0.9375rem; line-height: 1.5; padding: 8px 12px; border-radius: 12px; background: var(--amber-soft); color: var(--amber-ink);
   overflow-wrap: anywhere; justify-self: start;
 }
 .ar-cut b { color: inherit; }
@@ -38,12 +38,54 @@
 .ar-challenge .textarea { min-height: 72px; }
 .ar-notes, .ar-tips { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; counter-reset: tip; }
 .ar-notes li { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); overflow-wrap: anywhere; }
-.ar-tips li { counter-increment: tip; display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: var(--t-13); color: var(--ink-2); overflow-wrap: anywhere; }
+.ar-tips li { counter-increment: tip; display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 0.9375rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .ar-tips li::before {
   content: counter(tip); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--brand-soft); color: var(--brand-ink); font-weight: 700; font-size: 12px;
+  background: var(--brand-soft); color: var(--brand-ink); font-weight: 700; font-size: 0.8125rem;
 }
 .ar-callout { display: grid; gap: 4px; padding: 12px; border-radius: 12px; background: var(--mint-soft); }
+.ar-who { display: block; font-size: 0.875rem; margin-bottom: 2px; }
+.ar-who span { color: var(--muted); font-weight: 500; }
+.ar-cut.peer { background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--line); }
+.ar-warn { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--amber-ink); }
+.ar-adj { display: inline-block; justify-self: start; font-size: 0.8125rem; font-weight: 600; padding: 2px 10px; border-radius: var(--r-pill); }
+.ar-adj.minus { background: var(--red-soft); color: var(--red-ink); }
+.ar-adj.plus { background: var(--mint-soft); color: var(--mint-ink); }
+.ar-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 10px; }
+.ar-part { display: grid; gap: 2px; min-width: 0; }
+.ar-w { color: var(--faint); }
+.ar-sig { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.ar-lead { margin: 0 0 4px; color: var(--ink-2); }
+.ar-feedback { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 0.875rem; color: var(--ink-2); }
+@media (max-width: 520px) { .ar-parts { grid-template-columns: 1fr; } }
+
+/* readable sizes inside the interviews: secondary text 14px, nothing under 13px */
+.iv-area .small { font-size: 0.875rem; }
+.iv-area .tiny { font-size: 0.8125rem; color: var(--muted); }
+
+/* a voice clip is still being made: the speaker "thinks" (dots on their seat) and a short label says so */
+.iv-thinking {
+  position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); z-index: 2; display: inline-flex; gap: 3px;
+  padding: 4px 7px; border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-1);
+}
+.iv-thinking i { width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--brand)); animation: iv-dot 1.1s infinite ease-in-out; }
+.iv-thinking i:nth-child(2) { animation-delay: 0.15s; }
+.iv-thinking i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes iv-dot { 0%, 80%, 100% { opacity: 0.3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.iv-voice-note { display: flex; justify-content: center; font-size: 0.875rem; color: var(--ink-2); }
+.iv-voice-note .cx-working { font-size: 0.875rem; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .iv-thinking i { animation: none; opacity: 0.8; } }
+
+/* a working button keeps its colours and shows a readable label next to its spinner */
+.btn.iv-busy .cx-working { color: inherit; font-size: inherit; font-weight: 600; }
+.btn.iv-busy { cursor: progress; }
+
+/* which selected jobs' interviews are done */
+.iv-progress { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--line); }
+.iv-progress .row { align-items: center; }
+.iv-state { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; font-weight: 600; }
+.iv-state.done { color: var(--mint-ink); }
+.iv-state.todo { color: var(--muted); }
 @media (max-width: 600px) {
   .ar-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
   .ar-rival { max-width: 100%; }

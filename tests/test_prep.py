@@ -6,7 +6,7 @@ import pymupdf
 
 from unlockd import cv as cvmod
 from unlockd.apply import JS_FIELDS, field_value, fill_page
-from unlockd.prep import clean_quiz, grade_mcq, project_files, prove
+from unlockd.prep import FINAL_STEP, clean_quiz, grade_mcq, milestones_left, prove, starter_files, starter_zip
 from unlockd.resume import DEFAULT_META, SHAPE, _clean, body_html, merge_tailored, preview_html, render, validate
 
 # --- a JSON Resume with hostile text
@@ -80,10 +80,28 @@ prove(S, "Power BI", "Published project https://github.com/aina/dash")
 assert S["profile"]["skills"] == {"sql": "Pip course checkpoint (score 80)", "python": "CV: Python scripts",
                                   "power bi": "Published project https://github.com/aina/dash"}
 
-# --- GitHub showcase page escapes project text
-files = project_files({"title": "Dash <img src=x onerror=alert(1)>", "template": "bi-dashboard", "skills": ["SQL"], "brief": "b",
-                       "steps": [{"title": "<i>t</i>", "detail": "d"}]}, "aina", "dash")
-assert "<img src=x" not in files["index.html"] and "&lt;i&gt;t" in files["index.html"] and "analysis.sql" in files
+# --- project starter: scaffolding only (README plan, folders, stubs with TODOs), never solution code
+import io as _io  # noqa: E402
+import zipfile as _zip  # noqa: E402
+
+pj = {"title": "Deployed REST API with auth and tests", "template": "rest-api", "skills": ["FastAPI", "pytest"], "brief": "b",
+      "steps": [{"title": "Get the data", "detail": "d"}, {"title": "Add auth", "detail": "d"}, FINAL_STEP],
+      "data": {"name": "data.gov.my", "url": "https://data.gov.my"}, "accept": ["Returns 401 without a token"], "ideas": ["Add a map"]}
+with _zip.ZipFile(_io.BytesIO(starter_zip(pj))) as z:
+    names = sorted(z.namelist())
+    print("starter zip:", names)
+    body = {n: z.read(n).decode() for n in names}
+root = "deployed-rest-api-with-auth-and-tests/"
+assert {root + f for f in ("README.md", "data/README.md", "src/main.py", "requirements.txt", "tests/test_main.py")} <= set(names)
+code = {n: b for n, b in body.items() if n.endswith((".py", ".js", ".sql", ".java"))}
+for n, b in code.items():  # every code line is a comment, a docstring, a signature or `pass`: no solution
+    lines = [x.strip() for x in b.splitlines() if x.strip() and not x.strip().startswith(("#", '"""', "Run:", "//", "--"))]
+    assert all(x in ("def main():", "pass", 'if __name__ == "__main__":', "main()") or x.endswith(".") for x in lines), (n, lines)
+assert "TODO 1: Get the data" in body[root + "src/main.py"] and "TODO 3" not in body[root + "src/main.py"]
+rd = body[root + "README.md"]
+assert "- [ ] **1. Get the data**" in rd and "## Make it yours" in rd and "- Add a map" in rd and "https://data.gov.my" in body[root + "data/README.md"]
+assert milestones_left(rd) == 3 and milestones_left(rd.replace("- [ ]", "- [x]")) == 0 and milestones_left("# mine") is None
+assert "NOTES.md" in starter_files({**pj, "template": "ux-case"})  # non-code projects get notes per milestone
 
 # --- form-field heuristics
 data = {"name": "Aina Rahman", "first": "Aina", "last": "Rahman", "email": "aina@example.com", "phone": "+60 12", "why": "Because",

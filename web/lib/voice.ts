@@ -34,11 +34,11 @@ export function stopSpeaking() {
   settle?.(); settle = null;
   const c = current; current = null; c?.pause();
   if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
-  talk(false);
+  talk(false); setVoice("idle");
 }
 
 // ---- who is talking, and how loud (drives the call tiles' speaking rings) ----
-type Speaker = { voice?: string; style?: string; gender?: "m" | "f" };
+type Speaker = { voice?: string; style?: string; gender?: "m" | "f"; noDevice?: boolean };
 let fallbackSpeaker: Speaker | null = null;
 /** The voice used when speak() is called without one (the one-to-one interviewer while their call is open). */
 export function setDefaultSpeaker(s: Speaker | null) { fallbackSpeaker = s; }
@@ -55,7 +55,23 @@ let buf: Uint8Array<ArrayBuffer> | null = null;
 let synthetic = false; // the device voice can't be measured: the level is simulated
 /** Route a TTS clip through an AnalyserNode so the page can show its real loudness. Only when the audio context is
  *  running: a suspended context would silence the clip. */
-async function measure(a: HTMLAudioElement) {
+let roomIn: ConvolverNode | null = null;
+/** A small meeting room, made in code: a short burst of decaying noise as the impulse (about 0.35 s, mostly early
+ *  reflections), mixed in quietly with the top end rolled off, so voices sound like people across a table, not a studio. */
+function room(c: AudioContext, out: AudioNode): ConvolverNode {
+  if (roomIn) return roomIn;
+  const len = Math.round(c.sampleRate * 0.35), ir = c.createBuffer(2, len, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2) * (i < c.sampleRate * 0.012 ? 0.3 : 1);
+  }
+  const conv = c.createConvolver(); conv.buffer = ir;
+  const tone = c.createBiquadFilter(); tone.type = "lowpass"; tone.frequency.value = 3800;
+  const wet = c.createGain(); wet.gain.value = 0.16;
+  conv.connect(tone); tone.connect(wet); wet.connect(out);
+  return (roomIn = conv);
+}
+async function measure(a: HTMLAudioElement, withRoom = false) {
   try {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
@@ -63,7 +79,9 @@ async function measure(a: HTMLAudioElement) {
     if (ctx.state !== "running") await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 150))]);
     if (ctx.state !== "running") return;
     if (!analyser) { analyser = ctx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = 0.6; analyser.connect(ctx.destination); buf = new Uint8Array(analyser.fftSize); }
-    ctx.createMediaElementSource(a).connect(analyser);
+    const src = ctx.createMediaElementSource(a);
+    src.connect(analyser);
+    if (withRoom) src.connect(room(ctx, analyser));
   } catch { /* no analyser: the ring just glows steadily */ }
 }
 /** Loudness of whatever is speaking now, 0..1. */
@@ -79,34 +97,73 @@ export function audioLevel(): number {
 let token = 0;
 const FEMALE = /female|zira|susan|hazel|samantha|karen|victoria|moira|tessa|fiona|aria|jenny|libby|sonia|natasha|heera|neerja|yasmin|clara|emma|ava|serena/i;
 const MALE = /\bmale|david|mark|george|daniel|alex|guy|ryan|ravi|james|thomas|fred|oliver|william|prabhat|wayne|brian|christopher|eric|roger/i;
-/** Speak text; resolves when finished or stopped. `voice` is a Gemini voice name for /api/tts and `style` a free-text
- *  speaking instruction ("soft, hesitant"); pitch/rate/voiceIndex vary the device-voice fallback so speakers differ. */
-export async function speak(text: string, onStart?: () => void, o: { voice?: string; style?: string; pitch?: number; rate?: number; voiceIndex?: number; gender?: "m" | "f" } = {}): Promise<void> {
+
+// ---- voice state, for loaders: "preparing" while a clip is being made, "text" when it failed and only the text shows ----
+export type VoiceState = "idle" | "preparing" | "speaking" | "text";
+let vstate: VoiceState = "idle";
+const vsubs = new Set<(s: VoiceState) => void>();
+function setVoice(s: VoiceState) { if (s !== vstate) { vstate = s; vsubs.forEach((f) => f(s)); } }
+/** Subscribe to the voice state (for "Arif is thinking…" loaders); returns the unsubscribe. */
+export function onVoice(f: (s: VoiceState) => void) { vsubs.add(f); f(vstate); return () => { vsubs.delete(f); }; }
+
+// ---- clips made ahead: the next lines are fetched while the current one plays ----
+/** The exact text a clip is made from (the server cleans it the same way: unlockd/llm.py speech_text). */
+const cleanText = (t: string) => t.replace(/[*_#`>]/g, "").trim().slice(0, 1200);
+const clips = new Map<string, Promise<Blob | null>>();
+const clipKey = (t: string, voice: string, style: string) => `${voice}|${style.trim()}|${cleanText(t)}`;
+function clip(text: string, voice: string, style: string): Promise<Blob | null> {
+  const k = clipKey(text, voice, style);
+  let p = clips.get(k);
+  if (!p) {
+    const once = () => Promise.race([api.tts(cleanText(text), voice, style), new Promise<null>((r) => setTimeout(() => r(null), 40000))]);
+    // a network blip is retried once; a 204 (the server tried every voice model) is not
+    p = once().catch(() => once()).catch(() => null);
+    p.then((b) => { if (!b) clips.delete(k); });
+    clips.set(k, p);
+    if (clips.size > 40) clips.delete(clips.keys().next().value as string);
+  }
+  return p;
+}
+/** Start fetching the clip for a line that will be spoken soon (same voice and style as the later speak() call). */
+export function prefetchVoice(text: string, voice = "", style = "") {
+  if (cleanText(text)) void clip(text, voice, style);
+}
+
+/** Speak text; resolves when finished or stopped (true when a real voice played). `voice` is a voice name for /api/tts and
+ *  `style` a free-text speaking instruction ("soft, hesitant"). With `noDevice` the robotic device voice is never used: if no
+ *  clip can be made, the state turns to "text" for a reading pause instead. pitch/rate/voiceIndex vary the device voice. */
+export async function speak(text: string, onStart?: () => void, o: { voice?: string; style?: string; pitch?: number; rate?: number; voiceIndex?: number; gender?: "m" | "f"; noDevice?: boolean; room?: boolean } = {}): Promise<boolean> {
   stopSpeaking();
   const mine = ++token;
   if (!o.voice && fallbackSpeaker) o = { ...fallbackSpeaker, ...o, voice: fallbackSpeaker.voice };
-  const clean = text.replace(/[*_#`>]/g, "").slice(0, 600);
-  if (!clean.trim()) return;
-  let blob: Blob | null = null;
-  try { blob = await api.tts(clean, o.voice ?? "", o.style ?? ""); } catch { blob = null; }
-  if (mine !== token) return;
+  const clean = cleanText(text);
+  if (!clean) return false;
+  setVoice("preparing");
+  const blob = await clip(text, o.voice ?? "", o.style ?? "");
+  if (mine !== token) return false;
   if (blob) {
     const a = new Audio(URL.createObjectURL(blob));
     current = a;
-    await measure(a);
-    if (mine !== token) return;
+    if (o.rate) a.playbackRate = Math.max(0.9, Math.min(1.1, o.rate)); // a person's own pace; pitch is kept
+    await measure(a, o.room);
+    if (mine !== token) return false;
     synthetic = !analyser;
     await new Promise<void>((ok) => {
       settle = ok;
       const end = () => { URL.revokeObjectURL(a.src); ok(); };
       a.onended = end; a.onerror = end; a.onpause = end;
-      a.onplaying = () => { if (mine === token) { talk(true); onStart?.(); } };
+      a.onplaying = () => { if (mine === token) { talk(true); setVoice("speaking"); onStart?.(); } };
       a.play().catch(end);
     });
-    if (mine === token) talk(false);
-    return;
+    if (mine === token) { talk(false); setVoice("idle"); }
+    return true;
   }
-  if (typeof speechSynthesis === "undefined") return;
+  if (o.noDevice || typeof speechSynthesis === "undefined") { // no robotic stand-in: give the reader time with the text
+    setVoice("text");
+    await new Promise<void>((ok) => { settle = ok; setTimeout(ok, Math.min(9000, 1500 + clean.length * 30)); });
+    if (mine === token) setVoice("idle");
+    return false;
+  }
   await new Promise<void>((ok) => {
     settle = ok;
     setTimeout(ok, 4000 + clean.length * 90); // some engines never fire onend
@@ -118,8 +175,9 @@ export async function speak(text: string, onStart?: () => void, o: { voice?: str
     const pick = en.length ? en : all;
     if ((o.voiceIndex != null || o.gender) && pick.length) u.voice = pick[(o.voiceIndex ?? 0) % pick.length];
     u.pitch = o.pitch ?? 1; u.rate = o.rate ?? 1;
-    u.onstart = () => { synthetic = true; talk(true); onStart?.(); }; u.onend = () => ok(); u.onerror = () => ok();
+    u.onstart = () => { synthetic = true; talk(true); setVoice("speaking"); onStart?.(); }; u.onend = () => ok(); u.onerror = () => ok();
     speechSynthesis.speak(u);
   });
-  if (mine === token) talk(false);
+  if (mine === token) { talk(false); setVoice("idle"); }
+  return false;
 }

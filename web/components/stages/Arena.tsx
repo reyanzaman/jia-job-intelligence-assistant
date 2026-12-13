@@ -5,7 +5,7 @@ import { api, ApiError, NotReadyError } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { friendly, usePip } from "@/lib/store";
 import type { Arena, ArenaCandidate, ArenaResult, PipState } from "@/lib/types";
-import { listen, speak, speechSupported, stopSpeaking } from "@/lib/voice";
+import { listen, onVoice, prefetchVoice, speak, speechSupported, stopSpeaking, type VoiceState } from "@/lib/voice";
 import { Waveform } from "../graphics/Waveform";
 import { Button } from "../ui/Button";
 import { ComingOnline } from "../ui/ComingOnline";
@@ -14,22 +14,25 @@ import { CountUp } from "../ui/CountUp";
 import { Icon } from "../ui/Icon";
 
 const COLORS: Record<string, string> = { user: "#5848e0", rival_strong: "#0e9a68", rival_peer: "#0a72c9", rival_talker: "#b06a00", interviewer: "#5a5a68" };
-const FALLBACK: Record<string, { pitch: number; rate: number; voiceIndex: number }> = {
-  interviewer: { pitch: 0.92, rate: 0.98, voiceIndex: 0 }, rival_strong: { pitch: 1.02, rate: 1.04, voiceIndex: 1 },
-  rival_peer: { pitch: 1.1, rate: 1, voiceIndex: 2 }, rival_talker: { pitch: 0.96, rate: 1.1, voiceIndex: 3 },
-};
+/** A button that is working: keeps its colours, shows a spinner and a readable label (never the washed-out disabled look). */
+const busy = (on: boolean) => (on ? { className: "loading iv-busy", disabled: true, "aria-busy": true } : {});
 const KIND: Record<string, string> = { behavioural: "Behavioural", technical: "Technical", situational: "Situational", why: "Motivation" };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const first = (n: string) => n.trim().split(/\s+/)[0] ?? n;
-type Person = { key: string; name: string; you?: boolean; voice?: string; gender?: "m" | "f"; face?: string; voice_style?: string };
+type Person = { key: string; name: string; you?: boolean; voice?: string; gender?: "m" | "f"; face?: string; voice_style?: string; rate?: number };
+/** What the interviewer says to the student: the CV lead-in, then the question (the server prepares the same clip). */
+const askedText = (q: { lead?: string; text: string }) => `${q.lead ?? ""} ${q.text}`.trim();
 type Phase = "idle" | "starting" | "sending" | "playback" | "review" | "judging";
+/** The interviewer as a speaker: the same voice and style the server used to prepare their clips. */
+const ivPerson = (a: Arena | null | undefined): Person => ({ key: "interviewer", name: a?.interviewer.name ?? "Interviewer", voice: a?.interviewer.voice || "Achird", gender: a?.interviewer.gender, face: a?.interviewer.face, voice_style: a?.interviewer.voice_style });
 
-function Seat({ c, speaking, answered, size = 64, label = true }: { c: { key: string; name: string; you?: boolean; face?: string }; speaking: boolean; answered?: boolean; size?: number; label?: boolean }) {
+function Seat({ c, speaking, thinking, answered, size = 64, label = true }: { c: { key: string; name: string; you?: boolean; face?: string }; speaking: boolean; thinking?: boolean; answered?: boolean; size?: number; label?: boolean }) {
   const reduce = useReducedMotion();
   const color = COLORS[c.key] ?? "#5848e0";
   return (
     <div style={{ display: "grid", justifyItems: "center", gap: 6, position: "relative", minWidth: 0 }}>
       <div style={{ position: "relative", width: size, height: size }}>
+        {thinking && <span className="iv-thinking" aria-hidden style={{ "--c": color } as React.CSSProperties}><i /><i /><i /></span>}
         {speaking && !reduce && (
           <motion.span aria-hidden style={{ position: "absolute", inset: 0, borderRadius: "50%", border: `3px solid ${color}` }}
             animate={{ scale: [1, 1.45], opacity: [0.8, 0] }} transition={{ duration: 1, repeat: Infinity }} />
@@ -39,14 +42,14 @@ function Seat({ c, speaking, answered, size = 64, label = true }: { c: { key: st
             background: `radial-gradient(circle at 35% 30%, color-mix(in srgb, ${color} 60%, white), ${color})`, boxShadow: speaking ? `0 0 0 4px color-mix(in srgb, ${color} 30%, transparent), var(--shadow-2)` : "var(--shadow-1)" }}>
           {c.face ? <img src={c.face} alt="" draggable={false} style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover" }} /> : c.name.trim()[0]?.toUpperCase()}
         </motion.span>
-        {answered && <span aria-label="answered" style={{ position: "absolute", right: -2, bottom: -2, width: 20, height: 20, borderRadius: "50%", background: "var(--mint)", color: "#fff", display: "grid", placeItems: "center", border: "2px solid var(--panel)" }}><Icon name="check" size={12} /></span>}
+        {answered && !thinking && <span aria-label="answered" style={{ position: "absolute", right: -2, bottom: -2, width: 20, height: 20, borderRadius: "50%", background: "var(--mint)", color: "#fff", display: "grid", placeItems: "center", border: "2px solid var(--panel)" }}><Icon name="check" size={12} /></span>}
       </div>
       {label && <b style={{ fontSize: 13, textAlign: "center", lineHeight: 1.2, overflowWrap: "anywhere" }}>{c.you && c.name !== "You" ? `${c.name} (you)` : c.name}</b>}
     </div>
   );
 }
 
-function Result({ a, onAgain, onApply, busy }: { a: Arena; onAgain: () => void; onApply: () => void; busy: boolean }) {
+function Result({ a, onAgain, onApply, onNext, nextLabel, busy: starting }: { a: Arena; onAgain: () => void; onApply: () => void; onNext?: () => void; nextLabel?: string; busy: boolean }) {
   const r = a.result as ArenaResult;
   const board = [...r.board].sort((x, y) => y.total - x.total);
   const winner = board[0];
@@ -71,7 +74,8 @@ function Result({ a, onAgain, onApply, busy }: { a: Arena; onAgain: () => void; 
       </motion.section>
 
       <section className="card pad-lg" aria-labelledby="lb-h">
-        <h3 id="lb-h" className="h4" style={{ marginBottom: 16 }}>Leaderboard</h3>
+        <h3 id="lb-h" className="h4" style={{ marginBottom: 4 }}>Leaderboard</h3>
+        {r.weights?.length ? <p className="tiny" style={{ marginBottom: 16 }}>Total = {r.weights.map((w) => `${w.label} ${Math.round(w.weight * 100)}%`).join(" + ")}, each out of 10. Content is the blind panel&apos;s score; delivery is mostly measured from what was said; composure counts stumbles and how follow-ups went.</p> : <div style={{ height: 12 }} />}
         <ol className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: 12 }}>
           {board.map((b, i) => (
             <motion.li key={b.key} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={stagger(i, 0.15)}
@@ -79,14 +83,25 @@ function Result({ a, onAgain, onApply, busy }: { a: Arena; onAgain: () => void; 
               <b className="h4 num" style={{ textAlign: "center" }}>{i + 1}</b>
               <div className="stack" style={{ gap: 6, minWidth: 0 }}>
                 <b>{b.name}{b.you && b.name !== "You" ? " (you)" : ""}{i === 0 ? " 👑" : ""}</b>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 6 }}>
+                {b.adjust?.map((x) => <span key={x.reason} className={`ar-adj ${x.points < 0 ? "minus" : "plus"}`}>{x.points > 0 ? "+" : "−"}{Math.abs(x.points)} · {x.reason}</span>)}
+                {b.parts?.length ? (
+                  <div className="ar-parts" aria-label={`Why ${b.name} scored ${b.total}`}>
+                    {b.parts.map((c) => (
+                      <div key={c.key} className="tiny ar-part">
+                        <span>{c.label} <span className="num">{c.score}</span><span className="ar-w"> · {Math.round(c.weight * 100)}%</span></span>
+                        <span className="progress" style={{ height: 6 }}><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: c.score / 10 }} transition={{ ...spring, duration: 0.9, delay: 0.3 + i * 0.15 }} style={{ background: COLORS[b.key] ?? "var(--brand)" }} /></span>
+                      </div>
+                    ))}
+                    <span className="tiny ar-sig">Panel: {b.criteria.map((c) => `${c.label} ${c.score}`).join(" · ")}{b.signals ? ` · measured: ${b.signals.words} words an answer, ${b.signals.per_min} fillers a minute${b.events?.length ? `, ${b.events.length} stumble${b.events.length > 1 ? "s" : ""}` : ""}` : ""}</span>
+                  </div>
+                ) : <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(110px, 1fr))", gap: 6 }}>
                   {b.criteria.map((c) => (
                     <div key={c.key} className="tiny" style={{ display: "grid", gap: 2 }}>
                       <span>{c.label} <span className="num">{c.score}</span></span>
                       <span className="progress" style={{ height: 6 }}><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: c.score / 10 }} transition={{ ...spring, duration: 0.9, delay: 0.3 + i * 0.15 }} style={{ background: COLORS[b.key] ?? "var(--brand)" }} /></span>
                     </div>
                   ))}
-                </div>
+                </div>}
               </div>
               <b className="h3"><CountUp to={b.total} decimals={1} /></b>
             </motion.li>
@@ -144,7 +159,8 @@ function Result({ a, onAgain, onApply, busy }: { a: Arena; onAgain: () => void; 
                 <div className="kpi"><b>{fillers}</b><span>fillers (um, like)</span></div>
                 <div className="kpi"><b>{words}</b><span>words in total</span></div>
               </div>
-              <p className="tiny">{wpm ? "130–160 words a minute sounds calm and clear." : "Answer by voice next time to get pace feedback."}</p>
+              {r.feedback?.length ? <ul className="ar-feedback">{r.feedback.map((f) => <li key={f}>{f}</li>)}</ul> : null}
+              <p className="tiny">{wpm ? "130–170 words a minute sounds calm and clear." : "Answer by voice next time to get pace and pause feedback."}</p>
             </section>
           )}
           <section className="card stack" aria-labelledby="sw-h">
@@ -160,15 +176,16 @@ function Result({ a, onAgain, onApply, busy }: { a: Arena; onAgain: () => void; 
         </div>
       </div>
       <div className="row">
-        <Button variant="primary" size="lg" onClick={onAgain} disabled={busy}>{busy ? <Working label="Seating a new panel…" /> : <><Icon name="play" />Practise again</>}</Button>
-        <Button size="lg" onClick={onApply}>Back to Apply<Icon name="arrow" /></Button>
+        {onNext && <Button variant="primary" size="lg" onClick={onNext} disabled={starting}><Icon name="play" />{nextLabel || "Next interview"}</Button>}
+        <Button variant={onNext ? "default" : "primary"} size="lg" onClick={onAgain} {...busy(starting)}>{starting ? <Working label="Seating a new panel…" /> : <><Icon name="reset" />Practise again</>}</Button>
+        <Button size="lg" variant={onNext ? "ghost" : "default"} onClick={onApply}>{r.you_won ? "Continue to apply" : "Continue to apply anyway"}<Icon name="arrow" /></Button>
       </div>
     </div>
   );
 }
 
 /** Competitive interview: the user and three AI rivals face one panel; code picks the winner. */
-export function ArenaPanel({ jobId }: { jobId: string }) {
+export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext?: () => void; nextLabel?: string }) {
   const { state, setState, go, setMood } = usePip();
   const a = state?.arena && state.arena.job_id === jobId ? state.arena : null;
   const [phase, setPhase] = useState<Phase>("idle");
@@ -178,6 +195,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
   const [text, setText] = useState("");
   const [sound, setSound] = useState(true);
   const [listening, setListening] = useState(false);
+  const [failed, setFailed] = useState(false);  // a server call failed (not a mic error): offer "Send again"
   const [speaker, setSpeaker] = useState<string | null>(null);
   const [review, setReview] = useState(-1); // round shown in playback/review
   const [shown, setShown] = useState(0); // rivals revealed in the current playback
@@ -186,7 +204,11 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
   const [probe, setProbe] = useState(""); // the interviewer cut in on the user's answer
   const [asking, setAsking] = useState<{ key: string; text: string; busy: boolean } | null>(null);
   const [reply, setReply] = useState({ text: "", busy: false });
-  const spokenRef = useRef<{ t0: number; secs: number | null; spoken: boolean }>({ t0: 0, secs: null, spoken: false });
+  const [confirmSkip, setConfirmSkip] = useState(false); // the one-line warning before declining a rival's question
+  const [peerShown, setPeerShown] = useState(false); // this round's rival-to-rival question is on screen
+  const [vs, setVs] = useState<VoiceState>("idle");
+  useEffect(() => onVoice(setVs), []);
+  const spokenRef = useRef<{ t0: number; secs: number | null; spoken: boolean; last?: number; silences?: number }>({ t0: 0, secs: null, spoken: false });
   const stopRef = useRef<() => void>(() => {});
   const cut = useRef<() => void>(() => {}); // ends whatever line is being spoken, right now
   const skip = useRef<"none" | "one" | "all">("none");
@@ -201,7 +223,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
 
   /** Calls the server; a busy AI (503/502/network) is retried three times with a visible label before asking the user. */
   const call = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | null> => {
-    setErr("");
+    setErr(""); setFailed(false);
     for (let i = 0; ; i++) {
       try { const r = await fn(); setRetrying(""); return r; }
       catch (e) {
@@ -209,14 +231,15 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
         if (busy && i < 3 && alive.current) { setRetrying(`AI is busy, retrying (${i + 1} of 3)…`); await wait(2500 * (i + 1)); continue; }
         setRetrying("");
         if (e instanceof NotReadyError) setOff(true);
-        else setErr(busy ? "The AI is still busy. Nothing is lost: press the button again in a moment." : friendly(e));
+        else setFailed(true), setErr(busy ? "The AI is still busy. Nothing is lost: press the button again in a moment." : friendly(e));
         return null;
       }
     }
   }, []);
   const save = useCallback((s: PipState | null) => { if (s && alive.current) setState(s); return s; }, [setState]);
 
-  const say = useCallback((p: Person, line: string) => new Promise<void>((resolve) => {
+  /** One person speaks one line. `style` is this round's voice instruction for them (their mood in this answer). */
+  const say = useCallback((p: Person, line: string, style?: string) => new Promise<void>((resolve) => {
     let done = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const fin = () => { if (done) return; done = true; clearTimeout(timer); if (alive.current) { setSpeaker(null); setMood("idle"); } resolve(); };
@@ -224,10 +247,13 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
     cut.current = () => { stopSpeaking(); fin(); };
     if (!alive.current || !line.trim()) { fin(); return; }
     setSpeaker(p.key);
-    if (soundRef.current) { setMood("speaking"); speak(line, undefined, { voice: p.voice, style: p.voice_style, gender: p.gender, ...FALLBACK[p.key] }).then(fin, fin); }
+    if (soundRef.current) {
+      // a short, uneven gap before each speaker, as in a real room (250-700 ms; see unlockd/arena.py [8])
+      timer = setTimeout(() => { if (!done) speak(line, () => setMood("speaking"), { voice: p.voice, style: style || p.voice_style, rate: p.rate, room: true, noDevice: true }).then(fin, fin); }, 250 + Math.random() * 450);
+    }
     else timer = setTimeout(fin, Math.min(6000, 900 + line.length * 22));
   }), [setMood]);
-  const interviewer: Person = useMemo(() => ({ key: "interviewer", name: a?.interviewer.name ?? "Interviewer", voice: a?.interviewer.voice || "Achird", gender: a?.interviewer.gender, face: a?.interviewer.face, voice_style: a?.interviewer.voice_style }), [a?.interviewer]);
+  const interviewer: Person = useMemo(() => ivPerson(a), [a]);
 
   // Ask the current question aloud whenever a new one appears.
   const asked = useRef("");
@@ -236,7 +262,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
     if (!a || !q || asked.current === `${a.job_id}-${a.turn}-${a.questions.length}`) return;
     asked.current = `${a.job_id}-${a.turn}-${a.questions.length}`;
     setElapsed(0); setProbe("");
-    void say(interviewer, q.text);
+    void say(interviewer, askedText(q));
   }, [a, q, say, interviewer]);
   useEffect(() => {
     if (!q) return;
@@ -249,24 +275,53 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
     const round = arena.rounds[idx];
     if (!round) return;
     const rv = arena.candidates.filter((c) => !c.you) as Person[];
-    const iv: Person = { key: "interviewer", name: arena.interviewer.name, voice: arena.interviewer.voice, gender: arena.interviewer.gender };
+    const iv = ivPerson(arena);
+    const who = (k: string) => rv.find((r) => r.key === k);
+    // Fetch every clip of the round now, in speaking order: each one downloads while the one before it plays.
+    const st = (k: string) => round.voice?.[k] || who(k)?.voice_style || ""; // this round's mood for each rival
+    if (soundRef.current) {
+      for (const r of rv) {
+        const rp = round.repeats?.[r.key];
+        if (rp) { prefetchVoice(rp.ask, r.voice, st(r.key)); prefetchVoice(rp.again, iv.voice, iv.voice_style); }
+        prefetchVoice(round.answers[r.key] ?? "", r.voice, st(r.key));
+        const p = round.probes?.[r.key];
+        if (p) { prefetchVoice(p.q, iv.voice, iv.voice_style); prefetchVoice(p.a, r.voice, st(r.key)); }
+      }
+      const pe = round.peer;
+      if (pe) { prefetchVoice(pe.q, who(pe.from)?.voice, st(pe.from)); prefetchVoice(pe.a, who(pe.to)?.voice, st(pe.to)); }
+      const nextQ = arena.questions[idx + 1];
+      if (nextQ) prefetchVoice(askedText(nextQ), iv.voice, iv.voice_style);
+    }
     skip.current = "none";
-    setReview(idx); setShown(0); setProbeAt(-1); setAsking(null); setPhase("playback");
+    setReview(idx); setShown(0); setProbeAt(-1); setPeerShown(false); setAsking(null); setConfirmSkip(false); setPhase("playback");
     const live = () => my === runId.current && skip.current !== "all";
     for (let i = 0; i < rv.length && live(); i++) {
       skip.current = "none";
       setShown(i + 1);
-      await say(rv[i], round.answers[rv[i].key] ?? "");
+      const rp = round.repeats?.[rv[i].key];
+      if (rp) { // "Sorry, could you repeat the question?" (decided in code), then the answer
+        await say(rv[i], rp.ask, st(rv[i].key));
+        if (live() && skip.current === "none") await say(iv, rp.again);
+      }
+      if (live() && skip.current === "none") await say(rv[i], round.answers[rv[i].key] ?? "", st(rv[i].key));
       const p = round.probes?.[rv[i].key];
       if (p && live() && skip.current === "none") {
         setProbeAt(i);
         await say(iv, p.q);
-        if (live() && skip.current === "none") await say(rv[i], p.a);
+        if (live() && skip.current === "none") await say(rv[i], p.a, st(rv[i].key));
       }
+    }
+    const pe = round.peer;
+    const pf = pe && who(pe.from), pt = pe && who(pe.to);
+    if (pe && pf && pt && live()) {
+      skip.current = "none";
+      setPeerShown(true);
+      await say(pf, pe.q, st(pe.from));
+      if (live() && skip.current === "none") await say(pt, pe.a, st(pe.to));
     }
     if (my !== runId.current) return;
     skip.current = "none";
-    setShown(99); setProbeAt(99); setPhase("review");
+    setShown(99); setProbeAt(99); setPeerShown(true); setPhase("review");
   }, [say]);
 
   const skipOne = () => { skip.current = "one"; cut.current(); };
@@ -275,7 +330,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
   const start = async () => {
     runId.current++; cut.current(); stopSpeaking();
     setPhase("starting"); asked.current = ""; setReview(-1); setText(""); setProbe("");
-    save(await call(() => api.arenaStart(jobId)));
+    prefetchQ(save(await call(() => api.arenaStart(jobId))));
     setPhase("idle");
   };
 
@@ -294,7 +349,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
     const idx = a.turn;
     const meta = spokenRef.current;
     setPhase("sending");
-    const s = await call(() => api.arenaAnswer(ans, meta.spoken ? meta.secs : null, meta.spoken, !!probe));
+    const s = await call(() => api.arenaAnswer(ans, meta.spoken ? meta.secs : null, meta.spoken, !!probe, meta.spoken ? meta.silences ?? 0 : 0));
     if (!s?.arena) { setPhase("idle"); return; } // busy: the typed answer stays in the box
     save(s);
     if (s.probe) { // the interviewer cuts in: keep the answer, let the user add to it
@@ -312,8 +367,12 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
     cut.current();
     setListening(true); setMood("listening");
     const base = text ? text.trim() + " " : "";
-    spokenRef.current = { t0: performance.now(), secs: null, spoken: true };
+    const prev = spokenRef.current.spoken ? spokenRef.current.silences ?? 0 : 0; // a second take adds to the first
+    spokenRef.current = { t0: performance.now(), secs: null, spoken: true, last: performance.now(), silences: prev };
     stopRef.current = listen((t, fin) => {
+      const now = performance.now(), m = spokenRef.current;
+      if (now - (m.last ?? now) > 3000) m.silences = (m.silences ?? 0) + 1; // a pause over 3 s mid-answer
+      m.last = now;
       setText(base + t);
       if (fin) spokenRef.current.secs = Math.round((performance.now() - spokenRef.current.t0) / 100) / 10;
     }, (e) => { setListening(false); setMood("idle"); if (e) setErr(e); });
@@ -331,12 +390,16 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
     const ex = s.arena.rounds[s.arena.rounds.length - 1]?.asks?.find((x) => x.to === c.key);
     if (ex) void say(c, ex.a);
   };
+  const prefetchQ = (s: PipState | null) => { const x = s?.arena; if (x && soundRef.current && x.questions[x.turn]) { const iv = ivPerson(x); prefetchVoice(askedText(x.questions[x.turn]), iv.voice, iv.voice_style); } };
 
   const sendReply = async (declined: boolean) => {
     if (reply.busy) return;
+    if (declined && !confirmSkip) { setConfirmSkip(true); return; } // warn once first: declining costs points
+    cut.current();
     setReply((r) => ({ ...r, busy: true }));
     const s = save(await call(() => api.arenaReply(declined ? "" : reply.text)));
     setReply(s ? { text: "", busy: false } : (r) => ({ ...r, busy: false }));
+    if (s) setConfirmSkip(false);
   };
 
   // A rival's question for the user is written in the background: poll until it is ready (or quietly gone).
@@ -368,6 +431,14 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
   }, [a?.status, phase, review, judge]);
 
   const sendLabel = useCycle(["Sending your answer…", "Rivals are finishing their answers…", "Almost there…"], phase === "sending", 2600);
+  const startLabel = useCycle(["Seating the panel…", "Writing four questions for this job…", "Briefing your three rivals…", "Almost ready…"], phase === "starting", 2600);
+  const preparing = vs === "preparing" && !!speaker; // a voice clip is still being made: that person is "thinking"
+  const nameOf = (k: string | null) => (k === "interviewer" ? a?.interviewer.name : a?.candidates.find((c) => c.key === k)?.name) ?? "";
+  const voiceNote = sound && speaker && (preparing || vs === "text") ? (
+    <div className="iv-voice-note" role="status" aria-live="polite">
+      {preparing ? <Working label={`${first(nameOf(speaker))} is thinking…`} /> : <span>Voice unavailable for this line: read it on screen.</span>}
+    </div>
+  ) : null;
   const judgeLabel = useCycle(["Reading all four transcripts…", "Scoring each answer blind…", "Weighing follow-ups and questions…", "Adding up the totals…"], phase === "judging", 3500);
 
   if (off) return <ComingOnline what="The competitive interview" />;
@@ -382,15 +453,15 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
           ))}
         </div>
         <h3 className="h3">Four candidates. One offer.</h3>
-        <p className="sub" style={{ maxWidth: 560 }}>You and three AI rivals with similar profiles answer the same four questions from a strict interviewer. You can question the rivals after they answer. A blind panel scores everyone, and code picks the winner.</p>
-        <p className="tiny">4 questions · about 16 minutes · answering by voice is recommended</p>
-        <Button variant="primary" size="lg" onClick={start} disabled={phase === "starting"}>{phase === "starting" ? <Working label={retrying || "Seating the panel…"} /> : <><Icon name="play" />Enter the panel room</>}</Button>
+        <p className="sub" style={{ maxWidth: 560 }}>You and three AI rivals answer the same four questions. Candidates may question each other. A blind panel scores everyone; code picks the winner.</p>
+        <p className="small">4 questions · about 16 minutes · voice answers recommended</p>
+        <Button variant="primary" size="lg" onClick={start} {...busy(phase === "starting")}>{phase === "starting" ? <Working label={retrying || startLabel} /> : <><Icon name="play" />Enter the panel room</>}</Button>
         {err && <p className="err" role="alert">{err}</p>}
       </div>
     );
   }
   if (a.status === "done" && a.result && phase !== "playback" && phase !== "review") {
-    return <Result a={a} onAgain={start} onApply={() => go("apply")} busy={phase === "starting"} />;
+    return <Result a={a} onAgain={start} onApply={() => go("apply")} onNext={onNext} nextLabel={nextLabel} busy={phase === "starting"} />;
   }
 
   const inRound = (phase === "playback" || phase === "review") && !!cur;
@@ -404,8 +475,8 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
   const last = a.status !== "answering";
 
   return (
-    <div className="stack">
-      <section className="card pad-lg stack" aria-label="Panel room" style={{ background: "radial-gradient(120% 80% at 50% 0%, var(--brand-soft), var(--panel) 60%)", gap: 24 }}>
+    <div className="stack iv-area">
+      <section className="card pad-lg stack ar-room" aria-label="Panel room" style={{ background: "radial-gradient(120% 80% at 50% 0%, var(--brand-soft), var(--panel) 60%)", gap: 24 }}>
         <div className="row spread" style={{ alignItems: "center" }}>
           <div className="small" style={{ minWidth: 0 }}><b style={{ color: "var(--ink)" }}>{a.title}</b> · {a.company}{a.where ? ` · ${a.where}` : ""}</div>
           <div className="row tight" style={{ alignItems: "center" }}>
@@ -417,12 +488,13 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
           </div>
         </div>
         <div style={{ display: "grid", justifyItems: "center", gap: 8 }}>
-          <Seat c={{ key: "interviewer", name: a.interviewer.name, face: a.interviewer.face }} speaking={speaker === "interviewer"} size={72} />
+          <Seat c={{ key: "interviewer", name: a.interviewer.name, face: a.interviewer.face }} speaking={speaker === "interviewer" && !preparing} thinking={speaker === "interviewer" && preparing} size={72} />
           <span className="tiny">{a.interviewer.title} · interviewer</span>
           <AnimatePresence mode="wait">
             <motion.blockquote key={question?.text} initial={{ opacity: 0, y: 10, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -10 }} transition={spring}
               aria-live="polite" className="ar-question">
               <span className="pill brand" style={{ marginBottom: 8 }}>{KIND[question?.kind] ?? "Question"}</span>
+              {question?.lead && !inRound && <p className="small ar-lead">{question.lead}</p>}
               <p className="h4" style={{ fontWeight: 600 }}>{question?.text}</p>
             </motion.blockquote>
           </AnimatePresence>
@@ -430,13 +502,14 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
         <div className="ar-seats">
           {[user as ArenaCandidate, ...rivals].map((c) => (
             <div key={c.key} title={c.background ? `${c.background} · ${c.months ?? 0} months · ${(c.skills ?? []).join(", ")}` : undefined} style={{ display: "grid", justifyItems: "center", gap: 4, minWidth: 0 }}>
-              <Seat c={c} speaking={speaker === c.key || (c.you === true && listening)} answered={inRound ? answeredKeys.has(c.key) : undefined} size={56} />
+              <Seat c={c} speaking={(speaker === c.key && !preparing) || (c.you === true && listening)} thinking={speaker === c.key && preparing} answered={inRound ? answeredKeys.has(c.key) : undefined} size={56} />
               <span className="tiny" style={{ textAlign: "center", lineHeight: 1.3 }}>
                 {c.persona?.vibe ? `${c.persona.vibe} · ` : ""}{c.months ?? 0} mo · {(c.skills ?? []).slice(0, 2).join(", ") || "your skills"}
               </span>
             </div>
           ))}
         </div>
+        {!inRound && voiceNote}
       </section>
 
       {inRound ? (
@@ -445,7 +518,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
             {cur!.probes?.user && <div className="ar-cut"><b>{first(a.interviewer.name)} cut in:</b> {cur!.probes.user.q}</div>}
             <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} className="ar-bubble me">{cur!.answers.user}</motion.div>
             {cur!.challenge?.a != null && chFrom && (
-              <div className="ar-thread"><span className="ar-cut"><b>{first(chFrom.name)} asked you:</b> {cur!.challenge.q}</span><div className="ar-bubble me">{cur!.challenge.a}</div></div>
+              <div className="ar-thread"><span className="ar-cut"><b>{first(chFrom.name)} asked you:</b> {cur!.challenge.q}</span>{cur!.challenge.declined ? <span className="ar-adj minus">You skipped this question</span> : <div className="ar-bubble me">{cur!.challenge.a}</div>}</div>
             )}
             <AnimatePresence>
               {rivals.slice(0, shown).map((c, i) => {
@@ -454,10 +527,10 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
                 const canAsk = phase === "review" && !ex && asksLeft > 0 && !pendingCh;
                 return (
                   <motion.div key={c.key} initial={{ opacity: 0, x: -16, scale: 0.98 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={spring} className="ar-rival">
-                    <Seat c={{ key: c.key, name: c.name, face: c.face }} speaking={speaker === c.key} size={36} label={false} />
+                    <Seat c={{ key: c.key, name: c.name, face: c.face }} speaking={speaker === c.key && !preparing} thinking={speaker === c.key && preparing} size={36} label={false} />
                     <div className="stack" style={{ gap: 6, minWidth: 0 }}>
                       <div className="ar-bubble" style={{ borderColor: `color-mix(in srgb, ${COLORS[c.key]} 35%, var(--line))` }}>
-                        <b style={{ color: COLORS[c.key], display: "block", fontSize: 12 }}>{c.name}{c.persona?.vibe ? <span className="tiny"> · {c.persona.vibe}</span> : null}</b>{cur!.answers[c.key]}
+                        <b className="ar-who" style={{ color: COLORS[c.key] }}>{c.name}{c.persona?.vibe ? <span> · {c.persona.vibe}</span> : null}</b>{cur!.answers[c.key]}
                       </div>
                       {p && probeAt >= i && (
                         <div className="ar-thread">
@@ -476,7 +549,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
                           <label className="sr-only" htmlFor={`ask-${c.key}`}>Your question for {c.name}</label>
                           <input id={`ask-${c.key}`} className="input" autoFocus maxLength={300} value={asking.text} disabled={asking.busy}
                             placeholder={`Ask ${first(c.name)} one short question`} onChange={(e) => setAsking({ ...asking, text: e.target.value })} />
-                          <Button size="sm" variant="primary" type="submit" disabled={asking.busy || asking.text.trim().length < 5}>{asking.busy ? <Working label={retrying || `${first(c.name)} is thinking…`} /> : "Ask"}</Button>
+                          <Button size="sm" variant="primary" type="submit" disabled={!asking.busy && asking.text.trim().length < 5} {...busy(asking.busy)}>{asking.busy ? <Working label={retrying || `${first(c.name)} is thinking…`} /> : "Ask"}</Button>
                           <Button size="sm" variant="ghost" onClick={() => setAsking(null)} disabled={asking.busy}>Cancel</Button>
                         </form>
                       ) : canAsk && !asking ? (
@@ -489,20 +562,32 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
                 );
               })}
             </AnimatePresence>
-            {ch && chFrom && ch.status === "running" && <div className="ar-cut"><Working label={`${first(chFrom.name)} raises a hand…`} /></div>}
+            {cur!.peer && peerShown && (() => {
+              const pe = cur!.peer!; const f = rivals.find((r) => r.key === pe.from); const t = rivals.find((r) => r.key === pe.to);
+              return f && t ? (
+                <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring} className="ar-thread" aria-label={`${f.name} questions ${t.name}`}>
+                  <span className="ar-cut peer"><b>{first(f.name)} asks {first(t.name)}:</b> {pe.q}</span>
+                  <div className="ar-bubble"><b className="ar-who" style={{ color: COLORS[t.key] }}>{t.name}</b>{pe.a}</div>
+                </motion.div>
+              ) : null;
+            })()}
+            {ch && chFrom && ch.status === "running" && <div className="ar-cut"><Working label={`${first(chFrom.name)} wants to ask you something…`} /></div>}
             {ch && chFrom && ch.status === "ready" && ch.a == null && (
               <motion.form initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="ar-challenge" onSubmit={(e) => { e.preventDefault(); void sendReply(false); }}>
                 <b>{chFrom.name} turns to you:</b>
                 <p className="small" style={{ color: "var(--ink)" }}>&ldquo;{ch.q}&rdquo;</p>
                 <label className="sr-only" htmlFor="ch-reply">Your reply to {chFrom.name}</label>
-                <textarea id="ch-reply" className="textarea" rows={3} maxLength={800} value={reply.text} disabled={reply.busy} onChange={(e) => setReply({ ...reply, text: e.target.value })} placeholder="Reply calmly. The panel hears this too." />
+                <textarea id="ch-reply" className="textarea" rows={3} maxLength={800} value={reply.text} disabled={reply.busy} onChange={(e) => { setReply({ ...reply, text: e.target.value }); if (speaker === chFrom.key) cut.current(); }} placeholder="Reply calmly. The panel hears this too." />
+                {confirmSkip && <p className="ar-warn" role="alert"><Icon name="alert" size={16} />Skipping may cost you points with the panel.</p>}
                 <div className="row">
-                  <Button size="sm" variant="primary" type="submit" disabled={reply.busy || reply.text.trim().split(/\s+/).length < 2}>{reply.busy ? <Working label={retrying || "Sending…"} /> : "Reply"}</Button>
-                  <Button size="sm" variant="ghost" onClick={() => sendReply(true)} disabled={reply.busy}>Decline to answer</Button>
+                  <Button size="sm" variant="primary" type="submit" disabled={!reply.busy && reply.text.trim().split(/\s+/).length < 2} {...busy(reply.busy)}>{reply.busy ? <Working label={retrying || "Sending…"} /> : "Reply"}</Button>
+                  <Button size="sm" variant={confirmSkip ? "danger" : "ghost"} onClick={() => sendReply(true)} disabled={reply.busy}>{confirmSkip ? "Skip anyway" : "Skip this question"}</Button>
+                  {confirmSkip && <Button size="sm" variant="ghost" onClick={() => setConfirmSkip(false)} disabled={reply.busy}>Answer instead</Button>}
                 </div>
               </motion.form>
             )}
           </div>
+          {voiceNote}
           <div className="row" style={{ alignItems: "center" }}>
             {phase === "playback" ? (
               <>
@@ -514,7 +599,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
                 <Button variant="primary" disabled={!!pendingCh || !!asking?.busy} onClick={() => { cut.current(); setAsking(null); setReview(-1); if (last) void judge(); else setPhase("idle"); }}>
                   {last ? <>See the panel&apos;s verdict<Icon name="arrow" /></> : <>Next question<Icon name="arrow" /></>}
                 </Button>
-                <span className="tiny">{pendingCh ? "Answer the question first, or decline it." : asksLeft > 0 ? `You can question each rival once a round · ${asksLeft} question${asksLeft === 1 ? "" : "s"} left` : "No questions left for the rivals."}</span>
+                <span className="small">{pendingCh ? "Answer the question first, or skip it." : asksLeft > 0 ? `You can question each rival once a round · ${asksLeft} question${asksLeft === 1 ? "" : "s"} left` : "No questions left for the rivals."}</span>
               </>
             )}
           </div>
@@ -551,7 +636,7 @@ export function ArenaPanel({ jobId }: { jobId: string }) {
                 <Icon name="mic" />{listening ? "Stop" : "Answer by voice"}{!listening && <span className="rec-badge">Recommended</span>}
               </Button>
             )}
-            <Button variant="primary" onClick={send} disabled={!text.trim() || phase === "sending"}>{phase === "sending" ? <Working label={retrying || sendLabel} /> : <><Icon name="send" />{err ? "Send again" : "Send answer"}</>}</Button>
+            <Button variant="primary" onClick={send} disabled={!text.trim() && phase !== "sending"} {...busy(phase === "sending")}>{phase === "sending" ? <Working label={retrying || sendLabel} /> : <><Icon name="send" />{failed ? "Send again" : "Send answer"}</>}</Button>
             {speaker === "interviewer" && <Button size="sm" variant="ghost" onClick={() => cut.current()}>Skip the reading</Button>}
           </div>
           {err && <p className="err" role="alert">{err}</p>}

@@ -4,8 +4,8 @@ import { motion, useReducedMotion } from "motion/react";
 /** The four seats. Names come from the course (random, local to the user's country); these are fallbacks. */
 export const CAST = [
   { id: "maya", title: "Counsellor", name: "Maya", role: "Teacher", color: "#5848e0" },
-  { id: "arif", title: "Candidate", name: "Arif", role: "Confident", color: "#0e9a68" },
-  { id: "lin", title: "Candidate", name: "Lin", role: "Careful", color: "#b06a00" },
+  { id: "arif", title: "Candidate", name: "Arif", role: "Confident", color: "#0b8c5e" },
+  { id: "lin", title: "Candidate", name: "Lin", role: "Careful", color: "#a86400" },
   { id: "sam", title: "Reviewer", name: "Sam", role: "Reviewer", color: "#0a72c9" },
 ] as const;
 export type CastNames = Partial<Record<(typeof CAST)[number]["id"], string>>;
@@ -47,14 +47,14 @@ export function Classroom({ speaking, you = true, names, faces }: { speaking?: s
                 </g>
               ) : <text x={s.x} y={s.y + 6} textAnchor="middle" fontSize="18" fontWeight="800" fill="#fff">{n.charAt(0).toUpperCase()}</text>}
             </motion.g>
-            <text x={s.x} y={s.y + 44} textAnchor="middle" fontSize="11" fontWeight="600" fill="var(--ink-2)">{n.split(" ")[0].slice(0, 12)}</text>
+            <text x={s.x} y={s.y + 44} textAnchor="middle" fontSize="13" fontWeight="600" fill="var(--ink-2)">{n.split(" ")[0].slice(0, 12)}</text>
           </g>
         );
       })}
       {you && (
         <g>
           <circle cx="200" cy="186" r="14" fill="var(--ink)" />
-          <text x="200" y="191" textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--bg)">You</text>
+          <text x="200" y="191" textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--bg)">You</text>
         </g>
       )}
     </svg>

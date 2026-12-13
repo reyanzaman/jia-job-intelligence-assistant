@@ -40,7 +40,7 @@ export function JourneyRail() {
           const on = i === cur, ok = reached(i);
           return (
             <li key={j.stage}>
-              <button aria-current={on ? "step" : undefined} disabled={!ok} style={!ok ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
+              <button aria-current={on ? "step" : undefined} disabled={!ok}
                 onClick={() => ok && !on && go(j.stage)}>
                 {on && <motion.span layoutId="rail-pill" className="pill" transition={spring} />}
                 <span className={`n ${on ? "cur" : i < cur ? "done" : ""}`}>{i < cur ? "✓" : i + 1}</span>

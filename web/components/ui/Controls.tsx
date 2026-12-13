@@ -2,7 +2,8 @@
 // Custom form controls: no native <select>, <datalist>, range, number, checkbox or colour pickers anywhere.
 // Each follows its WAI-ARIA pattern (listbox, combobox, spinbutton, slider, checkbox) with full keyboard support.
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "./Icon";
 
 export type Option<T extends string = string> = { value: T; label: string; hint?: string };
@@ -17,54 +18,140 @@ function useOutside(ref: React.RefObject<HTMLElement | null>, onOut: () => void,
 }
 
 const pop = { initial: { opacity: 0, y: -4, scale: 0.98 }, animate: { opacity: 1, y: 0, scale: 1 }, exit: { opacity: 0, y: -4, scale: 0.98 }, transition: { duration: 0.14 } };
+const noop = () => () => {};
+/** True only in the browser after hydration, so portals never render on the server. */
+const useClient = () => useSyncExternalStore(noop, () => true, () => false);
 
-/** Single choice from a list (replaces <select>). */
+/**
+ * Places a dropdown list (portalled to <body>, position: fixed) against its trigger: at least the trigger's width,
+ * flipped above when there is no room below, clamped inside the viewport. It follows scrolling and resizing,
+ * closes when the trigger scrolls out of view, and closes on a pointer-down outside both the trigger and the list.
+ */
+function useFloating(anchor: RefObject<HTMLElement | null>, menu: RefObject<HTMLElement | null>, open: boolean, setOpen: (v: boolean) => void) {
+  useLayoutEffect(() => {
+    if (!open) return;
+    let raf = 0;
+    const place = () => {
+      const a = anchor.current, m = menu.current;
+      if (!a || !m) return;
+      const r = a.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, gap = 6, pad = 8;
+      if (r.bottom < 0 || r.top > vh) { setOpen(false); return; } // trigger scrolled away
+      const below = vh - r.bottom - gap - pad, above = r.top - gap - pad;
+      const want = Math.min(m.scrollHeight, 300);
+      const up = below < want && above > below;
+      const s = m.style;
+      s.minWidth = `${Math.min(r.width, vw - 2 * pad)}px`;
+      s.maxWidth = `${Math.max(Math.min(r.width, vw - 2 * pad), Math.min(420, vw - 2 * pad))}px`;
+      s.maxHeight = `${Math.max(96, Math.min(300, up ? above : below))}px`;
+      s.left = `${Math.min(Math.max(pad, r.left), Math.max(pad, vw - m.offsetWidth - pad))}px`;
+      if (up) { s.top = "auto"; s.bottom = `${vh - r.top + gap}px`; } else { s.bottom = "auto"; s.top = `${r.bottom + gap}px`; }
+      m.dataset.side = up ? "top" : "bottom";
+    };
+    const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(place); };
+    const out = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!anchor.current?.contains(t) && !menu.current?.contains(t)) setOpen(false);
+    };
+    place();
+    addEventListener("resize", later);
+    addEventListener("scroll", later, true);
+    document.addEventListener("pointerdown", out);
+    return () => { cancelAnimationFrame(raf); removeEventListener("resize", later); removeEventListener("scroll", later, true); document.removeEventListener("pointerdown", out); };
+  }, [open, anchor, menu, setOpen]);
+}
+
+/** Scrolls only the list (never the page) so option i is fully visible. */
+function keepInView(list: HTMLElement | null, i: number) {
+  const el = list?.querySelector<HTMLElement>(`[data-i="${i}"]`);
+  if (!list || !el) return;
+  if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop - 6;
+  else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight + 6;
+}
+
+/** Open/close animation for portalled lists: a short fade and scale from the trigger's edge, fade only with reduced motion. */
+function useMenuMotion() {
+  const reduce = useReducedMotion();
+  return reduce
+    ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.12 } }
+    : { initial: { opacity: 0, scale: 0.97 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.97 }, transition: { duration: 0.14, ease: [0.2, 0.8, 0.2, 1] as const } };
+}
+
+/** Single choice from a list (replaces <select>). WAI-ARIA select-only combobox: focus stays on the trigger. */
 export function Select<T extends string>({ value, options, onChange, label, placeholder = "Choose…", id, invalid, compact, disabled, describedBy }:
   { value: T | ""; options: Option<T>[]; onChange: (v: T) => void; label: string; placeholder?: string; id?: string; invalid?: boolean; compact?: boolean; disabled?: boolean; describedBy?: string }) {
   const auto = useId();
   const bid = id ?? auto;
+  const client = useClient();
+  const anim = useMenuMotion();
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  useOutside(box, () => setOpen(false), open);
+  const typed = useRef({ s: "", t: 0 });
+  useFloating(btn, list, open, setOpen);
+  useEffect(() => { if (open) keepInView(list.current, hi); }, [hi, open]);
+  if (disabled && open) setOpen(false); // a trigger that becomes disabled (e.g. while a course runs) drops its list
   const cur = options.find((o) => o.value === value);
-  const openAt = () => { setHi(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true); };
-  useEffect(() => { if (open) list.current?.querySelector<HTMLElement>(`[data-i="${hi}"]`)?.scrollIntoView({ block: "nearest" }); }, [hi, open]);
+  const openAt = (i?: number) => { setHi(i ?? Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true); };
+  const pick = (o: Option<T> | undefined) => { if (o) onChange(o.value); setOpen(false); btn.current?.focus(); };
+  // Typeahead: typing letters jumps to the next option whose label starts with them (resets after a pause).
+  const typeahead = (ch: string) => {
+    const T = typed.current, now = Date.now();
+    T.s = now - T.t > 700 ? ch : T.s + ch; T.t = now;
+    const q = T.s.toLowerCase(), n = options.length, from = open ? hi : Math.max(0, options.findIndex((o) => o.value === value));
+    for (let k = T.s.length === 1 ? 1 : 0; k <= n; k++) {
+      const i = (from + k) % n;
+      if (options[i]?.label.toLowerCase().startsWith(q)) return i;
+    }
+    return -1;
+  };
   const key = (e: React.KeyboardEvent) => {
-    if (disabled) return;
-    if (!open && ["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); openAt(); return; }
-    if (!open) return;
+    if (disabled || !options.length) return;
+    if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const i = typeahead(e.key);
+      if (i >= 0) { e.preventDefault(); if (open) setHi(i); else openAt(i); }
+      return;
+    }
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) { e.preventDefault(); openAt(); }
+      else if (e.key === "Home" || e.key === "End") { e.preventDefault(); openAt(e.key === "Home" ? 0 : options.length - 1); }
+      return;
+    }
     if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(options.length - 1, h + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
-    else if (e.key === "Home") { e.preventDefault(); setHi(0); }
-    else if (e.key === "End") { e.preventDefault(); setHi(options.length - 1); }
-    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); const o = options[hi]; if (o) { onChange(o.value); setOpen(false); } }
-    else if (e.key === "Escape" || e.key === "Tab") setOpen(false);
+    else if (e.key === "Home" || e.key === "PageUp") { e.preventDefault(); setHi(0); }
+    else if (e.key === "End" || e.key === "PageDown") { e.preventDefault(); setHi(options.length - 1); }
+    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(options[hi]); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); } // don't also close a surrounding sheet
+    else if (e.key === "Tab") setOpen(false);
   };
   return (
-    <div className={`cx-select${compact ? " compact" : ""}`} ref={box}>
-      <button type="button" id={bid} className={`cx-trigger${invalid ? " invalid" : ""}`} aria-haspopup="listbox" aria-expanded={open}
+    <div className={`cx-select${compact ? " compact" : ""}`}>
+      <button ref={btn} type="button" id={bid} role="combobox" className={`cx-trigger${invalid ? " invalid" : ""}`} aria-haspopup="listbox" aria-expanded={open}
         aria-label={cur ? `${label}: ${cur.label}` : label} aria-invalid={invalid || undefined} aria-describedby={describedBy} disabled={disabled}
-        onClick={() => (open ? setOpen(false) : openAt())} onKeyDown={key}
+        onClick={() => (open ? setOpen(false) : openAt())} onKeyDown={key} title={cur?.label}
         aria-activedescendant={open ? `${bid}-o${hi}` : undefined} aria-controls={`${bid}-list`}>
         <span className={cur ? "" : "ph"}>{cur?.label ?? placeholder}</span>
         <Icon name="chevron" size={16} />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.ul {...pop} className="cx-menu" role="listbox" id={`${bid}-list`} aria-label={label} ref={list}>
-            {options.map((o, i) => (
-              <li key={o.value} id={`${bid}-o${i}`} data-i={i} role="option" aria-selected={o.value === value}
-                className={`${i === hi ? "hi" : ""}`} onPointerEnter={() => setHi(i)}
-                onPointerDown={(e) => e.preventDefault()} onClick={() => { onChange(o.value); setOpen(false); }}>
-                <span>{o.label}{o.hint && <small>{o.hint}</small>}</span>
-                {o.value === value && <Icon name="check" size={16} />}
-              </li>
-            ))}
-          </motion.ul>
-        )}
-      </AnimatePresence>
+      {client && createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.ul {...anim} className="cx-menu" role="listbox" id={`${bid}-list`} aria-label={label} ref={list}>
+              {options.map((o, i) => (
+                <li key={o.value} id={`${bid}-o${i}`} data-i={i} role="option" aria-selected={o.value === value}
+                  className={i === hi ? "hi" : undefined} onPointerMove={() => i !== hi && setHi(i)}
+                  onPointerDown={(e) => e.preventDefault()} onClick={() => pick(o)}>
+                  <span>{o.label}{o.hint && <small>{o.hint}</small>}</span>
+                  {o.value === value && <Icon name="check" size={16} />}
+                </li>
+              ))}
+            </motion.ul>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </div>
   );
 }
@@ -74,35 +161,44 @@ export function MultiCombo({ values, options, onChange, label, placeholder = "Ty
   { values: string[]; options: string[]; onChange: (v: string[]) => void; label: string; placeholder?: string; allowCustom?: boolean; max?: number; invalid?: boolean; id?: string; describedBy?: string; strayMsg?: string }) {
   const auto = useId();
   const bid = id ?? auto;
+  const client = useClient();
+  const anim = useMenuMotion();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
-  useOutside(box, () => setOpen(false), open);
+  const field = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => { if (open) keepInView(list.current, hi); }, [hi, open]);
   const norm = (s: string) => s.trim().toLowerCase();
   const matches = options.filter((o) => !values.some((v) => norm(v) === norm(o)) && norm(o).includes(norm(q))).slice(0, 8);
   const exact = options.find((o) => norm(o) === norm(q));
   const canCustom = allowCustom && q.trim().length > 1 && !exact && !values.some((v) => norm(v) === norm(q));
   const items = [...matches, ...(canCustom ? [q.trim()] : [])];
   const full = values.length >= max;
+  const shown = open && items.length > 0;
+  useFloating(field, list, shown, setOpen);
   const add = (v: string) => {
     const clean = v.trim().replace(/\s+/g, " ").slice(0, 60);
     if (!clean || full || values.some((x) => norm(x) === norm(clean))) return;
     onChange([...values, clean]); setQ(""); setHi(0); setOpen(false);
   };
   const key = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setHi((h) => Math.min(items.length - 1, h + 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+    if (e.key === "ArrowDown") { e.preventDefault(); if (!shown) { setOpen(true); setHi(0); } else setHi((h) => Math.min(items.length - 1, h + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); if (!shown) { setOpen(true); setHi(Math.max(0, items.length - 1)); } else setHi((h) => Math.max(0, h - 1)); }
+    else if (shown && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); setHi(e.key === "PageUp" ? 0 : items.length - 1); }
     else if (e.key === "Enter" || e.key === ",") {
-      if (q.trim() || (open && items[hi])) e.preventDefault();
-      const pick = open && items[hi] ? items[hi] : exact ?? (allowCustom ? q : "");
+      if (q.trim() || (shown && items[hi])) e.preventDefault();
+      const pick = shown && items[hi] ? items[hi] : exact ?? (allowCustom ? q : "");
       if (pick) add(pick);
     } else if (e.key === "Backspace" && !q && values.length) onChange(values.slice(0, -1));
-    else if (e.key === "Escape") setOpen(false);
+    else if (e.key === "Escape") {
+      if (shown) { e.preventDefault(); e.stopPropagation(); setOpen(false); } // first Escape closes the list only
+      else if (q) { e.preventDefault(); e.stopPropagation(); setQ(""); }
+    } else if (e.key === "Tab") setOpen(false);
   };
   const strayText = q.trim() && !exact && !allowCustom && !matches.length;
   return (
-    <div className="cx-combo" ref={box}>
+    <div className="cx-combo">
       {values.length > 0 && (
         <ul className="cx-tags" aria-label={`${label}, chosen`}>
           <AnimatePresence initial={false}>
@@ -114,26 +210,30 @@ export function MultiCombo({ values, options, onChange, label, placeholder = "Ty
           </AnimatePresence>
         </ul>
       )}
-      <div className={`cx-trigger cx-input${invalid || strayText ? " invalid" : ""}`}>
-        <input id={bid} role="combobox" aria-expanded={open && items.length > 0} aria-controls={`${bid}-list`} aria-autocomplete="list"
-          aria-label={label} aria-invalid={invalid || !!strayText || undefined} aria-describedby={[describedBy, strayText ? `${bid}-stray` : ""].filter(Boolean).join(" ") || undefined} aria-activedescendant={open && items[hi] ? `${bid}-o${hi}` : undefined}
+      <div ref={field} className={`cx-trigger cx-input${invalid || strayText ? " invalid" : ""}`} data-open={shown || undefined}
+        onPointerDown={(e) => { if (!full && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); e.currentTarget.querySelector("input")?.focus(); setOpen(true); } }}>
+        <input id={bid} role="combobox" aria-expanded={shown} aria-controls={`${bid}-list`} aria-autocomplete="list"
+          aria-label={label} aria-invalid={invalid || !!strayText || undefined} aria-describedby={[describedBy, strayText ? `${bid}-stray` : ""].filter(Boolean).join(" ") || undefined} aria-activedescendant={shown && items[hi] ? `${bid}-o${hi}` : undefined}
           value={q} placeholder={full ? `Up to ${max}` : placeholder} disabled={full} maxLength={60}
-          onChange={(e) => { setQ(e.target.value); setOpen(true); setHi(0); }} onFocus={() => setOpen(true)} onKeyDown={key} autoComplete="off" />
+          onChange={(e) => { setQ(e.target.value); setOpen(true); setHi(0); }} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onKeyDown={key} autoComplete="off" />
         <Icon name="chevron" size={16} />
       </div>
       {strayText && <p className="err" role="alert" id={`${bid}-stray`}>{strayMsg}</p>}
-      <AnimatePresence>
-        {open && items.length > 0 && (
-          <motion.ul {...pop} className="cx-menu" role="listbox" id={`${bid}-list`} aria-label={label}>
-            {items.map((o, i) => (
-              <li key={o} id={`${bid}-o${i}`} role="option" aria-selected={false} className={i === hi ? "hi" : ""}
-                onPointerEnter={() => setHi(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => add(o)}>
-                <span>{canCustom && i === items.length - 1 ? <>Add “{o}”</> : o}</span>
-              </li>
-            ))}
-          </motion.ul>
-        )}
-      </AnimatePresence>
+      {client && createPortal(
+        <AnimatePresence>
+          {shown && (
+            <motion.ul {...anim} className="cx-menu" role="listbox" id={`${bid}-list`} aria-label={label} ref={list}>
+              {items.map((o, i) => (
+                <li key={o} id={`${bid}-o${i}`} data-i={i} role="option" aria-selected={i === hi} className={i === hi ? "hi" : undefined}
+                  onPointerMove={() => i !== hi && setHi(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => add(o)}>
+                  <span>{canCustom && i === items.length - 1 ? <>Add “{o}”</> : o}</span>
+                </li>
+              ))}
+            </motion.ul>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </div>
   );
 }

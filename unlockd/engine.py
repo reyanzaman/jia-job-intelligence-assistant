@@ -131,3 +131,45 @@ def unlock(have: set[str], jobs: list[dict], picks: int = 3) -> dict:
                      "examples": [{"id": j["id"], "title": j["title"], "company": j["company"]} for j in gained[:5]]})
     after = sum(qualified(skills, j["skills"]) for j in scored)
     return {"total_jobs": len(scored), "qualified_now": before, "qualified_after": after, "projects": plan}
+
+
+# Stated pay: "RM800-1,000 monthly allowance", "MYR 1,000 monthly". Amounts outside 300-10,000 a month are not allowances.
+_PAY = re.compile(r"(?:RM|MYR)\s?(\d{1,2},?\d{3}|\d{3})(?:\.\d+)?(?:\s*(?:-|–|—|to)\s*(?:RM|MYR)?\s?(\d{1,2},?\d{3}|\d{3}))?"
+                  r"(?=[^.\n]{0,40}\b(?:month|monthly|allowance|stipend|per\s+mo|/mo|/month|salary)\b)", re.I)
+
+
+def pay(job: dict) -> tuple[int, int] | None:
+    """The monthly pay in RM a listing states (salary field or description), or None. Code reads it; nothing is guessed."""
+    for text in (job.get("salary") or "", job.get("description") or ""):
+        m = _PAY.search(text)
+        if m:
+            lo = int(m.group(1).replace(",", ""))
+            hi = int((m.group(2) or m.group(1)).replace(",", ""))
+            if 300 <= lo <= hi <= 10_000:
+                return lo, hi
+    return None
+
+
+def market(jobs: list[dict], today: float | None = None) -> dict:
+    """What the listings in scope actually say, counted in code: stated pay, most-asked skills, posting freshness."""
+    import time
+    from .skills import nice
+    now = today or time.time()
+    pays = [p for p in map(pay, jobs) if p]
+    counts: dict[str, int] = {}
+    for j in jobs:
+        for s in j.get("skills") or ():
+            counts[s] = counts.get(s, 0) + 1
+    ages = []
+    for j in jobs:
+        try:
+            ages.append((now - time.mktime(time.strptime(str(j.get("posted") or "")[:10], "%Y-%m-%d"))) / 86400)
+        except ValueError:
+            pass
+    ages.sort()
+    return {"listings": len(jobs),
+            "pay": {"stated": len(pays), "low": min(p[0] for p in pays), "high": max(p[1] for p in pays),
+                    "median": sorted(p[0] + p[1] for p in pays)[len(pays) // 2] // 2} if pays else {"stated": 0},
+            "top_skills": [{"skill": nice(s), "count": n} for s, n in sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:5]],
+            "dated": len(ages), "fresh_14d": sum(a <= 14 for a in ages),
+            "median_age_days": round(ages[len(ages) // 2]) if ages else None}

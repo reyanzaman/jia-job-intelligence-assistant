@@ -104,7 +104,7 @@ To stay reproducible, Pip computes a weighted score in code rather than asking t
 | Search momentum | 4 | applications already sent this week (diminishing returns past about 10, the career-ops "signal over volume" rule) |
 | Red flags | hard stop | scam rules (existing `scam_flags`) |
 
-- **Score to chance:** the 0 to 100 fit score maps through a logistic curve calibrated to typical intern response rates. Cold applications get about 2 to 8 % interview callbacks, and strong matches get about 20 to 35 %. The result is shown as a range ("about 9 to 14 %") plus the career-ops band. The UI says this is an estimate, not a promise.
+- **Score to chance:** the 0 to 100 fit score maps through a logistic curve calibrated to typical intern response rates. Cold applications get about 2 to 8 % interview callbacks, and strong, prepared matches get about 35 to 40 % (hard cap 45 %; sources in `unlockd/chance.py`). The result is shown as a range ("about 9 to 14 %") plus the career-ops band. The UI says this is an estimate, not a promise.
 - **"After preparing":** the same function runs on a simulated profile:
   - gap skills covered by the course become evidenced (when the user finishes its quiz above 70 % and publishes the project);
   - the ATS score rises to the tailored-CV value;

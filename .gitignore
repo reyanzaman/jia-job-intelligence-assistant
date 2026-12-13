@@ -4,6 +4,8 @@ __pycache__/
 data/out/
 data/uploads/
 data/tts_cache/
+data/voice_samples/
+data/course_cache/
 .impeccable/
 *.webm
 ~$*

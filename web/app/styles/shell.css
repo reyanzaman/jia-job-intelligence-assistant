@@ -4,7 +4,7 @@
 .chip-meta.cost { padding-right: 4px; gap: 8px; }
 .cost-reset {
   position: relative; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-pill);
-  background: var(--bg-2); color: var(--ink-2); font-size: var(--t-12); font-weight: 600; cursor: pointer; transition: background-color .15s, color .15s;
+  background: var(--bg-2); color: var(--ink-2); font-size: var(--t-12); font-weight: 600; cursor: pointer; transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 .cost-reset::before { content: ""; position: absolute; inset: -9px -4px; } /* 44px hit area */
 .cost-reset:hover:not(:disabled) { background: var(--brand-soft); color: var(--brand-ink); }
@@ -16,7 +16,7 @@
 .toast .toast-retry { opacity: 1; font-weight: 700; padding: 0 12px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 18%, transparent); min-height: 36px; }
 
 /* brief: the field the sample student is filling right now */
-.filling { position: relative; border-radius: var(--r-ctl); box-shadow: 0 0 0 4px var(--brand-soft), 0 0 0 5px color-mix(in srgb, var(--brand) 45%, transparent); transition: box-shadow .25s; }
+.filling { position: relative; border-radius: var(--r-ctl); box-shadow: 0 0 0 4px var(--brand-soft), 0 0 0 5px color-mix(in srgb, var(--brand) 45%, transparent); transition: box-shadow var(--dur-3) var(--ease); }
 .field.filling { padding: 6px; margin: -6px; }
 .field-err { display: flex; align-items: center; gap: 6px; margin: 0; }
 .field-err svg { flex: none; }
@@ -31,7 +31,7 @@
 
 /* skill evidence tooltip (skill check) */
 .tip-host { position: relative; }
-.tip { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; width: max-content; max-width: 280px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: var(--t-12); line-height: 1.4; box-shadow: var(--shadow-2); opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity .15s, transform .15s; }
+.tip { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; width: max-content; max-width: 280px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: var(--fs-caption, 13px); line-height: 1.4; box-shadow: var(--shadow-2); opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); }
 .tip-host:hover .tip, .tip-host:focus-within .tip { opacity: 1; transform: none; }
 
 /* jobs toolbar */
@@ -77,13 +77,13 @@
 .ap-title { font-size: var(--t-15); font-weight: 600; color: var(--ink); }
 .ap-sum { font-size: var(--t-13); color: var(--muted); overflow-wrap: anywhere; }
 .ap-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
-.ap-badge, .ap-dur { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 8px; border-radius: var(--r-pill); font-size: 11px; font-weight: 650; letter-spacing: .02em; }
+.ap-badge, .ap-dur { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border-radius: var(--r-pill); font-size: var(--fs-caption); font-weight: 650; letter-spacing: .02em; }
 .ap-badge.code { background: var(--bg-2); color: var(--ink-2); }
 .ap-badge.ai { background: var(--brand-soft); color: var(--brand-ink); }
 .ap-badge.err { background: var(--red-soft); color: var(--red-ink); }
 .ap-dur { border: 1px solid var(--line-2); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ap-dur.live { border-color: color-mix(in srgb, var(--brand) 45%, transparent); color: var(--brand-ink); }
-.ap-time { font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; margin-left: auto; }
+.ap-time { font-size: var(--fs-caption); color: var(--faint); font-variant-numeric: tabular-nums; margin-left: auto; }
 .ap-empty { padding: var(--s4) 0; }
 
 /* projects: the Unlock engine meter */
@@ -106,7 +106,7 @@
 .um-cos { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .um-cos li { display: flex; align-items: center; gap: var(--s2); padding: 6px 10px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); min-width: 0; }
 .um-logo { flex: none; display: grid; }
-.um-logo .logo { border-radius: 6px; font-size: 11px; }
+.um-logo .logo { border-radius: 6px; font-size: var(--fs-caption); }
 .um-co { display: grid; min-width: 0; flex: 1; font-size: var(--t-13); }
 .um-co b, .um-co .tiny { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .um-co b { font-weight: 650; color: var(--ink); }

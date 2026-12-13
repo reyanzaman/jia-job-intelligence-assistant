@@ -15,6 +15,7 @@ import { Projects } from "@/components/stages/Projects";
 import { CvBuilder } from "@/components/stages/Cv";
 import { Interview } from "@/components/stages/Interview";
 import { Apply } from "@/components/stages/Apply";
+import { NextBatch } from "@/components/stages/NextBatch";
 import { spring } from "@/lib/motion";
 import { PipProvider, usePip } from "@/lib/store";
 import type { Stage } from "@/lib/types";
@@ -57,7 +58,7 @@ export default function Page() {
               <Header />
               <div className="body">
                 <JourneyRail />
-                <main className="main" id="main"><Journey /></main>
+                <main className="main" id="main"><NextBatch /><Journey /></main>
               </div>
             </div>
             <AskPip />

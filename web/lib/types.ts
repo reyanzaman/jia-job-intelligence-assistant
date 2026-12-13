@@ -40,10 +40,12 @@ export interface Decision {
   overqualified?: boolean;
   /** Always at least one concrete improvement (computed in code). */
   next_step?: string;
+  /** Pip's recommendation, computed in code: "prepare" when preparing adds 5+ points. */
+  verdict?: Choice;
 }
 export interface Analysis {
   /** you / need are 0..1: you = evidence strength, need = importance across the selected jobs. */
-  radar: { skill: string; key?: string; you: number; need: number; tier?: number; basis?: string }[];
+  radar: { skill: string; key?: string; you: number; need: number; tier?: number; basis?: string; /** how many picked jobs ask for it */ asked?: number }[];
   summary: { jobs: number; avg_now: number; avg_prepared: number; gaps: number; prep_days: number };
   experience: { months: number; needed_months?: number; entries?: number };
   strengths: string[];
@@ -60,12 +62,29 @@ export interface Course {
   job_id?: string; status: "idle" | "queued" | "running" | "succeeded" | "failed"; progress: number;
   message?: string; url?: string; embed_url?: string; scenes?: number; checkpoints: Record<string, number>;
   source?: string; slides?: Slide[];
+  /** Pip's own course: one module per skill, each ending in a code-graded checkpoint. */
+  modules?: CourseModule[];
   /** connect → outline → scenes (OpenMAIC) or slides (Pip fallback) → ready; total = scenes planned. */
   phase?: "connect" | "outline" | "scenes" | "slides" | "ready" | ""; total?: number;
   notice?: string; cast?: Partial<Record<"maya" | "arif" | "lin" | "sam", string>>;
+  /** Optional longer interactive class from OpenMAIC, built beside Pip's own course on request. */
+  deep?: { status?: "running" | "succeeded" | "failed"; progress?: number; scenes?: number; total?: number; message?: string; url?: string; embed_url?: string };
 }
 
 export interface Slide { skill: string; title: string; bullets: string[]; narration: string }
+
+/** One slide of Pip's own course. Which fields are set depends on `kind`. */
+export interface CourseSlide {
+  kind: "intro" | "points" | "flow" | "compare" | "code" | "tip"; title: string; notes: string;
+  lead?: string; points?: (string | { h: string; d: string })[]; steps?: { h: string; d: string }[];
+  left?: { label: string; items: string[] }; right?: { label: string; items: string[] };
+  lang?: string; code?: string; focus?: number[]; caption?: string; quote?: string;
+}
+export interface CourseModule {
+  key: string; skill: string; title: string; goal: string; icon: string;
+  slides: CourseSlide[]; quiz: { q: string; options: string[] }[];
+}
+export interface ModuleResult { score: number; feedback: { q: string; correct: boolean; note: string; why?: string }[] }
 
 export interface Project {
   id: string; title: string; skills: string[]; gap_skills?: string[]; brief: string;
@@ -73,6 +92,7 @@ export interface Project {
   status: "todo" | "building" | "done" | "published";
   repo_url: string; pages_url: string; cv_line: string; for_jobs?: string[]; note?: string;
   kind?: "gap" | "showcase"; error?: string;
+  data?: { name: string; url: string }; accept?: string[]; ideas?: string[];
 }
 
 export interface ResumeItemWork { name: string; position: string; startDate: string; endDate: string; highlights: string[] }
@@ -101,6 +121,12 @@ export interface Application {
   files: { pdf?: string; docx?: string; letter_pdf?: string };
   screens: string[]; log: string[]; error: string;
   phase?: "launch" | "open" | "find" | "fill" | "approval" | "";
+  /** Why auto-fill stepped aside (apply.py STOP_MSG); "" while it works or once it reached the approval step. */
+  stop?: "bot" | "login" | "no_form" | "captcha" | "no_submit" | "slow" | "error" | "";
+  /** The best place to apply: the employer's own site or ATS before job boards. */
+  apply_url?: string;
+  /** Each link auto-fill tried, in order. */
+  tried?: { host: string; result: string }[];
 }
 
 export interface PipState {
@@ -109,7 +135,14 @@ export interface PipState {
   resume: Resume | null; applications: Record<string, Application>;
   interview: Record<string, { readiness: number; turns: number; mode?: string; rank?: number; q?: number; interviewer?: Person & { started?: boolean } }>;
   spend_usd: number; model: string; fresh?: { at?: number; count?: number }; arena?: Arena | null;
+  /** Picked jobs waiting for the next analysis batch, and the batch progress. */
+  queue?: string[]; batch?: Batch;
+  /** Counted in code from the listings in scope (unlockd/engine.market). */
+  market?: Market | null;
 }
+
+/** Analysis runs `size` jobs at a time: batch n of `of`; `left` picked jobs still queued; `unplanned` analysed jobs with no plan yet. */
+export interface Batch { n: number; of: number; size: number; left: number; unplanned: number }
 
 export interface Prefs {
   location: Place | null; anywhere: boolean; radius_km: number; remote_ok: boolean;
@@ -123,17 +156,36 @@ export interface CheckpointResult { score: number; feedback: { q: string; correc
 export interface RenderResult { pdf: string; docx: string; ats?: number | { score?: number }; xray?: { issues: string[] } }
 
 // Competitive interview (unlockd/arena.py)
-export interface ArenaCandidate { face?: string; voice_style?: string; key: string; name: string; you?: boolean; background?: string; months?: number; skills?: string[]; style?: string; voice?: string; gender?: "m" | "f"; persona?: { vibe: string; traits: string } }
-export interface ArenaQuestion { kind: "behavioural" | "technical" | "situational" | "why"; text: string }
-export interface ArenaDelivery { spoken: boolean; words: number; fillers: number; wpm: number; pace: string }
+export interface ArenaCandidate { face?: string; voice_style?: string; key: string; name: string; you?: boolean; background?: string; months?: number; skills?: string[]; style?: string; voice?: string; gender?: "m" | "f"; persona?: { vibe: string; traits: string };
+  /** Real university in the rival's background; playback speed of their voice (pitch kept). */
+  uni?: string; rate?: number }
+export interface ArenaQuestion { kind: "behavioural" | "technical" | "situational" | "why"; text: string;
+  /** Said to the student only, before the question: names an item on their CV. */
+  lead?: string }
+export interface ArenaDelivery { spoken: boolean; words: number; fillers: number; wpm: number; pace: string;
+  hedges?: number; star?: string[]; specifics?: number; silences?: number; seconds?: number; gave_up?: boolean; score?: number }
+/** A rival's performance on one question, drawn in code before the words were written. */
+export interface ArenaPerf { quality: "strong" | "adequate" | "weak" | "blank"; nerves: number; words: number; fillers: number; false_starts: number; event: "none" | "stall" | "repeat" | "blank" | "give_up"; wpm: number }
+export interface ArenaPart { key: "content" | "delivery" | "composure"; label: string; weight: number; score: number }
+export interface ArenaSignals { answers: number; words: number; seconds: number; fillers: number; per_min: number; hedges: number; star: number; specific: number; results: number; silences: number; wpm: number | null; score: number }
 export interface ArenaExchange { q: string; a: string }
 export interface ArenaRound {
   q: ArenaQuestion; answers: Record<string, string>; delivery?: ArenaDelivery;
   probes?: Record<string, ArenaExchange>; asks?: (ArenaExchange & { to: string })[];
-  challenge?: { from: string; q: string; a: string | null; status: "running" | "ready" | "error" };
+  challenge?: { from: string; q: string; a: string | null; status: "running" | "ready" | "error"; declined?: boolean };
+  /** A rival questioning another rival this round (code-decided, at most one a round). */
+  peer?: { from: string; to: string; q: string; a: string };
+  /** Everyone's measured delivery this round; the rivals' draws, voice instructions and "could you repeat that?" moments. */
+  signals?: Record<string, ArenaDelivery>; perf?: Record<string, ArenaPerf>; voice?: Record<string, string>;
+  repeats?: Record<string, { ask: string; again: string }>;
 }
-export interface ArenaBoardRow { key: string; name: string; you: boolean; total: number; criteria: { key: string; label: string; score: number }[]; strength: string; weakness: string; notes?: string[]; tips?: string[] }
-export interface ArenaResult { winner: string; you_won: boolean; rank: number; market_note: string; board: ArenaBoardRow[]; why: { vs: string; you: boolean; margin: number; edges: string[] }[] }
+export interface ArenaBoardRow { key: string; name: string; you: boolean; total: number; criteria: { key: string; label: string; score: number }[]; strength: string; weakness: string; notes?: string[]; tips?: string[];
+  /** Points added in code for questions between candidates (declined: negative; answered well: positive). */
+  adjust?: { points: number; reason: string }[];
+  /** Content / Delivery / Composure (0-10, weighted into the total) and the delivery numbers behind them. */
+  parts?: ArenaPart[]; signals?: ArenaSignals; events?: string[] }
+export interface ArenaResult { winner: string; you_won: boolean; rank: number; market_note: string; board: ArenaBoardRow[]; why: { vs: string; you: boolean; margin: number; edges: string[] }[];
+  weights?: { key: string; label: string; weight: number }[]; feedback?: string[] }
 export interface Arena {
   job_id: string; title: string; company: string; where: string; year: string;
   interviewer: { name: string; title: string; style: string; voice: string; gender?: "m" | "f"; face?: string; voice_style?: string };
@@ -180,3 +232,18 @@ export type UnlockProject = Project & { unlock?: Unlock };
 // "What Pip did" activity log (GET /api/v2/trace)
 export interface TraceStep { tool: string; label: string; summary: string; at: number; ms: number | null; status: "running" | "done" | "error" | "blocked"; kind: "ai" | "code"; ai_calls: number }
 export interface Trace { steps: TraceStep[]; count: number; ai_calls: number; busy: boolean; spend_usd: number; model: string }
+
+// The skill check's profile summary (GET /api/v2/brief/summary), read from the session in code
+export interface BriefSummary {
+  education: { school: string; degree: string; dates: string }[];
+  experience: { title: string; org: string; dates: string; bullets: string[]; typed: boolean }[];
+  projects: { name: string; bullets: string[]; tech: string[] }[];
+  languages: string[]; certifications: string[]; other_skills: string[];
+  location: string; months: number | null;
+}
+
+/** What the in-scope listings say: stated monthly pay in RM, the most-asked skills, posting freshness. */
+export interface Market {
+  listings: number; pay: { stated: number; low?: number; high?: number; median?: number };
+  top_skills: { skill: string; count: number }[]; dated: number; fresh_14d: number; median_age_days: number | null;
+}

@@ -8,8 +8,10 @@ import io
 import json
 import os
 import re
+import threading
 import time
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
@@ -158,8 +160,10 @@ TTS_MODELS = [m.strip() for m in (os.getenv("TTS_MODEL") or "gemini-3.8-flash-li
 TTS_VOICE = os.getenv("TTS_VOICE") or ("Achird" if TTS_PROVIDER == "gemini" else "coral")
 # Voices the student can pick in the page (Gemini prebuilt voices; each one has its own character)
 VOICES = {"Aoede": "Breezy", "Leda": "Youthful", "Achird": "Friendly", "Sulafat": "Warm", "Puck": "Upbeat", "Charon": "Informative", "Fenrir": "Excitable", "Kore": "Firm"}
-# The page and the arena use Gemini voice names; OpenAI gets the nearest voice of the same gender and character.
-OPENAI_VOICE = {"Aoede": "shimmer", "Leda": "nova", "Achird": "ash", "Sulafat": "coral", "Puck": "verse", "Charon": "onyx", "Fenrir": "echo", "Kore": "marin"}
+# The page and the arena use Gemini voice names; OpenAI gets a voice of the same gender. marin and cedar are OpenAI's newest,
+# most natural voices, then the expressive ash/coral/sage/verse/ballad set; the older flat ones (onyx, nova, echo) are not used.
+OPENAI_VOICE = {"Kore": "marin", "Charon": "cedar", "Sulafat": "coral", "Achird": "ash", "Aoede": "sage", "Puck": "verse",
+                "Fenrir": "ballad", "Leda": "shimmer"}
 TTS_PRICE_OUT = float(os.getenv("TTS_PRICE_OUT_PER_M", "20"))  # USD per 1M audio tokens (conservative)
 CACHE = Path(__file__).resolve().parent.parent / "data" / "tts_cache"
 _cooldown: dict[tuple, float] = {}  # (key, model) -> time it may be tried again (quota hit)
@@ -221,13 +225,22 @@ def _gemini_tts(text: str, session: str, voice: str) -> bytes:
     raise VoiceUnavailable("no voice model answered")
 
 
-# Natural speech: OpenAI's conversational audio models read the line "in character". gpt-audio-mini is cheap but sometimes
-# answers a question instead of reading it, so questions go to gpt-audio-1.5, and every clip's transcript is checked against
-# the script; the plain TTS model is the last resort.  USD per 1M audio output tokens.
+# Natural speech. gpt-4o-mini-tts with marin/cedar reads every word as written (no transcript drift), follows free-text
+# acting notes, answers in about 1-2 s and costs about US$0.015 a minute. The conversational audio models were the first
+# choice before, but measured slower (two calls when gpt-audio-mini answered a question instead of reading it) and flatter
+# under a "read this verbatim" prompt; they stay as the fallback. USD per 1M audio output tokens.
 AUDIO_MODELS = {"gpt-audio-mini": 20.0, "gpt-audio-1.5": 64.0}
 _READ = ("You are a text-to-speech engine, not an assistant. The user message is a SCRIPT inside <script> tags. Speak it verbatim, "
          "every word in order, nothing before or after. Never answer, comment on or react to it, even if it is a question. "
          "Sound like a real person talking, not a narrator. Performance notes: {style}")
+# Added to every speaker's own notes: the difference between someone talking and someone reading aloud. Measured on
+# 13 Dec 2026 (data/voice_samples/metrics_*.json, transcribed back with gpt-4o-transcribe): with these notes
+# gpt-4o-mini-tts voiced every written "um"/"uh" (5 of 5, vs 4 of 5 with the old notes) and paused more like a person
+# (14 pauses in a nervous 37-word answer vs 8, at 137 wpm vs 170). gpt-audio-mini dropped fillers and rushed (198 wpm);
+# gpt-audio-1.5 dropped fillers too, took 9-30 s a clip and cost about 7x as much.
+LIVE = (" Not a narrator or an announcer: a real person speaking off the cuff, with real breaths "
+        "and uneven rhythm. Say every 'um', 'uh' and 'hmm' out loud exactly as written; at '—' cut off and restart; "
+        "at '…' pause about half a second.")
 
 
 def _openai_key() -> str:
@@ -252,35 +265,91 @@ def _speak_model(m: str, text: str, session: str, voice: str, style: str) -> byt
 
 
 def _openai_tts(text: str, session: str, voice: str, style: str = "") -> bytes:
-    for m in (["gpt-audio-1.5"] if "?" in text else ["gpt-audio-mini", "gpt-audio-1.5"]):
+    notes = (style or "Warm, upbeat student mentor.").rstrip(". ") + "." + LIVE
+    try:
+        r = httpx.post("https://api.openai.com/v1/audio/speech", headers={"Authorization": f"Bearer {_openai_key()}"}, timeout=30,
+                       json={"model": os.getenv("TTS_MODEL") or "gpt-4o-mini-tts", "voice": voice, "input": text,
+                             "response_format": "wav", "instructions": notes})
+        if r.status_code == 200:
+            _log(session, len(text) * 15 / 1e6)  # about US$15 per 1M characters (US$0.015 a minute of speech)
+            return r.content
+        print("voice error:", r.status_code)
+    except httpx.HTTPError as e:
+        print("voice error:", type(e).__name__)
+    for m in AUDIO_MODELS:  # fallback: the conversational audio models, transcript-checked so they read verbatim
         try:
-            if (audio := _speak_model(m, text, session, voice, style)) is not None:
+            if (audio := _speak_model(m, text, session, voice, notes)) is not None:
                 return audio
-        except Exception as e:  # noqa: BLE001  try the next model, then plain TTS
+        except Exception as e:  # noqa: BLE001
             print("voice model failed:", m, type(e).__name__)
-    r = httpx.post("https://api.openai.com/v1/audio/speech", headers={"Authorization": f"Bearer {_openai_key()}"}, timeout=25,
-                   json={"model": os.getenv("TTS_MODEL") or "gpt-4o-mini-tts", "voice": voice, "input": text,
-                         "response_format": "wav", "instructions": style or "Warm, upbeat student mentor. Natural pace."})
-    if r.status_code != 200:
-        raise VoiceUnavailable(f"OpenAI voice error {r.status_code}")
-    _log(session, len(text) * 15 / 1e6)  # about US$15 per 1M characters
-    return r.content
+    raise VoiceUnavailable("no OpenAI voice answered")
+
+
+SPEECH_MAX = 1200  # characters per clip: a full rival answer fits
+
+
+def speech_text(text: str) -> str:
+    """The exact text a clip is made from (the page cleans it the same way), so prefetched clips are cache hits."""
+    return re.sub(r"[*_#`>]", "", text or "").strip()[:SPEECH_MAX]
+
+
+_inflight: dict[str, threading.Event] = {}
+_inflight_lock = threading.Lock()
 
 
 def tts(text: str, session: str, voice: str | None = None, style: str = "") -> bytes:
-    """Natural speech for Pip's reply as WAV bytes. Raises VoiceUnavailable so the page can use the device voice.
-    Clips are cached on disk, so a rehearsed demo line never costs quota twice."""
+    """Natural speech as WAV bytes. Raises VoiceUnavailable when no voice works (the page then shows the text only).
+    Clips are cached on disk, and a clip already being made (a prefetch) is waited for, never paid for twice."""
     if TTS_PROVIDER == "browser":
         raise VoiceUnavailable("browser voice selected")
+    text, style = speech_text(text), (style or "").strip()[:200]
+    if not text:
+        raise VoiceUnavailable("nothing to say")
     voice = (voice if TTS_PROVIDER == "gemini" else OPENAI_VOICE[voice]) if voice in VOICES else TTS_VOICE
     CACHE.mkdir(parents=True, exist_ok=True)
-    f = CACHE / (hashlib.sha256(f"{TTS_PROVIDER}|{voice}|{style}|{text}".encode()).hexdigest()[:32] + ".wav")
+    f = CACHE / (hashlib.sha256(f"v4|{TTS_PROVIDER}|{voice}|{style}|{text}".encode()).hexdigest()[:32] + ".wav")
+    with _inflight_lock:
+        ev = None if f.exists() else _inflight.get(f.name)
+        mine = not f.exists() and ev is None
+        if mine:
+            ev = _inflight[f.name] = threading.Event()
+    if ev and not mine:  # someone (usually a prefetch) is making this clip right now
+        ev.wait(45)
     if f.exists():
         return f.read_bytes()
-    _check_budget(session)
-    audio = _openai_tts(text, session, voice, style) if TTS_PROVIDER == "openai" else _gemini_tts(text, session, voice)
-    f.write_bytes(audio)
-    return audio
+    if not mine:
+        raise VoiceUnavailable("the voice clip could not be made")
+    try:
+        _check_budget(session)
+        audio = _openai_tts(text, session, voice, style) if TTS_PROVIDER == "openai" else _gemini_tts(text, session, voice)
+        tmp = f.with_suffix(".part")
+        tmp.write_bytes(audio)
+        os.replace(tmp, f)  # readers never see half a file
+        return audio
+    finally:
+        with _inflight_lock:
+            _inflight.pop(f.name, None)
+        ev.set()
+
+
+_pool = ThreadPoolExecutor(4, thread_name_prefix="tts")
+
+
+def prefetch(lines: list[tuple[str, str, str]], session: str) -> None:
+    """Make the clips for lines that will be spoken soon, (text, voice, style) in speaking order, in the background.
+    By the time the page asks for them they are cache hits; failures are left for the page's own request."""
+    if TTS_PROVIDER == "browser" or not voice_ready():
+        return
+    for text, voice, style in lines:
+        if (text or "").strip():
+            _pool.submit(lambda t=text, v=voice, s=style: _quiet(tts, t, session, v, s))
+
+
+def _quiet(fn, *a) -> None:
+    try:
+        fn(*a)
+    except Exception:  # noqa: BLE001  over budget or voice down: the page's own request reports it
+        pass
 
 
 def voice_ready() -> bool:

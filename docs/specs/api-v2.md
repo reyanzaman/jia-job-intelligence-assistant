@@ -59,7 +59,7 @@ The page polls it every second while `busy` is true, otherwise after each action
 
 ### Project
 ```jsonc
-{"id": "p1", "title": "", "skills": ["SQL"], "brief": "", "steps": [{"title": "", "detail": ""}], "status": "todo|building|done|published",
+{"id": "p1", "title": "", "skills": ["SQL"], "brief": "", "steps": [{"title": "", "detail": ""}], "data": {"name": "", "url": ""}, "accept": [""], "ideas": [""], "status": "todo|building|done|published",
  "repo_url": "", "pages_url": "", "cv_line": ""}
 ```
 
@@ -94,14 +94,16 @@ This is JSON Resume (jsonresume.org schema) with a design block:
 | `POST /api/session` | – | new session (exists) |
 | `POST /api/v2/brief` | multipart: `id`, `prefs` (JSON of the profile fields above, without skills), `cv?`, `linkedin?` (PDF), `extra?` (other profile PDF), `github` (username or repo URL), `portfolio` (URL) | reads documents and links; stage → `brief`; returns state with `profile.skills` for the user to check |
 | `POST /api/v2/search` | `{id, remove: [skill keys]}` | confirms the skills, starts the background search over every source, then scores each job; stage `search` → `jobs` |
-| `POST /api/v2/select` | `{id, job_ids}` | builds the Analysis; stage → `analysis` |
+| `POST /api/v2/select` | `{id, job_ids}` | builds the Analysis for the first 15 (already-analysed picks stay in); the rest wait in `queue`; `batch` = `{n, of, size, left, unplanned}`; stage → `analysis` |
+| `POST /api/v2/next-batch` | `{id}` | adds the next 15 queued jobs to the same analysis (plan choices kept); stage → `analysis` |
 | `POST /api/v2/plan` | `{id, choices: {job_id: "apply" \| "prepare"}}` | jobs set to "prepare" go through course → projects; stage → `prepare`, or `cv` if all are "apply" |
 | `POST /api/v2/course` | `{id, job_id}` | starts OpenMAIC generation for that job's gaps (falls back to Pip's built-in mini-course when OpenMAIC is unreachable) |
 | `POST /api/v2/course/cast` | `{id}` | draws the random, region-matched classroom people (counsellor, two classmates, reviewer) into `course.people`, each with `name, gender, face, voice, voice_style`; a new course after a finished one draws new people; returns the state |
 | `GET /api/v2/trace?id` | – | "What Pip did": the session's steps, newest last (max 300): `{steps: [{tool, label, summary, at, ms, status, kind: "code"\|"ai", ai_calls}], count, ai_calls, busy, spend_usd, model}` |
 | `POST /api/v2/checkpoint` | `{id, skill, answers: [{q, a}]}` | AI-graded checkpoint quiz; stores a score in `course.checkpoints`; a score of 70+ marks the skill as proven ("Pip course checkpoint") |
+| `POST /api/v2/course/checkpoint` | `{id, module, answers: [{q, a: option index}]}` | grades a module of Pip's own course (`course.modules`, each `{key, skill, title, goal, icon, slides, quiz}`) through the checkpoint route above; answer keys stay on the server; adds `why` to each feedback line |
 | `POST /api/v2/quiz` | `{id, skill}` | returns `{questions: [{q, kind: "mcq\|short", options?}]}` for a checkpoint |
-| `POST /api/v2/projects/publish` | `{id, project_id, token, repo, private}` | creates a GitHub repo with README, starter code and a Pages site; adds the evidence; rescoring |
+| `POST /api/v2/projects/starter` | `{id, project_id, token?, repo?, private?}` | a starter only (README plan with milestone checkboxes, data pointer, stub files with TODOs; no solution code): a GitHub repo when `token` is set, else a zip download. Status → `building`; proves nothing until `done` |
 | `POST /api/v2/projects/done` | `{id, project_id, repo_url}` | the user built it themselves: Pip reviews the repo (existing `review_repo`) and rescores |
 | `GET /api/v2/resume?id` / `POST /api/v2/resume` | `{id, resume}` | get, or save the user's edits (validated) |
 | `POST /api/v2/resume/tailor` | `{id, job_id}` | AI-tailored resume for the job (no-invention guard) |
@@ -114,7 +116,7 @@ This is JSON Resume (jsonresume.org schema) with a design block:
 | `POST /api/v2/apply/submit` | `{id, job_id}` | **only from the user's click:** presses the final submit → `submitted` |
 | `POST /api/v2/apply/status` | `{id, job_id, status}` | the user submitted it themselves, or tracking (`manual`, `submitted`, `interview`, `offer`, `rejected`) |
 | `POST /agui` | AG-UI RunAgentInput | "Ask Pip" chat, mock interview and Q&A. Streams text plus A2UI surfaces (tool result `{a2ui_operations: […]}`) |
-| `POST /api/tts` | `{id, text, voice}` | WAV (exists) |
+| `POST /api/tts` | `{id, text, voice, style}` | WAV, up to 1200 characters (gpt-4o-mini-tts, marin/cedar first). The arena prepares its lines' clips in the background (`llm.prefetch`), so these are usually cache hits; 204 when no voice works |
 
 ### ATS X-ray (GET /api/v2/resume/xray?id=…&job_id=…)
 `unlockd/resume.py` `xray_compare` → `unlockd/cv.py` `xray_detail`. `before` is the student's original upload (the path
@@ -167,7 +169,7 @@ The user and three AI rivals with similar profiles answer the same four question
 | `POST /api/v2/arena/start` | `{id, job_id}` | builds the rivals, the interviewer and 4 questions (about 7 s). Names, genders, voices and personas (`persona: {vibe, traits}`) are drawn fresh in code from one shared per-country pool (unlockd/arena.py), each with a matching portrait `face` (web/public/faces/) and a TTS `voice_style`; `est_minutes` is computed |
 | `POST /api/v2/arena/answer` | `{id, answer, seconds?, spoken?, probed?}` | the user's answer to the current question. Rivals' answers were prepared in the background when the question was shown, so they come back at once. A vague first answer may instead return `{probe}` (the interviewer cuts in, decided in code, at most 2 per interview); resend with `probed: true`. After the last question status is `judging`. Already finished: returns the state with `finished: true` |
 | `POST /api/v2/arena/ask` | `{id, key, question}` | the user questions a rival about the latest round (once per rival per round, 3 per interview); the reply joins that rival's transcript for the blind judge |
-| `POST /api/v2/arena/reply` | `{id, answer}` | the user's reply when a rival questioned them (`rounds[i].challenge`, ~15% of interviews, code-decided); empty = declined |
+| `POST /api/v2/arena/reply` | `{id, answer}` | the user's reply when a rival questioned them (`rounds[i].challenge`; `peer_plan`, code-decided: at most one candidate question a round, the user in ~75% of interviews, rival-to-rival `rounds[i].peer` in ~50%); empty = declined (`declined: true`, a fixed 3-point deduction on the result, `board[].adjust`) |
 | `POST /api/v2/arena/judge` | `{id}` | the verdict once status is `judging` (called by the page after the last round; safe to retry on 503) |
 | `GET /api/v2/arena?id` | – | `{arena}` |
 
@@ -179,3 +181,9 @@ The regular interview stays the Pip chat mock interview: `/agui`, "Run a mock in
 ## Unlock engine (unlockd/engine.py, v2.unlock_for)
 
 On the projects stage each project carries `unlock`, computed in code over every in-scope listing the student searched (`v.pool`): `{total, now, after, gained, pct, new_skills, proves, examples: [{id, title, company, logo, chosen}], lift: [{id, title, company, logo, before, after}]}`. `pct` is null when the student qualifies for 0 listings now; a project that opens nothing reports `gained: 0` and shows what it proves instead.
+
+## Brief extras (unlockd/v2.py, no AI calls)
+
+- `GET /api/v2/sample/preview?id=…&page=0` → PNG of the last sample student's CV (from `GET /api/v2/sample`), rendered with PyMuPDF; header `X-Pages`. 400 before a sample is loaded.
+- `GET /api/v2/brief/summary?id=…` → `{education[], experience[{title, org, dates, bullets, typed}], projects[{name, bullets, tech}], languages, certifications, other_skills, location, months}`, read from the session's CV.
+- `POST /api/v2/brief/more {id, text}` → state. "Anything else Pip should know?": the text is added to the typed experience and parsed by the same `_experience` code (skills found in code, each line kept as evidence); adds the step "Reading what you added".

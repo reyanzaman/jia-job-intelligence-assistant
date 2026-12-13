@@ -4,16 +4,18 @@ import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { usePip } from "@/lib/store";
-import type { JobCard } from "@/lib/types";
+import type { JobCard, Market } from "@/lib/types";
 import { FitRing } from "../graphics/FitRing";
 import { JobsArt } from "../graphics/StageArt";
 import { Button } from "../ui/Button";
-import { Check, NumberField, Select, Working } from "../ui/Controls";
+import { Check, NumberField, Select } from "../ui/Controls";
 import { Icon } from "../ui/Icon";
 import { Segmented } from "../ui/Segmented";
 import { StageHead } from "../ui/StageHead";
+import "@/app/styles/jobs.css";
 
 type Sort = "chance" | "fit" | "distance" | "newest";
+export const BATCH = 15;  // jobs per analysis batch (unlockd/v2.py BATCH)
 
 export function Logo({ job, size = 48 }: { job: Pick<JobCard, "logo" | "company">; size?: number }) {
   const [bad, setBad] = useState(false);
@@ -22,6 +24,37 @@ export function Logo({ job, size = 48 }: { job: Pick<JobCard, "logo" | "company"
     <span className="logo" style={{ width: size, height: size, background: job.logo && !bad ? "#fff" : `linear-gradient(135deg, hsl(${hue} 70% 58%), hsl(${(hue + 40) % 360} 65% 42%))` }} aria-hidden>
       {job.logo && !bad ? <img src={job.logo} alt="" onError={() => setBad(true)} loading="lazy" referrerPolicy="no-referrer" /> : (job.company || "?").trim()[0]?.toUpperCase()}
     </span>
+  );
+}
+
+/** "Aina" from the CV name, or "" (then the copy simply drops the name). */
+export const firstName = (name?: string) => { const f = (name ?? "").trim().split(/\s+/)[0] ?? ""; return /^[\p{L}'-]{2,}$/u.test(f) ? f : ""; };
+
+const MYSIP = "https://www.nst.com.my/amp/business/home/2024/03/1028999/hr-ministry-empowers-young-talents-four-internship-incentives";
+const GLC = "https://mof.gov.my/portal/en/news/press-citations/glcs-gov-t-offices-to-pay-minimum-rm800-in-apprenticeship-allowance-anwar";
+const rm = (n?: number) => `RM${(n ?? 0).toLocaleString()}`;
+
+/** What the listings themselves say, counted in code (unlockd/engine.market), plus the official allowance floor for context. */
+function MarketFacts({ m }: { m: Market }) {
+  const p = m.pay;
+  return (
+    <section className="mk" aria-label="What these listings say">
+      <span className="section-label" style={{ margin: 0 }}>From the {m.listings} listings in your search</span>
+      <ul className="mk-list small">
+        {m.top_skills.length > 0 && <li><b>Most asked:</b> {m.top_skills.map((s) => `${s.skill} (${s.count})`).join(", ")}</li>}
+        <li><b>Pay:</b> {p.stated
+          ? <>{p.stated} of {m.listings} state an allowance, {p.low === p.high ? rm(p.low) : `${rm(p.low)}–${rm(p.high)}`} a month (median {rm(p.median)}).</>
+          : <>none of them state an allowance; ask before you accept.</>}</li>
+        {m.median_age_days != null && <li><b>Freshness:</b> {m.fresh_14d} of {m.dated} posted in the last 14 days; median age {m.median_age_days} days. Older posts are more likely filled.</li>}
+      </ul>
+      <span className="tiny">For context, official floors in Malaysia:</span>
+      <a className="rt-src" href={MYSIP} target="_blank" rel="noreferrer noopener">
+        <span className="rt-kind official">official</span>MySIP internships: at least RM600 a month (degree), RM500 (diploma). HR Ministry via NST, 2024<Icon name="ext" size={12} />
+      </a>
+      <a className="rt-src" href={GLC} target="_blank" rel="noreferrer noopener">
+        <span className="rt-kind official">official</span>Government offices and GLCs: at least RM800 a month. Ministry of Finance, 2023<Icon name="ext" size={12} />
+      </a>
+    </section>
   );
 }
 
@@ -71,7 +104,7 @@ function Card({ job, on, toggle, i }: { job: JobCard; on: boolean; toggle: () =>
 export function Jobs() {
   const { state, act, pending } = usePip();
   const jobs = useMemo(() => state?.jobs ?? [], [state?.jobs]);
-  const [sel, setSel] = useState<Set<string>>(new Set(state?.selected ?? []));
+  const [sel, setSel] = useState<Set<string>>(new Set([...(state?.selected ?? []), ...(state?.queue ?? [])]));
   const [top, setTop] = useState<number | null>(null);  // "Show top N" after every filter and the sort; empty = all
   const [remote, setRemote] = useState<"any" | "remote" | "onsite">("any");
   const [country, setCountry] = useState("all");
@@ -89,10 +122,18 @@ export function Jobs() {
 
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allShown = shown.length > 0 && shown.every((j) => sel.has(j.id));
+  const someShown = !allShown && shown.some((j) => sel.has(j.id));
   const selectAll = () => setSel((s) => { const n = new Set(s); shown.forEach((j) => allShown ? n.delete(j.id) : n.add(j.id)); return n; });
   const n = sel.size;
+  // Same batching as the server: analysed picks stay in, new picks fill the current batch of 15, the rest wait their turn.
+  const done = new Set(state?.selected ?? []);
+  const kept = [...sel].filter((id) => done.has(id)).length;
+  const now = kept + Math.min(n - kept, BATCH - (kept % BATCH));
+  const queued = n - now;
+  const batchNo = Math.ceil(now / BATCH), batches = batchNo + Math.ceil(queued / BATCH);
   const [analysing, setAnalysing] = useState(false);
-  const analyse = async () => { setAnalysing(true); await act(() => api.select([...sel].slice(0, 15))); setAnalysing(false); };
+  const order = [...[...sel].filter((id) => done.has(id)), ...shown.map((j) => j.id).filter((id) => sel.has(id) && !done.has(id)), ...[...sel].filter((id) => !done.has(id))];
+  const analyse = async () => { setAnalysing(true); await act(() => api.select([...new Set(order)])); setAnalysing(false); };
   const counts = useMemo(() => jobs.reduce<Record<string, number>>((m, j) => ({ ...m, [j.band]: (m[j.band] ?? 0) + 1 }), {}), [jobs]);
 
   if (!state) return null;
@@ -106,9 +147,10 @@ export function Jobs() {
   }
   return (
     <div className="stack-lg">
-      <StageHead eyebrow="Step 2 · Jobs" title={<>{jobs.length} jobs, scored for you</>}
+      <StageHead eyebrow="Step 2 · Jobs" title={<>{jobs.length} jobs, scored for {firstName(state.profile.name) || "you"}</>}
         lead={<>Pick the ones worth your time. {counts["Strong apply"] ? `${counts["Strong apply"]} are a strong match. ` : ""}Percentages are Pip&apos;s estimate of an interview callback, not a promise.</>}
         art={<JobsArt />} />
+      {state.market && state.market.listings > 0 && <MarketFacts m={state.market} />}
       <div className="toolbar" role="toolbar" aria-label="Filter and sort jobs">
         <div className="top-n">
           <label htmlFor="top-n" className="small">Show top</label>
@@ -121,7 +163,14 @@ export function Jobs() {
         )}
         <div className="tb-select"><Select<Sort> compact label="Sort by" value={sort} onChange={setSort}
           options={[{ value: "chance", label: "Best chance" }, { value: "fit", label: "Best skill fit" }, { value: "distance", label: "Nearest" }, { value: "newest", label: "Newest" }]} /></div>
-        <Button size="sm" variant="ghost" onClick={selectAll} style={{ marginLeft: "auto" }}>{allShown ? "Clear selection" : `Select all ${shown.length}`}</Button>
+        <Button size="sm" className="sel-all" onClick={selectAll} disabled={!shown.length} style={{ marginLeft: "auto" }}
+          aria-pressed={allShown ? true : someShown ? "mixed" : false}>
+          <span className="tri" aria-hidden>
+            {allShown ? <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              : someShown ? <svg viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" /></svg> : null}
+          </span>
+          {allShown ? `Deselect all ${shown.length}` : `Select all ${shown.length}`}
+        </Button>
       </div>
       <motion.div className="jobs" layout>
         <AnimatePresence mode="popLayout">
@@ -132,9 +181,14 @@ export function Jobs() {
       <AnimatePresence>
         {n > 0 && (
           <motion.div className="footer-bar" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={spring} role="region" aria-label="Selection">
-            <span className="small" aria-live="polite"><b className="num" style={{ color: "var(--ink)" }}>{n}</b> selected{n > 15 ? " (Pip analyses up to 15)" : ""}</span>
-            <Button variant="primary" onClick={analyse} disabled={pending}>
-              {analysing ? <Working label={`Analysing ${Math.min(n, 15)} job${n === 1 ? "" : "s"}…`} /> : <>Analyse {Math.min(n, 15)} job{n === 1 ? "" : "s"}<Icon name="arrow" /></>}
+            <span className="jb-bar-text" aria-live="polite">
+              <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{n}</b> selected{batches > 1 && <> · <b style={{ color: "var(--ink)" }}>batch {batchNo} of {batches}</b></>}</span>
+              {queued > 0
+                ? <span className="hint">Pip analyses {BATCH} at a time for sharper results. {queued} more follow next.</span>
+                : <span className="hint"><span className="pill brand">Recommended</span>Apply to about 3 at a time, each one tailored.</span>}
+            </span>
+            <Button variant="primary" onClick={analyse} disabled={pending} loading={analysing} loadingLabel={`Analysing ${now} job${now === 1 ? "" : "s"}…`}>
+              {queued > 0 ? `Analyse first ${now}` : `Analyse ${now} job${now === 1 ? "" : "s"}`}<Icon name="arrow" />
             </Button>
           </motion.div>
         )}

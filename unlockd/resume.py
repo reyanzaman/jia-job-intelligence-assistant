@@ -688,7 +688,7 @@ def measure(r: dict, ats_text: str, pages: int, ats: int, job_skills: set[str], 
                                  else f"Cut about {words - 600} words: drop weak bullets and repeats."),
         you=words / 1000, band=[0.475, 0.6], mark_label="475-600 words", peer=True)
     add("linkedin", "LinkedIn link", "Yes" if li else "No", "ahead" if li else "typical", "rg_li",
-        "48% of resumes include a LinkedIn link (Cultivated Culture). ResumeGo saw 13.5% callbacks with one vs 7.9% without.",
+        "48% of resumes include a LinkedIn link (Cultivated Culture). ResumeGo saw 13.5% callbacks when the link led to a complete profile, vs 7.9% with no link.",
         "" if li else "Add your LinkedIn profile URL under Basics (Website) or profiles.", you=1.0 if li else 0.0, mark=0.48,
         mark_label="48% include one", peer=True)
     add("pages", "Pages", f"{pages} page{'s' if pages != 1 else ''}", "met" if pages == 2 else "info" if pages == 1 else "below", "rg_pg",

@@ -2,10 +2,10 @@
 import { motion, useReducedMotion } from "motion/react";
 import { CountUp } from "../ui/CountUp";
 
-/** Half-dial for an interview-callback chance estimate (scale tops out at 40%). */
+/** Half-dial for an interview-callback chance estimate (scale tops out at 50%; chance.py caps estimates at 45%). */
 export function ChanceDial({ value, label, tone = "brand", range, layoutId }: { value: number; label: string; tone?: "brand" | "mint" | "muted"; range?: [number, number]; layoutId?: string }) {
   const reduce = useReducedMotion();
-  const max = 40, v = Math.max(0, Math.min(max, value)) / max;
+  const max = 50, v = Math.max(0, Math.min(max, value)) / max;
   const L = Math.PI * 70;
   const color = tone === "mint" ? "var(--mint)" : tone === "muted" ? "var(--faint)" : "var(--brand)";
   return (
@@ -17,7 +17,7 @@ export function ChanceDial({ value, label, tone = "brand", range, layoutId }: { 
           transition={reduce ? { duration: 0.2 } : { type: "spring", bounce: 0, duration: 1.3 }} />
       </svg>
       <div style={{ marginTop: -44, textAlign: "center" }}>
-        <CountUp to={value} decimals={1} suffix="%" className="h3" />
+        <CountUp to={value} suffix="%" className="h3" />
         <div className="small" style={{ fontWeight: 600 }}>{label}</div>
         {range && <div className="tiny num">about {range[0]}–{range[1]}%</div>}
       </div>

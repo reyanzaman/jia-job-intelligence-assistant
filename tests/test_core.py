@@ -185,6 +185,15 @@ assert est_minutes(4) == 16
 from unlockd.arena import _country
 assert _country({"v2": {"prefs": {"location": {"label": "XMUM", "country": ""}, "countries": ["Malaysia"]}}}) == "malaysia"
 assert _country({"v2": {"prefs": {}}}, {"country": "UK"}) == "united kingdom"
+from unlockd.arena import peer_plan, peer_adjust, PEER_DECLINED
+for _ in range(50):  # at most one candidate-to-candidate question a round, the student at most once, nobody asks themself
+    pl = peer_plan(_r.Random(), 4)
+    assert len(pl) == 4 and sum(1 for x in pl if x and x["to"] == "user") <= 1 and all(not x or x["from"] != x["to"] for x in pl)
+_a = {"rounds": [{"challenge": {"q": "Why?", "a": "(chose not to answer)", "declined": True}},
+                 {"peer": {"from": "rival_peer", "to": "rival_strong", "q": "Numbers?", "a": "Thirty percent."}}]}
+assert peer_adjust(_a, "user", 9) == [{"points": -PEER_DECLINED, "reason": "Declined another candidate's question"}]  # no credit
+assert peer_adjust(_a, "rival_strong", 8)[0]["points"] == 2.0 and peer_adjust(_a, "rival_strong", 5) == []
+assert peer_adjust(_a, "rival_talker", 10) == []  # nobody asked them anything
 print("arena checks passed")
 
 
@@ -341,3 +350,97 @@ def _check_unlock_and_trace():
 
 
 _check_unlock_and_trace()
+
+
+def _check_batch_queue():
+    """40 picked jobs: analysed 15 at a time, the rest queued in the session, merged into one analysis and plan. No AI calls."""
+    from fastapi.testclient import TestClient
+    from unlockd import agent, jobs as jobsdb, server
+    from unlockd.chance import CEILING, decide
+    server.PASSCODE = ""
+    c = TestClient(server.app)
+    S = agent.new_session()
+    S["profile"]["skills"] = {"python": "CV: listed in skills", "sql": "Experience: tutor database"}
+    ids = [f"b{i}" for i in range(40)]
+    S["v2"] = {"stage": "jobs", "busy": False, "prefs": {}, "selected": [], "plan": {}, "analysis": None, "applications": {},
+               "interview": {}, "resume": None, "course": {}, "projects": [],
+               "jobs": [{"id": i, "title": f"Data Intern {i}", "company": f"Co {i}", "distance_km": 5, "country": "Malaysia", "logo": ""} for i in ids]}
+    real_get = jobsdb.get
+    jobsdb.get = lambda jid: {"id": jid, "title": f"Data Intern {jid}", "company": f"Co {jid}", "skills": {"python", "sql", "power bi"},
+                              "description": "Must know Python and SQL. Power BI is a plus.", "posted": "", "country": "Malaysia",
+                              "location": "Sepang", "url": "", "source": "test"} if jid in ids else None
+    try:
+        r = c.post("/api/v2/select", json={"id": S["id"], "job_ids": ids}).json()
+        assert r["selected"] == ids[:15] and r["queue"] == ids[15:] and r["stage"] == "analysis", r["queue"]
+        assert r["batch"] == {"n": 1, "of": 3, "size": 15, "left": 25, "unplanned": 15}, r["batch"]
+        assert len(r["analysis"]["decisions"]) == 15 and all(d["verdict"] in ("apply", "prepare") for d in r["analysis"]["decisions"].values())
+        r = c.post("/api/v2/plan", json={"id": S["id"], "choices": {i: "apply" for i in ids[:15]}}).json()
+        assert r["queue"] == ids[15:] and r["batch"]["unplanned"] == 0                       # never silently dropped
+        r = c.post("/api/v2/next-batch", json={"id": S["id"]}).json()
+        assert r["selected"] == ids[:30] and len(r["analysis"]["decisions"]) == 30 and r["stage"] == "analysis"
+        assert r["batch"] == {"n": 2, "of": 3, "size": 15, "left": 10, "unplanned": 15} and r["plan"] == {i: "apply" for i in ids[:15]}
+        r = c.post("/api/v2/plan", json={"id": S["id"], "choices": {i: "prepare" for i in ids[:30]}}).json()
+        assert len(r["plan"]) == 30                                                            # merged into the same plan
+        r = c.post("/api/v2/next-batch", json={"id": S["id"]}).json()
+        assert len(r["selected"]) == 40 and r["queue"] == [] and r["batch"]["n"] == r["batch"]["of"] == 3
+        assert c.post("/api/v2/next-batch", json={"id": S["id"]}).status_code == 400
+        # a new pick keeps what's analysed and fills the next batch with the new ones
+        r = c.post("/api/v2/select", json={"id": S["id"], "job_ids": ids[:10]}).json()
+        assert r["selected"] == ids[:10] and r["queue"] == [] and r["batch"]["of"] == 1
+        assert any("Batch" in e["summary"] for e in S["log"])
+    finally:
+        jobsdb.get = real_get
+    # chance: preparing lifts a partial match a lot, a weak one more, and nothing passes the ceiling
+    job = {"title": "Data Intern", "skills": {"python", "sql", "power bi"}, "posted": "", "description": "Must know Python and SQL. Power BI is a plus."}
+    mid = decide({"skills": {"python": "CV: listed in skills"}, "ats": 60, "months_experience": 3}, job)
+    assert mid["now"]["chance"] < 15 and 30 <= mid["prepared"]["chance"] <= 100 * CEILING and mid["verdict"] == "prepare", mid["prepared"]["chance"]
+    print("batch queue checks passed")
+
+
+_check_batch_queue()
+
+
+def _check_brief_summary_and_preview():
+    """The skill check's summary, 'Anything else Pip should know?' and the sample CV preview. No API calls."""
+    from fastapi.testclient import TestClient
+    from unlockd import agent, server
+    server.PASSCODE = ""
+    c = TestClient(server.app)
+    sid = c.post("/api/session").json()["id"]
+    assert c.get("/api/v2/sample/preview", params={"id": sid}).status_code == 400          # nothing to preview yet
+    assert c.get("/api/v2/sample", params={"id": sid, "country": "Malaysia"}).content[:4] == b"%PDF"
+    png = c.get("/api/v2/sample/preview", params={"id": sid})
+    assert png.status_code == 200 and png.content[:4] == b"\x89PNG" and png.headers["x-pages"] == "1"
+    S = agent.SESSIONS[sid]
+    S["profile"]["cv"] = {"education": [{"school": "Xiamen University Malaysia", "degree": "BSc", "dates": ""}],
+                          "experience": [{"title": "Part-time tutor (6 months)", "typed": True}], "projects": [{"name": "Shuttle app", "tech": ["Flask"]}]}
+    st = c.post("/api/v2/brief/more", json={"id": sid, "text": "Hackathon (2 days): built a Power BI dashboard"}).json()
+    assert "power bi" in {k["key"] for k in st["profile"]["skills"]} and st["steps"][-1]["summary"].endswith("Power BI")
+    s = c.get("/api/v2/brief/summary", params={"id": sid}).json()
+    assert [e["title"] for e in s["experience"]] == ["Part-time tutor (6 months)", "Hackathon (2 days): built a Power BI dashboard"]  # added, not replaced
+    assert s["education"][0]["school"] == "Xiamen University Malaysia" and s["projects"][0]["tech"] == ["Flask"]
+    assert c.post("/api/v2/brief/more", json={"id": sid, "text": "  "}).status_code == 400
+    print("brief summary and CV preview checks passed")
+
+
+_check_brief_summary_and_preview()
+
+
+def _check_market_facts():
+    """Stated pay is read from the listing text only (RM, monthly, 300-10,000); counts and freshness come from the listings."""
+    import time
+    from unlockd.chance import prep_days
+    from unlockd.engine import market, pay
+    assert pay({"description": "Paid internship: RM800–1,000 monthly allowance"}) == (800, 1000)
+    assert pay({"description": "offers MYR 1,000 monthly"}) == (1000, 1000)
+    assert pay({"description": "a RM 5,000 million company"}) is None and pay({"description": "RM50 per month"}) is None
+    day = time.strftime("%Y-%m-%d")
+    m = market([{"skills": {"sql", "excel"}, "description": "RM900 monthly allowance", "posted": day},
+                {"skills": {"sql"}, "description": "", "posted": "2020-01-01"}])
+    assert m["pay"] == {"stated": 1, "low": 900, "high": 900, "median": 900} and m["top_skills"][0] == {"skill": "SQL", "count": 2}
+    assert m["fresh_14d"] == 1 and m["dated"] == 2
+    assert prep_days(0) == 3 and prep_days(1) == 7 and prep_days(9) == 21  # capped at the 3 gaps prepared() assumes
+    print("market facts checks passed")
+
+
+_check_market_facts()

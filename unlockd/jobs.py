@@ -34,6 +34,8 @@ def db() -> sqlite3.Connection:
         lat real, lon real, logo text)""")
     if "country" not in {r[1] for r in con.execute("pragma table_info(jobs)")}:
         con.execute("alter table jobs add column country text")
+    if "apply_links" not in {r[1] for r in con.execute("pragma table_info(jobs)")}:
+        con.execute("alter table jobs add column apply_links text")  # JSON [{publisher, url, direct}]; older rows: null
     con.execute("create table if not exists spend(ts real, session text, usd real)")
     con.execute("create table if not exists geocache(q text primary key, lat real, lon real, label text, country text)")
     return con
@@ -51,11 +53,11 @@ def save(rows: list[dict]) -> int:
     for r in rows:
         text = f"{r['title']}\n{r['description']}"
         email = re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", r["description"] or "")
-        con.execute("insert or replace into jobs values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+        con.execute("insert or replace into jobs values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             r["id"], r["title"], r["company"], r["location"], int(r.get("remote", False)), r["description"][:12000],
             r["url"], email.group(0) if email else None, r["source"], r.get("posted", ""), r.get("salary", ""),
             json.dumps(sorted(scan(text))), json.dumps(scam_flags(text)), time.time(),
-            r.get("lat"), r.get("lon"), r.get("logo"), r.get("country") or ""))
+            r.get("lat"), r.get("lon"), r.get("logo"), r.get("country") or "", json.dumps(r.get("apply_links") or [])))
     con.commit()
     return len(rows)
 
@@ -84,7 +86,12 @@ def fetch_jsearch(query: str, pages: int = 2, country: str = "my") -> list[dict]
                     + (j.get("job_publisher") or "?") + ")", "posted": j.get("job_posted_at_datetime_utc", ""),
                     "salary": j.get("job_salary_string") or (f"{lo}-{hi}/{j.get('job_salary_period', '')}" if lo else ""),
                     "lat": j.get("job_latitude"), "lon": j.get("job_longitude"), "logo": j.get("employer_logo"),
-                    "country": COUNTRY_NAME.get((j.get("job_country") or country).lower(), j.get("job_country") or "")})
+                    "country": COUNTRY_NAME.get((j.get("job_country") or country).lower(), j.get("job_country") or ""),
+                    # every place to apply (employer site, ATS, boards): auto-fill tries direct ones before aggregators
+                    "apply_links": [{"publisher": o.get("publisher") or "", "url": o["apply_link"], "direct": bool(o.get("is_direct"))}
+                                    for o in j.get("apply_options") or [] if o.get("apply_link")]
+                    or ([{"publisher": j.get("job_publisher") or "", "url": j["job_apply_link"], "direct": bool(j.get("job_apply_is_direct"))}]
+                        if j.get("job_apply_link") else [])})
     return out
 
 

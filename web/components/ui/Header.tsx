@@ -60,8 +60,8 @@ export function Header() {
           </p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <Button variant="ghost" onClick={() => setAsking(false)} disabled={restarting}>Keep going</Button>
-            <Button variant="danger" onClick={fresh} disabled={restarting} aria-busy={restarting}>
-              {restarting ? <><span className="spin" aria-hidden />Starting fresh…</> : <><Icon name="reset" size={16} />Start over</>}
+            <Button variant="danger" onClick={fresh} loading={restarting} loadingLabel="Starting fresh…">
+              <Icon name="reset" size={16} />Start over
             </Button>
           </div>
         </div>

@@ -6,6 +6,8 @@ import "./styles/shell.css";
 import "./styles/cv.css";
 import "./styles/interview.css";
 import "./styles/prepare.css";
+import "./styles/projects.css";
+import "./styles/brief.css";
 
 export const metadata: Metadata = {
   title: "Pip · your AI career agent",
@@ -14,7 +16,7 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {
   width: "device-width", initialScale: 1,
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f5f7" }, { media: "(prefers-color-scheme: dark)", color: "#0d0d12" }],
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f2f2f7" }, { media: "(prefers-color-scheme: dark)", color: "#0d0d12" }],
 };
 
 const THEME_BOOT = `try{var t=localStorage.getItem("pip-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="light"}`;

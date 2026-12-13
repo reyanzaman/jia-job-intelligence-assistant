@@ -19,6 +19,8 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
     transition: { type: "spring" as const, bounce: 0.45, duration: 0.5, delay: delay + Math.min(i * 0.05, 1.2) },
   });
   const lifted = u.lift.filter((l) => l.after > l.before);
+  const shown = u.examples.slice(0, 4);
+  const lift = u.lift.slice(0, 3);
   return (
     <section className="um" aria-label="What this project unlocks">
       <div className="um-head">
@@ -49,18 +51,21 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
         <span>{u.total} listings Pip found{per > 1 ? ` · 1 dot = ${per}` : ""}</span>
       </p>
 
-      {u.new_skills.length > 0 && (
+      {(u.new_skills.length > 0 || u.proves.length > 0) && (
         <div className="um-group">
-          <span className="um-label">New skills it adds</span>
-          <div className="chips" style={{ gap: 4 }}>{u.new_skills.map((s) => <span key={s} className="pill brand"><Icon name="plus" size={12} />{s}</span>)}</div>
+          <span className="um-label">Skills it adds</span>
+          <div className="chips" style={{ gap: 4 }}>
+            {u.new_skills.map((s) => <span key={s} className="pill brand" title="New on your profile"><Icon name="plus" size={12} />{s}</span>)}
+            {u.proves.map((s) => <span key={s} className="pill have" title="Turns “listed” into public proof"><Icon name="check" size={12} />{s}</span>)}
+          </div>
         </div>
       )}
 
-      {u.examples.length > 0 ? (
+      {shown.length > 0 ? (
         <div className="um-group">
           <span className="um-label">Opens up</span>
           <ul className="um-cos">
-            {u.examples.map((e, i) => (
+            {shown.map((e, i) => (
               <motion.li key={e.id} {...pop(i, 0.9)}>
                 <span className="um-logo"><Logo job={e} size={22} /></span>
                 <span className="um-co"><b>{e.company}</b><span className="tiny">{e.title}</span></span>
@@ -68,6 +73,7 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
               </motion.li>
             ))}
           </ul>
+          {u.gained > shown.length && <span className="tiny">and {u.gained - shown.length} more</span>}
         </div>
       ) : (
         <div className="note-box over" role="note">
@@ -79,19 +85,12 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
         </div>
       )}
 
-      {u.proves.length > 0 && (
-        <div className="um-group">
-          <span className="um-label">Turns “listed” into public proof</span>
-          <div className="chips" style={{ gap: 4 }}>{u.proves.map((s) => <span key={s} className="pill have"><Icon name="check" size={12} />{s}</span>)}</div>
-        </div>
-      )}
-
-      {u.lift.length > 0 && (
+      {lift.length > 0 && (
         <div className="um-group">
           <span className="um-label">Callback chance for your jobs</span>
           <ul className="um-lift">
-            {u.lift.map((l) => {
-              const top = Math.max(1, ...u.lift.map((x) => x.after));
+            {lift.map((l) => {
+              const top = Math.max(1, ...lift.map((x) => x.after));
               const up = Math.round((l.after - l.before) * 10) / 10;
               return (
                 <li key={l.id}>

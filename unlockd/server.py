@@ -232,7 +232,7 @@ class Speak(BaseModel):
 @app.post("/api/tts")
 def tts(s: Speak, x_passcode: str | None = Header(None)):
     _session(s.id, x_passcode)
-    text = s.text.strip()[:600]
+    text = llm.speech_text(s.text)
     if not text:
         raise HTTPException(400, "Nothing to say")
     try:

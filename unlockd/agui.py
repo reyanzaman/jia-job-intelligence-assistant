@@ -64,6 +64,12 @@ def _context(S: dict) -> str:
     if jobs:
         best = max(jobs.values(), key=lambda j: j.get("chance") or 0)
         L.append(f"Search: {len(jobs)} live jobs found; highest chance overall: {name(best['id'])} {best.get('chance')}%.")
+    mk = v.get("market") or {}
+    if mk.get("listings"):
+        pay = mk["pay"]
+        L.append(f"Market ({mk['listings']} listings in scope): most asked {', '.join(f'{x["skill"]} {x["count"]}' for x in mk['top_skills'])}; "
+                 + (f"{pay['stated']} state pay, RM{pay['low']}-{pay['high']}/month" if pay.get("stated") else "none state pay")
+                 + f"; {mk['fresh_14d']} of {mk['dated']} posted in the last 14 days. Official floors: MySIP RM600 degree / RM500 diploma, GLCs RM800.")
     a = v.get("analysis") or {}
     dec = a.get("decisions") or {}
     ids = list(dict.fromkeys([*v.get("selected", []), *v.get("plan", {})]))

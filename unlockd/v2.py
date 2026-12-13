@@ -16,8 +16,8 @@ from pydantic import BaseModel
 
 from . import agent, llm
 from . import jobs as jobsdb
-from .chance import chance, decide, evidence_level, requirements, skill_level
-from .engine import matches, qualified, unlocks
+from .chance import chance, decide, evidence_level, prep_days, requirements, skill_level
+from .engine import market, matches, qualified, unlocks
 from .skills import PROJECTS, SKILLS, canon, km, locate, nice, scan
 
 router = APIRouter()
@@ -190,9 +190,9 @@ def state(S: dict) -> dict:
     if v["stage"] == "projects" and v["projects"]:
         _unlock_all(S)
     return {**{k: v[k] for k in ("stage", "busy", "jobs", "selected", "analysis", "plan", "course", "projects", "resume",
-                                 "applications", "interview")},
+                                 "applications", "interview")}, "market": v.get("market"),
             "steps": S["live"], "profile": prof, "spend_usd": round(llm.spent(S["id"]), 4), "model": llm.MODEL,
-            "fresh": S.get("fresh_v2", {}), "arena": v.get("arena")}
+            "fresh": S.get("fresh_v2", {}), "arena": v.get("arena"), "queue": v.get("queue") or [], "batch": batch(v)}
 
 
 def _unlock_all(S: dict) -> None:
@@ -248,7 +248,7 @@ def unlock_for(S: dict, p: dict) -> dict:
         lift.append({"id": jid, "title": j["title"], "company": j["company"], "logo": c.get("logo", ""), "before": a, "after": b})
     return {"total": len(pool), "now": now, "after": now + len(won), "gained": len(won),
             "pct": round(100 * len(won) / now) if now else None, "new_skills": [nice(s) for s in sorted(new)],
-            "proves": [nice(s) for s in sorted(proof.keys() & mine)], "examples": examples[:8], "lift": lift, "_t0": t0}
+            "proves": [nice(s) for s in sorted(proof.keys() & mine)], "examples": examples[:8], "lift": sorted(lift, key=lambda x: -(x["after"] - x["before"])), "_t0": t0}  # biggest gains first
 
 
 def _natural(name: str) -> str:
@@ -523,6 +523,7 @@ def run_search(S: dict) -> None:
     v["jobs"] = cards[:40]
     v["pool"] = [{"id": j["id"], "title": j["title"], "company": j["company"], "skills": sorted(j["skills"]),
                   "logo": j["logo"] if re.match(r"https://", j.get("logo") or "") else ""} for j in pool]  # the Unlock engine's market
+    v["market"] = market(pool)  # stated pay, most-asked skills, freshness: counted from these listings, shown on the Jobs board
     e.update(state="done", summary=f"{len(pool)} listings in scope, showing the best {len(v['jobs'])}")
     S["fresh_v2"] = {"at": time.time(), "count": len(pool)}
     v["stage"] = "jobs"
@@ -570,7 +571,7 @@ def analyse(S: dict, ids: list[str]) -> dict:
     # You: evidence strength (listed .35-.42, used .55-.6, GitHub .72, checkpoint .82) + a small experience bump.
     n = max(1, len(decisions))
     radar = sorted(({"skill": nice(s), "key": s, "you": skill_level(have.get(s), months),
-                     "need": round(w / 3 * (0.7 + 0.3 * asked[s] / n), 2), "tier": w,
+                     "need": round(w / 3 * (0.7 + 0.3 * asked[s] / n), 2), "tier": w, "asked": asked[s],
                      "basis": evidence_level(have[s])[1] if s in have else "Not shown yet"} for s, w in need.items()),
                    key=lambda x: (-x["need"], x["you"]))[:12]
     nows = [d["now"]["chance"] for d in decisions.values()] or [0]
@@ -579,11 +580,12 @@ def analyse(S: dict, ids: list[str]) -> dict:
     cv = S["profile"].get("cv") or {}
     v["analysis"] = {
         "radar": radar, "decisions": decisions,
-        "summary": {"jobs": len(decisions), "avg_now": round(sum(nows) / len(nows), 1), "avg_prepared": round(sum(preps) / len(preps), 1),
-                    "gaps": len(gaps), "prep_days": min(28, 2 + 2 * len(gaps))},
+        # whole percents, like each job's estimate; days are Pip's estimate (chance.prep_days), for the longest single job
+        "summary": {"jobs": len(decisions), "avg_now": round(sum(nows) / len(nows)), "avg_prepared": round(sum(preps) / len(preps)),
+                    "gaps": len(gaps), "prep_days": max((d["prep_days"] for d in decisions.values()), default=prep_days(0))},
         "gap_skills": [nice(s) for s in gaps],
         "experience": {"months": user_view(S)["months_experience"], "entries": len(cv.get("experience", []))},
-        "strengths": [f"{nice(s)} ({have[s][:60]})" for s, w in sorted(need.items(), key=lambda x: -x[1]) if proven(s)][:5]}
+        "strengths": [f"{nice(s)} ({have[s] if len(have[s]) <= 70 else have[s][:70].rsplit(' ', 1)[0].rstrip(',;:(') + '…'})" for s, w in sorted(need.items(), key=lambda x: -x[1]) if proven(s)][:5]}
     return v["analysis"]
 
 
@@ -592,17 +594,58 @@ def select(b: Select, x_passcode: str | None = Header(None)):
     S = session(b.id, x_passcode)
     v = S["v2"]
     known = {j["id"] for j in v["jobs"]}
-    ids = [i for i in b.job_ids if i in known][:15]
+    ids = list(dict.fromkeys(i for i in b.job_ids if i in known))
     if not ids:
         raise HTTPException(400, "Pick at least one job")
-    v["selected"] = ids
-    t0 = time.time()
+    # Batches of BATCH: jobs already analysed stay in, new picks fill the next batch, the rest wait in v["queue"].
+    kept = [i for i in ids if i in v["selected"]]
+    fresh = [i for i in ids if i not in kept]
+    take = BATCH - len(kept) % BATCH
     with _lock:
-        a = analyse(S, ids)
-    note(S, "analyse", "Scoring your chances", f"{len(ids)} job{'s' if len(ids) != 1 else ''}: about {a['summary']['avg_now']}% now, "
-         f"{a['summary']['avg_prepared']}% prepared; {a['summary']['gaps']} skill gap{'s' if a['summary']['gaps'] != 1 else ''}", t0)
-    v["stage"] = "analysis"
+        v["selected"], v["queue"] = kept + fresh[:take], fresh[take:]
+        v["plan"] = {k: c for k, c in v["plan"].items() if k in v["selected"]}  # choices for jobs no longer picked go
+    _analyse_batch(S, len(fresh[:take]))
     return state(S)
+
+
+class NextBatch(BaseModel):
+    id: str
+
+
+@router.post("/api/v2/next-batch")
+def next_batch(b: NextBatch, x_passcode: str | None = Header(None)):
+    """The next BATCH queued jobs join the same analysis (and later the same plan)."""
+    S = session(b.id, x_passcode)
+    v = S["v2"]
+    known = {j["id"] for j in v["jobs"]}
+    q = [i for i in v.get("queue") or [] if i in known and i not in v["selected"]]
+    if not q:
+        raise HTTPException(400, "No jobs are waiting. Pick more on the Jobs board.")
+    with _lock:
+        v["selected"], v["queue"] = v["selected"] + q[:BATCH], q[BATCH:]
+    _analyse_batch(S, len(q[:BATCH]))
+    return state(S)
+
+
+def _analyse_batch(S: dict, added: int) -> None:
+    v, t0 = S["v2"], time.time()
+    with _lock:
+        a = analyse(S, v["selected"])
+    b = batch(v)
+    note(S, "analyse", "Scoring your chances", f"Batch {b['n']} of {b['of']}: {added} new job{'s' if added != 1 else ''}, "
+         f"{len(v['selected'])} in total, about {a['summary']['avg_now']}% now, {a['summary']['avg_prepared']}% prepared; "
+         f"{a['summary']['gaps']} skill gap{'s' if a['summary']['gaps'] != 1 else ''}" + (f"; {b['left']} waiting" if b["left"] else ""), t0)
+    v["stage"] = "analysis"
+
+
+BATCH = 15  # jobs per analysis batch: keeps each analysis focused and the later tailoring affordable
+
+
+def batch(v: dict) -> dict:
+    """Batch progress: n of `of`, how many picked jobs still wait, and how many analysed jobs have no plan yet."""
+    n, left = -(-len(v["selected"]) // BATCH), len(v.get("queue") or [])
+    return {"n": max(1, n), "of": max(1, n + -(-left // BATCH)), "size": BATCH, "left": left,
+            "unplanned": sum(i not in v["plan"] for i in v["selected"])}
 
 
 class Plan(BaseModel):
@@ -642,6 +685,9 @@ def plan(b: Plan, x_passcode: str | None = Header(None)):
                               "for_jobs": targets})
     note(S, "plan", "Planning apply-now or prepare", f"{len(v['plan']) - len(prep)} apply now, {len(prep)} to prepare"
          + (f"; project: {v['projects'][-1]['title'][:70]}" if v["projects"] else ""), t0)
+    if v.get("queue"):
+        note(S, "plan", "Jobs still waiting", f"{len(v['queue'])} picked job{'s' if len(v['queue']) != 1 else ''} not analysed yet: "
+             f"Pip will offer the next {min(BATCH, len(v['queue']))}", time.time())
     v["stage"] = "prepare" if prep else "cv"
     return state(S)
 
@@ -754,7 +800,8 @@ SAMPLE_PLACES = {  # country -> (city as typed in the brief, university). Fictio
 SAMPLE_LANG = {"indonesia": "Bahasa Indonesia", "thailand": "Thai", "vietnam": "Vietnamese", "china": "Mandarin", "hong kong": "Cantonese",
                "japan": "Japanese", "india": "Hindi", "pakistan": "Urdu", "bangladesh": "Bengali", "germany": "German", "netherlands": "Dutch",
                "france": "French", "spain": "Spanish", "philippines": "Filipino", "united arab emirates": "Arabic"}
-SAMPLE_PAY = {"malaysia": 1200, "singapore": 1000}  # monthly internship allowance floor in local currency; 0 = not set
+SAMPLE_PAY = {"malaysia": 1200, "singapore": 1000}  # sample student's own floor (local currency, 0 = not set). MY: above the
+# MySIP minimum RM600 (degree) and the RM800 GLC floor, within the RM500-1,600 stated in the Dec 2026 snapshot's MY listings.
 
 
 def sample_persona(country: str, rng=None) -> dict:
@@ -807,9 +854,86 @@ def sample_cv(pp: dict) -> bytes:
 @router.get("/api/v2/sample")
 def sample(id: str, country: str = "Malaysia", x_passcode: str | None = Header(None)):
     from fastapi.responses import Response
-    session(id, x_passcode)
+    S = session(id, x_passcode)
     pp = sample_persona(country[:60])
     slug = re.sub(r"[^a-z]+", "_", pp["name"].lower()).strip("_")
-    return Response(sample_cv(pp), media_type="application/pdf",
+    S["sample_pdf"] = pdf = sample_cv(pp)  # kept so "Preview CV" shows exactly this file
+    return Response(pdf, media_type="application/pdf",
                     headers={"X-Sample": json.dumps({k: pp[k] for k in ("name", "country", "city", "salary", "experience")}),
                              "Content-Disposition": f'inline; filename="{slug}_demo_cv.pdf"'})
+
+
+@router.get("/api/v2/sample/preview")
+def sample_preview(id: str, page: int = 0, x_passcode: str | None = Header(None)):
+    """The sample student's CV as a PNG page, for the brief's "Preview CV" sheet (rendered in code, no AI)."""
+    import pymupdf
+    from fastapi.responses import Response
+    S = session(id, x_passcode)
+    if not S.get("sample_pdf"):
+        raise HTTPException(400, "Load a sample student first.")
+    with agent._files_lock, pymupdf.open(stream=S["sample_pdf"], filetype="pdf") as doc:
+        if not 0 <= page < doc.page_count:
+            raise HTTPException(400, "That page doesn't exist.")
+        png = doc[page].get_pixmap(dpi=130).tobytes("png")
+        pages = doc.page_count
+    return Response(png, media_type="image/png", headers={"X-Pages": str(pages), "Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------- the skill check's profile summary (all read in code, no AI call)
+def _echo(e: dict, cv: dict) -> bool:
+    """A typed line that only repeats a CV role or project (the summary shows it once; the skill evidence is kept)."""
+    if not e.get("typed"):
+        return False
+    t = str(e.get("title") or "").lower()
+    roles = [(str(x.get("title") or "").lower(), str(x.get("org") or "").lower()) for x in cv.get("experience") or [] if isinstance(x, dict) and not x.get("typed")]
+    names = [str(x.get("name") or "").lower() for x in cv.get("projects") or [] if isinstance(x, dict)]
+    return any(r and o and r in t and o in t for r, o in roles) or any(n and n in t for n in names)
+
+
+@router.get("/api/v2/brief/summary")
+def brief_summary(id: str, x_passcode: str | None = Header(None)):
+    """What Pip read from the brief: study, experience, projects, languages. Only facts already in the session."""
+    S = session(id, x_passcode)
+    p, pr = S["profile"], S["v2"]["prefs"]
+    cv = p.get("cv") or {}
+    txt = lambda x, n=160: str(x or "").strip()[:n]  # noqa: E731
+    return {"education": [{"school": txt(e.get("school")), "degree": txt(e.get("degree")), "dates": txt(e.get("dates"), 40)}
+                          for e in cv.get("education") or [] if isinstance(e, dict) and (e.get("school") or e.get("degree"))][:3],
+            "experience": [{"title": txt(e.get("title")), "org": txt(e.get("org")), "dates": txt(e.get("dates"), 40),
+                            "bullets": [txt(b, 200) for b in (e.get("bullets") or [])[:2]], "typed": bool(e.get("typed"))}
+                           for e in cv.get("experience") or [] if isinstance(e, dict) and e.get("title") and not _echo(e, cv)][:12],
+            "projects": [{"name": txt(x.get("name")), "bullets": [txt(b, 200) for b in (x.get("bullets") or [])[:2]],
+                          "tech": [txt(t, 40) for t in (x.get("tech") or [])[:8]]}
+                         for x in cv.get("projects") or [] if isinstance(x, dict) and x.get("name")][:8],
+            "languages": [txt(x, 40) for x in cv.get("languages") or []][:8],
+            "certifications": [txt(x, 120) for x in cv.get("certifications") or []][:6],
+            "other_skills": [txt(x, 40) for x in p.get("other_skills") or []][:16],
+            "location": txt((pr.get("location") or {}).get("label") or cv.get("location")),
+            "months": pr.get("months_experience") if pr.get("months_experience") not in (None, "") else None}
+
+
+class BriefMore(BaseModel):
+    id: str
+    text: str
+
+
+@router.post("/api/v2/brief/more")
+def brief_more(b: BriefMore, x_passcode: str | None = Header(None)):
+    """'Anything else Pip should know?': read through the same parser as the typed experience, added to what was typed."""
+    S = session(b.id, x_passcode)
+    text = b.text.strip()
+    if len(text) < 3:
+        raise HTTPException(400, "Type a little more first.")
+    if len(text) > 2000:
+        raise HTTPException(400, "Keep it under 2,000 characters.")
+    with _lock:
+        cv = S["profile"].get("cv") or {}
+        before = set(S["profile"]["skills"])
+        typed = [x["title"] for x in cv.get("experience", []) if x.get("typed")]
+        _experience(S, "\n".join(typed + [text])[:6000])
+        new = sorted(set(S["profile"]["skills"]) - before)
+        lines = sum(1 for ln in text.splitlines() if ln.strip())
+        e = step(S, "experience", "Reading what you added")
+        e.update(state="done", summary=f"{lines} line{'s' if lines != 1 else ''}; "
+                                       + (f"new skills: {', '.join(nice(s) for s in new)}" if new else "no new skills, kept as context"))
+    return state(S)

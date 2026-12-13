@@ -28,11 +28,10 @@ if (Test-Path $pipEnv) {
   Write-Warning "No $pipEnv; expecting LLM_API_KEY in the environment."
 }
 
-if (-not $env:LLM_API_KEY) { throw 'LLM_API_KEY is not set (Pip .env); OpenMAIC needs it for Gemini.' }
-# openmaic.yml references ${GOOGLE_API_KEY}; an unset one stops the server at startup.
-# If Gemini TTS is re-enabled in openmaic.yml, also set: $env:TTS_GOOGLE_API_KEY = $env:LLM_API_KEY
-$env:GOOGLE_API_KEY = $env:LLM_API_KEY
-Write-Host 'Loaded Pip .env (values hidden); GOOGLE_API_KEY mapped from LLM_API_KEY.'
+# openmaic.yml uses OpenAI (the same key and models as Pip) and references ${OPENAI_API_KEY}.
+if (-not $env:OPENAI_API_KEY) { $env:OPENAI_API_KEY = $env:LLM_API_KEY }
+if (-not $env:OPENAI_API_KEY) { throw "OpenMAIC needs Pip's OpenAI key: set LLM_API_KEY in .env. Pip uses its own course meanwhile." }
+Write-Host 'Loaded Pip .env (values hidden); OPENAI_API_KEY set for OpenMAIC.'
 
 # Database: OpenMAIC's dev PostgreSQL container on 127.0.0.1:5434 (5432/5433 are local PostgreSQL services).
 $env:OPENMAIC_DB_PORT = '5434'

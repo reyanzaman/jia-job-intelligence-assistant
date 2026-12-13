@@ -7,6 +7,7 @@ import math
 import re
 import time
 
+CEILING = 0.45  # hard cap on any estimated callback chance
 WEIGHTS = {"skills": 30, "evidence": 12, "experience": 15, "education": 6, "eligibility": 10,
            "materials": 10, "interview": 7, "competition": 6, "momentum": 4}
 LABELS = {"skills": "Skill match", "evidence": "Proof of skills", "experience": "Experience level",
@@ -128,15 +129,24 @@ def chance(user: dict, job: dict, req: dict | None = None) -> dict:
     """Weighted fit (0-100) -> estimated interview-callback chance and a career-ops band."""
     r = factors(user, job, req)
     fit = sum(WEIGHTS[k] * v for k, v in r["f"].items())
-    # logistic calibrated so a cold, weak application ~3% and a strong, prepared one ~30% get a callback
-    p = 0.34 / (1 + math.exp(-(fit - 74) / 9))
+    # Logistic: a cold, weak application ~1-3%, a partial match ~15%, a fully matched, proven, tailored one ~38%, never
+    # above CEILING. Sources for the top end (relative lifts, not guarantees):
+    #  - ResumeGo 2019-20, 7,287 fictitious applications: tailored cover letter 16.4% callbacks vs 10.7% none (x1.53).
+    #    https://resumego.net/research/cover-letters
+    #  - ResumeGo 2019, 24,570 fictitious applications: complete public profile 13.5% vs 7.9% none (x1.7): visible proof.
+    #    https://fortune.com/2019/03/28/job-applicants-with-a-comprehensive-linkedin-profile-71-more-likely-to-get-interviews-study-says
+    #  - Kickresume 2024 field test, 204 real applications: tailored CV 18% responses vs 10% generic (vendor study, small).
+    # Stacked on a full skill match these put a prepared candidate near 35-40%; a 45% ceiling keeps it honest, since
+    # internship listings get dozens to hundreds of applicants and no preparation guarantees a callback.
+    p = CEILING / (1 + math.exp(-(fit - 79) / 8.5))
     if r["stops"]:
         p = min(p, 0.01)
     grade = 1 + 4 * fit / 100
     band = "Skip" if r["stops"] or grade < 3 else "Maybe" if grade < 4 else "Apply" if grade < 4.5 else "Strong apply"
-    pct = round(100 * p, 1)
+    # Whole percent, floor 1: the model is a calibrated guess, so a decimal ("12.3%") would claim precision it lacks.
+    pct = max(1, round(100 * p))
     return {"fit": round(fit, 1), "grade": round(grade, 1), "band": band, "chance": pct,
-            "range": [round(pct * .75, 1), round(min(60, pct * 1.25), 1)], "stops": r["stops"],
+            "range": [max(1, round(pct * .75)), round(min(60, pct * 1.25))], "stops": r["stops"],
             "factors": [{"key": k, "label": LABELS[k], "score": round(v, 2), "weight": WEIGHTS[k],
                          "points": round(WEIGHTS[k] * v, 1)} for k, v in r["f"].items()]}
 
@@ -146,8 +156,11 @@ def prepared(user: dict, job: dict, req: dict | None = None) -> dict:
     a tailored CV (ATS 90+), a checked cover letter and a practised interview."""
     req = req or requirements(job)
     skills = dict(user["skills"])
-    for s in req["importance"]:
-        skills.setdefault(s, "Pip course + published project")
+    # realistic for one 2-3 week prep cycle: the 3 most important gaps get learned and proven, the rest stay gaps
+    imp = req["importance"]
+    gaps = sorted((s for s in imp if s not in skills), key=lambda s: -imp[s] if isinstance(imp, dict) else 0)
+    for s in gaps[:3]:
+        skills[s] = "Pip course + published project"
     after = {**user, "skills": skills, "ats": max(user.get("ats", 60), 92), "letter": True,
              "interview": max(user.get("interview") or 0, 75)}
     return chance(after, job, req)
@@ -157,7 +170,7 @@ def decide(user: dict, job: dict) -> dict:
     """Both numbers, the gain, and the factors that move the most."""
     req = requirements(job)
     now, prep = chance(user, job, req), prepared(user, job, req)
-    gains = sorted(({"label": a["label"], "gain": round(b["points"] - a["points"], 1)}
+    gains = sorted(({"label": a["label"], "gain": round(b["points"] - a["points"])}
                     for a, b in zip(now["factors"], prep["factors"])), key=lambda x: -x["gain"])
     gaps = sorted((s for s in req["importance"] if s not in user["skills"]), key=lambda s: -req["importance"][s])
     over = overqualified(user, req)
@@ -177,7 +190,18 @@ def decide(user: dict, job: dict) -> dict:
         nxt = f"Improve your {drivers[0]['label'].lower()}."
     else:
         nxt = "Practise the interview and tailor your CV to this listing."
-    return {"now": now, "prepared": prep, "gain": round(prep["chance"] - now["chance"], 1),
+    gain = prep["chance"] - now["chance"]
+    return {"now": now, "prepared": prep, "gain": gain,
+            # Pip's recommendation. Applying through Pip already tailors the CV and letter, so "prepare first" only pays
+            # when a critical/high skill is missing and the student isn't already competitive (25%+ now).
+            "verdict": "prepare" if (gain >= 5 and not over and now["chance"] < 25
+                                     and any(req["importance"][s] >= 2 for s in gaps)) else "apply",
             "drivers": drivers, "overqualified": over, "next_step": nxt,
             "gaps": [{"skill": s, "importance": {3: "critical", 2: "high", 1: "preferred"}[req["importance"][s]]} for s in gaps],
-            "prep_days": min(21, 2 + 3 * len(gaps))}
+            "prep_days": prep_days(len(gaps))}
+
+
+def prep_days(gaps: int) -> int:
+    """Pip's ESTIMATE (no study measures this for students): about a week of evenings to learn and prove one skill with a
+    small project, for the up-to-3 gaps prepared() assumes; with no gaps, 3 days to tailor the CV and practise."""
+    return 3 if not gaps else 7 * min(3, gaps)

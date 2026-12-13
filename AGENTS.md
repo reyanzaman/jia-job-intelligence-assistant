@@ -26,9 +26,9 @@ Stack:
 - **Data rules**: disclose every tool used (README "Tools" section, the proposal's section 10, the last slide), and use **fictional students only**, with no personal or confidential data. The sample student "Aina" in `demo/` is fictional.
 
 ## Architecture notes and decisions (keep these)
-- **The LLM writes words, code computes facts.** Gemini never supplies job facts. Matching, scores, distances and eligibility are computed in `engine.py` and `skills.py`; the LLM only phrases text over those results.
+- **The LLM writes words, code computes facts.** The model never supplies job facts. Matching, scores, distances and eligibility are computed in `engine.py` and `skills.py`; the LLM only phrases text over those results.
 - **Provider-agnostic LLM layer** (`llm.py`): `LLM_PROVIDER=gemini|openai|deepseek|openrouter`.
-  - Defaults: `gemini-3.8-flash`, falling back to `gemini-3.5-flash-lite` on a 503 or a slow reply.
+  - In use since 12 Dec 2026: `LLM_PROVIDER=openai`, `gpt-6-luna`, falling back to `gpt-5.6-luna` (the Gemini preset still works).
   - It switches to a backup key when the first key hits its quota.
   - Spend caps: `SPEND_CAP_USD` overall, `SESSION_CAP_USD` per session.
 - **Job data** (`jobs.py`): Google Jobs listings via the JSearch API (`JSEARCH_KEY`, OpenWebNinja).
@@ -39,7 +39,8 @@ Stack:
   - `run_mission` runs the steps and reports them through `/api/progress`, which the page polls.
   - The page streams cards **by index**, so cards must never be reordered after they are created. Reordering once caused duplicate cards and a lost "I submitted it" click.
   - Application packs run in parallel (`ThreadPoolExecutor(3)`). PDF/DOCX rendering and session writes sit behind `_files_lock`, because PyMuPDF isn't thread-safe.
-- **Voice**: Gemini TTS, default voice Achird. The free tier allows about 10 clips a day; `TTS_PROVIDER=browser` uses the device's own voice for free.
+- **Voice**: OpenAI `gpt-4o-mini-tts` (marin/cedar and others), prefetched and cached in `data/tts_cache`; `TTS_PROVIDER=browser` uses the device's own voice for free.
+- **Classroom**: Pip's own course (`classroom.build_modules` + `CoursePlayer.tsx`, checkpoints in code) is the classroom. OpenMAIC (`vendor/openmaic`, git-ignored) is only an opt-in "interactive class" (`POST /api/v2/course/deep`, `course.deep`), on the same OpenAI key via its local `openmaic.yml`. Keep it that way for the novelty question.
 - **Passcode**: when `DEMO_PASSCODE` is set, every API call needs it (the page asks for it once).
 
 ## Run and test

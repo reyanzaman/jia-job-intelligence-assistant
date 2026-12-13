@@ -1,6 +1,7 @@
 """Apply stage: per-job packs (tailored CV, checked cover letter, email, answers) and, on the host laptop only, a
 Playwright assistant that fills the listing's form and STOPS before submit. Only the user's click submits."""
 import ipaddress
+import json
 import os
 import queue
 import re
@@ -126,7 +127,9 @@ def prepare(b: Jobs, x_passcode: str | None = Header(None)):
     if not ids:
         raise HTTPException(400, "Pick at least one job from your board")
     for jid in ids:
-        S["v2"]["applications"].setdefault(jid, {}).update(job=_job_card(S, jid), status="draft", log=["Queued"], error="")
+        job = _job_card(S, jid)
+        S["v2"]["applications"].setdefault(jid, {}).update(job=job, status="draft", log=["Queued"], error="", stop="",
+                                                           apply_url=(targets(job, jobsdb.get(jid)) or [""])[0])
     background(S, run_prepare, ids)
     return state(S)
 
@@ -249,6 +252,53 @@ JS_BLOCKERS = """() => ({
 })"""
 
 
+JS_WALL = """() => {
+  const t = (document.title || '').toLowerCase(), b = (document.body ? document.body.innerText : '').slice(0, 4000).toLowerCase();
+  const bot = /just a moment|attention required|security check|access denied|are you a robot|pardon our interruption|checking your browser|verify(ing)? you are (a )?human|bot verification/.test(t)
+    || /performing security verification|verif(y|ies) you are not a bot|verify (that )?you are (a )?human|checking (if the site connection is secure|your browser)|press (&|and) hold|complete the security check|unusual traffic from your/.test(b)
+    || !!document.querySelector('#challenge-form, #challenge-running, #cf-challenge-running, #px-captcha, iframe[src*="captcha-delivery"]');
+  return {bot, short: b.length < 800, ready: document.readyState !== 'loading'};
+}"""
+CHALLENGE_FRAME = re.compile(r"challenges\.cloudflare\.com|captcha-delivery\.com|hcaptcha\.com/captcha|recaptcha/api2/bframe|perimeterx")
+WALL_S = 15  # how long Pip waits for a page to settle before stepping aside
+
+
+def wall(page) -> dict:
+    """{"bot": a "verify you are human" page, "ready": page loaded}. Pip only looks: it never clicks or solves these."""
+    try:
+        w = page.main_frame.evaluate(JS_WALL)
+    except Exception:  # mid-navigation
+        return {"bot": False, "ready": False}
+    if not w["bot"] and w["short"] and any(CHALLENGE_FRAME.search(f.url or "") for f in page.frames):
+        w["bot"] = True  # a near-empty page whose only content is a challenge widget
+    return w
+
+
+ATS = re.compile(r"myworkdayjobs|workday|greenhouse|lever\.co|successfactors|smartrecruiters|ashbyhq|workable|icims|taleo|"
+                 r"oraclecloud|recruitee|bamboohr|jobvite|teamtailor|personio|breezy|jazzhr|zohorecruit|careers?\.|/careers?\b|/jobs?\b", re.I)
+AGGREGATOR = re.compile(r"jobleads|jooble|trabajo|bebee|expertini|talent\.com|recruit\.net|foundit|jobstreet|indeed|linkedin|"
+                        r"hiredly|maukerja|glassdoor|ziprecruiter|careerjet|whatjobs|simplyhired|jora|monster|google\.com", re.I)
+
+
+def targets(job: dict, j: dict | None) -> list[str]:
+    """Where to apply, best first: the employer's own site or ATS, then other links, aggregators last (they often
+    block automated browsers). Older stored rows only have the one listing link."""
+    raw = (j or {}).get("apply_links") or "[]"
+    links = (json.loads(raw) if isinstance(raw, str) else raw) + [{"url": job.get("url") or (j or {}).get("url") or ""}]
+    seen, out = set(), []
+    for o in links:
+        u = o.get("url") or ""
+        if re.match(r"https?://", u) and u not in seen:
+            seen.add(u)
+            agg = bool(AGGREGATOR.search(urllib.parse.urlparse(u).hostname or ""))
+            out.append((0 if (o.get("direct") or ATS.search(u)) and not agg else 2 if agg else 1, len(out), u))
+    return [u for *_, u in sorted(out)]
+
+
+def _host(url: str) -> str:
+    return re.sub(r"^www\.", "", urllib.parse.urlparse(url).hostname or url)
+
+
 def _best_frame(page):
     """The frame with the most form fields (job forms are often embedded, e.g. Greenhouse iframes)."""
     best, fields = page.main_frame, []
@@ -301,15 +351,18 @@ def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
                 page.wait_for_load_state("domcontentloaded")
             log(f"Clicked “{btn['text'] or 'Apply'}”")
             shot(page)
+            if wall(page)["bot"]:
+                log("The next page is a “verify you are human” check. Pip never solves those.")
+                return {"status": "manual", "filled": 0, "page": page, "stop": "bot"}
             frame, fields = _best_frame(page)
     b = blockers()
     if b["password"] or (b["login"] and len(fields) < 3):
-        log("This site asks you to sign in first. Pip never logs in for you: open the listing and apply there.")
-        return {"status": "manual", "filled": 0, "page": page}
+        log("This site asks you to sign in first. Pip never logs in for you.")
+        return {"status": "manual", "filled": 0, "page": page, "stop": "login"}
     real = [f for f in fields if f["type"] not in ("checkbox", "radio")]
     if not real:
-        log("No application form found on this page. Use the email draft or apply on the site yourself.")
-        return {"status": "manual", "filled": 0, "page": page}
+        log("No application form on this page.")
+        return {"status": "manual", "filled": 0, "page": page, "stop": "no_form"}
     phase("fill")
     log(f"Found the form: filling {len(real)} field(s)")
     filled, left = 0, []
@@ -341,11 +394,11 @@ def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
     shot(page)
     sub = frame.evaluate(JS_SUBMIT)
     if b["captcha"]:
-        log("There is a CAPTCHA on this form: please finish and submit it yourself.")
-        return {"status": "manual", "filled": filled, "page": page, "frame": frame}
+        log("This form has a CAPTCHA, so Pip stepped aside. Apply on the site with your pack.")
+        return {"status": "manual", "filled": filled, "page": page, "frame": frame, "stop": "captcha"}
     if not sub:
-        log("Couldn't find the submit button. Please check the form and submit it yourself.")
-        return {"status": "manual", "filled": filled, "page": page, "frame": frame}
+        log("Couldn't find the submit button. Apply on the site with your pack.")
+        return {"status": "manual", "filled": filled, "page": page, "frame": frame, "stop": "no_submit"}
     log(f"Stopped before “{sub}”. Waiting for your approval")
     return {"status": "awaiting_approval", "filled": filled, "page": page, "frame": frame}
 
@@ -377,13 +430,28 @@ def _public(url: str) -> bool:
         return False
 
 
+STOP_MSG = {  # why Pip stepped aside, in plain words; the pack is the way forward in every case
+    "bot": "{host} shows a “verify you are human” check. Pip never solves those, so it stepped aside.",
+    "login": "{host} wants you to sign in first. Pip never logs in for you.",
+    "no_form": "{host} has no application form Pip can fill.",
+    "captcha": "The {host} form has a CAPTCHA, so Pip stepped aside.",
+    "no_submit": "Pip filled what it could on {host} but couldn't find the submit button.",
+    "slow": "{host} didn't finish loading in {s} seconds.",
+    "error": "Pip couldn't open {host}.",
+}
+NEXT_STEP = " Open the listing yourself and apply with your pack below."
+MAX_TRIES = 3  # ponytail: three links at most keeps a run under a minute
+KEEP_SHOTS = 4  # frames kept on disk per job; the newest is the live view
+
+
 class Filler(threading.Thread):
     """One headless browser per (session, job). Playwright's sync API is bound to its thread, so fill, submit and
-    close all run here; routes talk to it through a queue."""
+    close all run here; routes talk to it through a queue. It tries the best apply links in turn and streams a
+    screenshot about every second while it works, so the live view never freezes."""
 
-    def __init__(self, S: dict, jid: str, url: str, data: dict):
+    def __init__(self, S: dict, jid: str, urls: list[str], data: dict):
         super().__init__(daemon=True)
-        self.S, self.jid, self.url, self.data, self.q, self.n = S, jid, url, data, queue.Queue(), 0
+        self.S, self.jid, self.urls, self.data, self.q, self.n = S, jid, urls[:MAX_TRIES], data, queue.Queue(), 0
         self.app = S["v2"]["applications"][jid]
 
     def log(self, msg: str) -> None:
@@ -399,11 +467,37 @@ class Filler(threading.Thread):
         d = agent.OUT / self.S["id"]
         d.mkdir(parents=True, exist_ok=True)
         try:
-            page.screenshot(path=str(d / name))
+            page.screenshot(path=str(d / name), timeout=5000)
             self.S["files"].add(name)
-            self.app.setdefault("screens", []).append(name)
+            screens = self.app.setdefault("screens", [])
+            screens.append(name)
+            for old in screens[:-KEEP_SHOTS]:  # streaming makes many frames: drop the old ones
+                self.S["files"].discard(old)
+                (d / old).unlink(missing_ok=True)
+            del screens[:-KEEP_SHOTS]
         except Exception as ex:
-            self.log(f"Screenshot failed ({type(ex).__name__})")
+            print("[apply] screenshot failed:", type(ex).__name__, flush=True)
+
+    def settle(self, page) -> str:
+        """Watch the page for up to WALL_S seconds, sending a frame each second. "" when it is usable, else why not.
+        A bot check that clears by itself is fine; Pip never clicks or solves one."""
+        end, calm = time.time() + WALL_S, 0
+        w = {"bot": False, "ready": False}
+        while time.time() < end:
+            page.wait_for_timeout(1000)
+            self.shot(page)
+            w = wall(page)
+            calm = calm + 1 if w["ready"] and not w["bot"] else 0
+            if calm >= 2:  # loaded and no wall for two frames in a row
+                return ""
+        return "bot" if w["bot"] else "slow" if not w["ready"] else ""
+
+    def stop(self, why: str, url: str, say: bool = True) -> str:
+        msg = STOP_MSG[why].format(host=_host(url), s=WALL_S)
+        self.app.setdefault("tried", []).append({"host": _host(url), "result": why})
+        if say:
+            self.log(msg)
+        return msg
 
     def run(self) -> None:
         from playwright.sync_api import sync_playwright
@@ -414,23 +508,44 @@ class Filler(threading.Thread):
                 try:
                     page = browser.new_page(viewport={"width": 1280, "height": 900}, locale="en-GB")
                     page.set_default_timeout(15000)
-                    self.phase("open")
-                    page.goto(self.url, wait_until="domcontentloaded", timeout=45000)
-                    page.wait_for_timeout(2000)
-                    self.log("Opened the listing")
-                    self.shot(page)
-                    r = fill_page(page, self.data, self.shot, self.log, self.phase)
-                    self.app["status"] = r["status"]
-                    if r["status"] == "awaiting_approval":
-                        self.phase("approval")
-                        self._wait(r)
-                    else:  # sign-in, CAPTCHA or no form: the pack below is ready to copy by hand
-                        self.app["error"] = self.app["log"][-1]
+                    msg, why = "", ""
+                    for i, url in enumerate(self.urls):
+                        more = i + 1 < len(self.urls)
+                        self.phase("open")
+                        self.app["apply_url"] = url
+                        self.log(f"Opening {_host(url)}")
+                        try:
+                            page.goto(url, wait_until="commit", timeout=20000)
+                            why = self.settle(page)
+                        except Exception as ex:
+                            print("[apply] open failed:", type(ex).__name__, str(ex)[:160], flush=True)
+                            why = "slow" if "Timeout" in type(ex).__name__ else "error"
+                        said = False
+                        if not why:
+                            r = fill_page(page, self.data, self.shot, self.log, self.phase)
+                            page = r.get("page") or page
+                            if r["status"] == "awaiting_approval":
+                                self.app.update(status="awaiting_approval", stop="")
+                                self.phase("approval")
+                                self._wait(r)
+                                return
+                            why, said = r.get("stop") or "no_form", True  # fill_page already said why
+                            if r["filled"]:
+                                more = False  # Pip got somewhere on this site: the student finishes here
+                        self.shot(page)  # the final frame stays on screen
+                        msg = self.stop(why, url, not said)
+                        if more:
+                            self.log("Trying the next link")
+                            continue
+                        break
+                    # every link was blocked: step aside honestly, the pack is ready to copy by hand
+                    self.app["apply_url"] = self.urls[0]
+                    self.app.update(status="manual", stop=why, error=msg + NEXT_STEP)
                 finally:
                     browser.close()
         except Exception as ex:
             print("[apply] auto-fill failed:", type(ex).__name__, str(ex)[:200], flush=True)
-            self.app.update(status="failed", error=fill_error(ex))
+            self.app.update(status="failed", stop="error", error=fill_error(ex))
             self.log(f"Auto-fill stopped: {fill_error(ex)}")
         finally:
             self.app["phase"] = ""
@@ -483,8 +598,8 @@ class JobRef(BaseModel):
 def fill(b: JobRef, x_passcode: str | None = Header(None)):
     S = session(b.id, x_passcode)
     app = _guard(S, b.job_id)
-    url = app["job"].get("url") or ""
-    if not re.match(r"https?://", url) or not _public(url):
+    urls = [u for u in targets(app["job"], jobsdb.get(b.job_id)) if _public(u)]
+    if not urls:
         raise HTTPException(400, "This job has no public application link. Use the email draft instead.")
     if (S["id"], b.job_id) in _runners:
         raise HTTPException(409, "Auto-fill is already running for this job")
@@ -493,8 +608,8 @@ def fill(b: JobRef, x_passcode: str | None = Header(None)):
     except ImportError:
         raise HTTPException(500, "Playwright isn't installed on this laptop. On the host run: .venv\\Scripts\\pip install playwright, "
                                  "then .venv\\Scripts\\python -m playwright install chromium")
-    app.update(status="filling", phase="launch", error="", screens=[], log=["Starting the browser"])
-    f = Filler(S, b.job_id, url, fill_data(S, b.job_id))
+    app.update(status="filling", phase="launch", error="", stop="", tried=[], apply_url=urls[0], log=["Starting the browser"])
+    f = Filler(S, b.job_id, urls, fill_data(S, b.job_id))
     _runners[(S["id"], b.job_id)] = f
     f.start()
     return state(S)

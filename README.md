@@ -18,7 +18,7 @@ The flow:
 2. **Search:** live search across job boards worldwide (Google Jobs per country, Adzuna, Remotive, Arbeitnow).
 3. **Pick:** the user picks jobs.
 4. **Analysis:** a skill-gap analysis, plus an **apply-now vs after-preparing chance** for each job (`unlockd/chance.py`).
-5. **Prepare:** an OpenMAIC classroom with counsellor Maya, AI candidates Arif and Lin, and reviewer Sam. It has slide lectures, quizzes, simulations, a project, discussion, a roundtable debate and Q&A, all with voice. AI-graded checkpoint quizzes prove the skills.
+5. **Prepare:** Pip's own classroom, built in under a minute. A locally drawn counsellor teaches one narrated module per gap, with slides, diagrams and examples, and a code-graded checkpoint after each module proves the skill and lifts the chance. As an opt-in extra, the student can also have the open-source OpenMAIC engine build a longer interactive class (simulation, debate) for the same job.
 6. **Projects:** projects published to GitHub (repo + Pages).
 7. **CV:** a JSON Resume editor with 4 ATS-safe templates, PDF/DOCX output, and an export for Reactive Resume.
 8. **Interview:** a regular mock interview, or a **competitive interview** against three AI rivals judged by a blind panel.
@@ -36,7 +36,7 @@ Design and API: [docs/specs/2026-12-11-pip-v2-design.md](docs/specs/2026-12-11-p
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1
 ```
-The script prints the public link. Open it on any laptop and enter the passcode. Keep this laptop on power and Wi-Fi. New links take about a minute to start answering. `-NoClassroom` skips OpenMAIC, and Pip then uses its built-in mini course.
+The script prints the public link. Open it on any laptop and enter the passcode. Keep this laptop on power and Wi-Fi. New links take about a minute to start answering. `-NoClassroom` skips OpenMAIC: Pip's own classroom still works, and only the optional interactive class is hidden.
 
 Checks: `python -m tests.test_core`, `python -m tests.test_prep` (offline), `python tests\arena_live.py` (live, about 2 US cents).
 
@@ -45,7 +45,7 @@ Checks: `python -m tests.test_core`, `python -m tests.test_prep` (offline), `pyt
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env          # fill in LLM_API_KEY (Gemini) and JSEARCH_KEY
+copy .env.example .env          # fill in LLM_API_KEY (OpenAI) and JSEARCH_KEY
 .venv\Scripts\python -m unlockd.jobs seed        # load the demo snapshot of real listings (about 20 API calls)
 .venv\Scripts\python -m uvicorn unlockd.server:app --port 8000
 ```
@@ -104,7 +104,7 @@ The offline checks cover:
 
 ## Job data
 
-Gemini never supplies job facts: listings come from the API, matching and Unlock numbers are computed in code, and the model only writes text from those results. Listings older than 60 days are hidden.
+The language model never supplies job facts: listings come from the API, matching and Unlock numbers are computed in code, and the model only writes text from those results. Listings older than 60 days are hidden.
 
 | Command | Source |
 |---|---|
@@ -125,11 +125,12 @@ LinkedIn profiles are never scraped. Students upload their own LinkedIn PDF.
 | `unlockd/skills.py` | Skill vocabulary, keyword extraction, project templates, Malaysian places, scam rules |
 | `unlockd/cv.py` | CV reading (PDF/DOCX/OCR), tailoring with the no-invention guard, DOCX+PDF output, ATS X-ray |
 | `unlockd/jobs.py` | JSearch and Greenhouse fetchers, SQLite store, de-duplication |
-| `unlockd/llm.py` | Model calls with a spending cap, rate-limit retry, and Gemini voice |
+| `unlockd/llm.py` | Model calls with a spending cap, rate-limit retry, and OpenAI voice |
 | `unlockd/server.py`, `static/index.html` | FastAPI and the single-page app |
 
 **Tools disclosed:**
-- Gemini 3.8 Flash, Gemini 3.5 Flash-Lite (fallback) and Gemini TTS (Google AI Studio)
+- OpenAI gpt-6-luna (gpt-5.6-luna fallback), gpt-4o-mini-tts voices, gpt-image-2 (illustrated avatars)
+- OpenMAIC (open-source AI classroom, MIT), optional: builds the longer interactive class only when the student asks. Pip's classroom, checkpoints and scoring are our own code; run locally on the same OpenAI key
 - JSearch by OpenWebNinja (Google Jobs)
 - Greenhouse public boards, GitHub public API
 - Tesseract OCR, PyMuPDF, python-docx

@@ -1,6 +1,6 @@
 // Typed client for the Pip v2 API (docs/specs/api-v2.md). Every call carries X-Passcode;
 // a 401 opens the passcode sheet and retries once the user enters it.
-import type { Application, Arena, CheckpointResult, Choice, CvRating, PipState, Prefs, QuizQuestion, RenderResult, Resume, SamplePersona, Stage } from "./types";
+import type { Application, Arena, CheckpointResult, Choice, CvRating, ModuleResult, PipState, Prefs, QuizQuestion, RenderResult, Resume, SamplePersona, Stage } from "./types";
 
 const PASS_KEY = "pip-pass";
 const SID_KEY = "pip-sid";
@@ -92,20 +92,28 @@ export const api = {
   resetCost: () => j<PipState>("/api/v2/reset-cost", { json: { id: id() } }),
   select: (job_ids: string[]) => j<PipState>("/api/v2/select", { json: { id: id(), job_ids } }),
   plan: (choices: Record<string, Choice>) => j<PipState>("/api/v2/plan", { json: { id: id(), choices } }),
+  nextBatch: () => j<PipState>("/api/v2/next-batch", { json: { id: id() } }),
 
   course: async (job_id: string) => {
     try { return await j<PipState>("/api/v2/course", { json: { id: id(), job_id } }); }
     catch (e) { if (e instanceof ApiError && e.status === 409) throw new ApiError("Your course is already building.", 409); throw e; }
   },
+  courseDeep: (job_id: string) => j<PipState>("/api/v2/course/deep", { json: { id: id(), job_id } }),
   quiz: (skill: string) => j<PipState & { questions: QuizQuestion[] }>("/api/v2/quiz", { json: { id: id(), skill } }),
   checkpoint: (skill: string, answers: { q: string; a: string }[]) =>
     j<PipState & { result: CheckpointResult }>("/api/v2/checkpoint", { json: { id: id(), skill, answers } }),
   projects: () => j<PipState>(q("/api/v2/projects")),
   projectBrief: (project_id: string) => j<PipState>("/api/v2/projects/brief", { json: { id: id(), project_id } }),
   courseCast: () => j<PipState>("/api/v2/course/cast", { json: { id: id() } }),
+  /** Grade a module's checkpoint (answers are option indexes); 70+ proves the skill, like any checkpoint. */
+  moduleCheckpoint: (module: number, answers: { q: string; a: number }[]) =>
+    j<PipState & { result: ModuleResult; module: number; skill: string }>("/api/v2/course/checkpoint", { json: { id: id(), module, answers } }),
 
-  publish: (project_id: string, token: string, repo: string, isPrivate: boolean) =>
-    j<PipState>("/api/v2/projects/publish", { json: { id: id(), project_id, token, repo, private: isPrivate } }),
+  /** A starter repo on the student's GitHub: README plan and stub files only, never solution code. */
+  starter: (project_id: string, token: string, repo: string, isPrivate: boolean) =>
+    j<PipState>("/api/v2/projects/starter", { json: { id: id(), project_id, token, repo, private: isPrivate } }),
+  /** The same starter as a zip, for students without a GitHub token. */
+  starterZip: async (project_id: string) => (await raw("/api/v2/projects/starter", { json: { id: id(), project_id } })).blob(),
   projectDone: (project_id: string, repo_url: string) =>
     j<PipState>("/api/v2/projects/done", { json: { id: id(), project_id, repo_url } }),
 
@@ -123,8 +131,8 @@ export const api = {
   applyStatus: (job_id: string, status: Application["status"]) => j<PipState>("/api/v2/apply/status", { json: { id: id(), job_id, status } }),
 
   arenaStart: (job_id: string) => j<PipState>("/api/v2/arena/start", { json: { id: id(), job_id } }),
-  arenaAnswer: (answer: string, seconds: number | null, spoken: boolean, probed = false) =>
-    j<PipState & { probe?: string; finished?: boolean }>("/api/v2/arena/answer", { json: { id: id(), answer, seconds: seconds ?? undefined, spoken, probed } }),
+  arenaAnswer: (answer: string, seconds: number | null, spoken: boolean, probed = false, silences = 0) =>
+    j<PipState & { probe?: string; finished?: boolean }>("/api/v2/arena/answer", { json: { id: id(), answer, seconds: seconds ?? undefined, spoken, probed, silences } }),
   arenaJudge: () => j<PipState>("/api/v2/arena/judge", { json: { id: id() } }),
   arenaGet: () => j<{ arena: Arena | null }>(q("/api/v2/arena")),
   arenaAsk: (key: string, question: string) => j<PipState>("/api/v2/arena/ask", { json: { id: id(), key, question } }),
@@ -161,3 +169,10 @@ export const getXray = (job_id = "") => j<import("./types").AtsXray>(`${q("/api/
 
 /** "What Pip did": the session's activity log. */
 export const getTrace = () => j<import("./types").Trace>(q("/api/v2/trace"));
+
+/** The skill check's profile summary: what Pip read from the brief (no AI call). */
+export const getBriefSummary = () => j<import("./types").BriefSummary>(q("/api/v2/brief/summary"));
+/** "Anything else Pip should know?": parsed like the typed experience, then the state comes back. */
+export const briefMore = (text: string) => j<PipState>("/api/v2/brief/more", { json: { id: sid.get(), text } });
+/** The loaded sample student's CV page as an object URL (the image needs X-Passcode, so it's fetched, not linked). */
+export const sampleCvPage = async (page = 0) => URL.createObjectURL(await (await raw(`${q("/api/v2/sample/preview")}&page=${page}`)).blob());
