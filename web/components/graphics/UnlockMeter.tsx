@@ -18,9 +18,7 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
     initial: { scale: 0, opacity: 0 }, animate: { scale: 1, opacity: 1 },
     transition: { type: "spring" as const, bounce: 0.45, duration: 0.5, delay: delay + Math.min(i * 0.05, 1.2) },
   });
-  const lifted = u.lift.filter((l) => l.after > l.before);
   const shown = u.examples.slice(0, 4);
-  const lift = u.lift.slice(0, 3);
   return (
     <section className="um" aria-label="What this project unlocks">
       <div className="um-head">
@@ -80,36 +78,11 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
           <Icon name="info" size={16} />
           <span>
             Honest answer: on its own, this project doesn&apos;t open any new listings in your search.
-            {(u.proves.length > 0 || lifted.length > 0) && " Here is what it improves instead."}
+            {(u.proves.length > 0) && " Here is what it improves instead."}
           </span>
         </div>
       )}
 
-      {lift.length > 0 && (
-        <div className="um-group">
-          <span className="um-label">Callback chance for your jobs</span>
-          <ul className="um-lift">
-            {lift.map((l) => {
-              const top = Math.max(1, ...lift.map((x) => x.after));
-              const up = Math.round((l.after - l.before) * 10) / 10;
-              return (
-                <li key={l.id}>
-                  <span className="um-co"><b>{l.company}</b><span className="tiny">{l.title}</span></span>
-                  <span className="um-bars" aria-hidden>
-                    <i className="before" style={{ width: `${(l.before / top) * 100}%` }} />
-                    <motion.i className="after" initial={reduce ? false : { width: `${(l.before / top) * 100}%` }}
-                      animate={{ width: `${(l.after / top) * 100}%` }} transition={{ duration: reduce ? 0 : 1, delay: reduce ? 0 : 0.6, ease: [0.16, 1, 0.3, 1] }} />
-                  </span>
-                  <span className="um-pct num">
-                    {l.before}% <Icon name="arrow" size={12} className="um-arrow" /> <b>{l.after}%</b>
-                    <span className={`tiny ${up > 0 ? "um-up" : ""}`}>{up > 0 ? ` +${up} pts` : " no change"}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
     </section>
   );
 }

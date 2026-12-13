@@ -323,7 +323,7 @@ def _check_unlock_and_trace():
     assert u["new_skills"] == ["Docker", "FastAPI", "Git", "PostgreSQL", "REST APIs", "Testing"], u["new_skills"]
     assert [e["company"] for e in u["examples"]] == ["Beta", "Gamma"] and u["examples"][0]["chosen"]     # the student's pick comes first
     assert u["proves"] == ["Python"]                                                                     # listed-only skill gets public proof
-    assert len(u["lift"]) == 1 and u["lift"][0]["after"] > u["lift"][0]["before"], u["lift"]
+    assert u["lift"] == [], u["lift"]                                                                    # callback-chance panel removed
     z = S["v2"]["projects"][1]["unlock"]                                                                 # honest zero: opens nothing here
     assert (z["gained"], z["after"], z["pct"], z["examples"]) == (0, 1, 0, []), z
     assert "_t0" not in u and "_t0" not in z

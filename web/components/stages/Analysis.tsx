@@ -1,14 +1,15 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, verify } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { usePip } from "@/lib/store";
-import type { Choice, Decision, JobCard } from "@/lib/types";
+import type { Choice, Decision, JobCard, Skill, Verified, VerifyQuestion } from "@/lib/types";
 import { ChanceDial } from "../graphics/ChanceDial";
 import { Radar } from "../graphics/Radar";
 import { Button } from "../ui/Button";
 import { InfoTip } from "../ui/Controls";
+import { Sheet } from "../ui/Sheet";
 import { CountUp } from "../ui/CountUp";
 import { Icon } from "../ui/Icon";
 import { Segmented } from "../ui/Segmented";
@@ -76,6 +77,145 @@ function DecisionCard({ job, d, choice, onChoice, i, fresh }: { job: JobCard | u
   );
 }
 
+const VERDICT = { verified: "have", "partly verified": "miss", "not verified": "warn" } as const;
+const FILL = { verified: "var(--mint)", "partly verified": "var(--amber)", "not verified": "var(--red)" } as const;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+type Answer = number | string | null;
+
+/** Claim vs evidence, drawn: per skill a score bar, the level, and whether the CV's claim held up (all computed in code). */
+function Report({ v, skills }: { v: Record<string, Verified>; skills: Skill[] }) {
+  const rows = Object.entries(v).sort((a, b) => b[1].score - a[1].score);
+  const name = (k: string) => skills.find((s) => s.key === k)?.skill ?? cap(k);
+  const ok = rows.filter(([, r]) => r.verdict === "verified").length;
+  return (
+    <div className="vf-report">
+      <p className="small"><b style={{ color: "var(--ink)" }}>{ok} of {rows.length}</b> CV claim{rows.length === 1 ? "" : "s"} verified. Scores weight hard questions 3×, medium 2×, easy 1×.</p>
+      <ul className="vf-rows">
+        {rows.map(([k, r], i) => (
+          <li key={k} aria-label={`${name(k)}: ${r.score} out of 100, ${r.level}, ${r.verdict}`}>
+            <div className="vf-head">
+              <b>{name(k)}</b>
+              <span className="pill neutral" title={r.claimed}>Claimed on CV</span>
+              <span className={`pill ${VERDICT[r.verdict]}`}>{cap(r.verdict)}</span>
+            </div>
+            <div className="bar">
+              <span>{cap(r.level)}</span>
+              <span className="track"><motion.span className="fill" style={{ background: FILL[r.verdict] }} initial={{ scaleX: 0 }} animate={{ scaleX: r.score / 100 }} transition={stagger(i, 0.06)} /></span>
+              <span className="num tiny">{r.score}/100</span>
+            </div>
+            {r.claimed && <span className="tiny vf-claim">CV: {r.claimed.replace(/^[a-z]+:\s*/i, "")}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Optional skill check: Pip writes the questions, the server keeps the keys and grades in code. */
+function SkillCheck({ skills }: { skills: Skill[] }) {
+  const { act } = usePip();
+  const [verified, setVerified] = useState<Record<string, Verified>>({});
+  const [skipped, setSkipped] = useState(() => typeof window !== "undefined" && sessionStorage.getItem("pip-verify-skip") === "1");
+  const [qs, setQs] = useState<VerifyQuestion[]>([]);
+  const [ans, setAns] = useState<Answer[]>([]);
+  const [i, setI] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState<"" | "start" | "grade">("");
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    verify.get().then((r) => { setVerified(r.verified); if (r.questions.length) { setQs(r.questions); setAns(r.questions.map(() => null)); } }).catch(() => {});
+  }, []);
+  const has = Object.keys(verified).length > 0;
+  if (skipped && !has && !qs.length) return null;
+
+  const start = async () => {
+    setErr(""); setBusy("start");
+    const r = await act(() => verify.start(), { quiet: true, onError: setErr });
+    setBusy("");
+    if (!r) return;
+    setQs(r.questions); setAns(r.questions.map(() => null)); setI(0); setDone(false); setOpen(true);
+  };
+  const submit = async () => {
+    setErr(""); setBusy("grade");
+    const r = await act(() => verify.submit(ans), { quiet: true, onError: setErr });
+    setBusy("");
+    if (!r) return;
+    setVerified(r.verified); setQs([]); setDone(true);
+  };
+  const skip = () => { setSkipped(true); try { sessionStorage.setItem("pip-verify-skip", "1"); } catch { /* storage blocked: skipped for this view only */ } };
+  const q = qs[i];
+  const a = ans[i];
+  const answered = q ? (q.kind === "mcq" ? typeof a === "number" : String(a ?? "").trim().length > 0) : false;
+  const set = (v: Answer) => setAns((x) => x.map((y, n) => (n === i ? v : y)));
+  const last = i === qs.length - 1;
+
+  return (
+    <section className="card vf-card" aria-labelledby="vf-h">
+      <div className="row spread">
+        <h2 id="vf-h" className="card-title" style={{ margin: 0 }}>
+          <Icon name="check" size={18} />{has ? "Your skill check" : "Check my skills"}
+          {!has && <span className="pill brand">Recommended · ~3 min</span>}
+          {!has && <span className="bf-tag" style={{ marginLeft: 0 }}>optional</span>}
+        </h2>
+        <div className="row tight">
+          {qs.length > 0 ? <Button variant="primary" onClick={() => { setDone(false); setOpen(true); }}>Resume the check<Icon name="arrow" /></Button>
+            : <Button variant={has ? "default" : "primary"} onClick={start} loading={busy === "start"} loadingLabel="Pip is writing your questions…">{has ? "Check again" : "Check my skills"}</Button>}
+          {!has && !qs.length && <Button variant="ghost" onClick={skip} disabled={!!busy}>Skip</Button>}
+        </div>
+      </div>
+      {has ? <Report v={verified} skills={skills} />
+        : <p className="small">About 4 questions on each of up to 5 skills from your CV, picked for your chosen jobs. Pip then shows how much of each claim holds up and your level. Every answer is graded in code.</p>}
+      {err && !open && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{err}</p>}
+
+      <Sheet open={open} onClose={() => setOpen(false)} title={done ? "Your skill check" : "Skill check"}>
+        {done ? (
+          <div className="stack">
+            <Report v={verified} skills={skills} />
+            <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
+          </div>
+        ) : q ? (
+          <div className="vf-quiz">
+            <div className="vf-meta small">
+              <span>Question <b className="num">{i + 1}</b> of {qs.length} · {q.name}</span>
+              <span className={`pill ${q.difficulty === "hard" ? "warn" : q.difficulty === "medium" ? "miss" : "neutral"}`}>{cap(q.difficulty)}</span>
+            </div>
+            <div className="cx-progress" role="progressbar" aria-label="Skill check progress" aria-valuemin={0} aria-valuemax={qs.length} aria-valuenow={i + 1} style={{ width: "100%" }}>
+              <motion.i initial={false} animate={{ width: `${((i + 1) / qs.length) * 100}%` }} transition={spring} />
+            </div>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={i} className="vf-q" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.18 }}>
+                <p className="vf-text" id="vf-q">{q.q}</p>
+                {q.kind === "mcq" ? (
+                  <div className="vf-opts" role="group" aria-labelledby="vf-q">
+                    {(q.options ?? []).map((o, n) => (
+                      <button key={n} type="button" className="opt-btn" aria-pressed={a === n} onClick={() => set(n)}>
+                        <span className="vf-letter" aria-hidden>{"ABCD"[n]}</span>{o}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="field">
+                    <label htmlFor="vf-short" className="label">Your answer, in a few sentences</label>
+                    <textarea id="vf-short" className="textarea" rows={4} maxLength={2000} value={String(a ?? "")} onChange={(e) => set(e.target.value)}
+                      placeholder="Say what you would do and why, naming the tools or terms you'd use." />
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+            {err && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{err}</p>}
+            <div className="row spread">
+              <Button variant="ghost" onClick={() => setI(i - 1)} disabled={i === 0 || !!busy}><Icon name="back" />Back</Button>
+              {last ? <Button variant="primary" onClick={submit} loading={busy === "grade"} loadingLabel="Grading…">See my results<Icon name="arrow" /></Button>
+                : <Button variant={answered ? "primary" : "default"} onClick={() => setI(i + 1)}>{answered ? "Next" : "I don't know"}<Icon name="arrow" /></Button>}
+            </div>
+          </div>
+        ) : null}
+      </Sheet>
+    </section>
+  );
+}
+
 export function AnalysisStage() {
   const { state, act, pending } = usePip();
   const a = state?.analysis;
@@ -113,6 +253,7 @@ export function AnalysisStage() {
         <div className="kpi"><b><CountUp to={a.summary.gaps} /></b><span>Missing skills</span></div>
         <div className="kpi"><b><CountUp to={a.summary.prep_days} /></b><span>Days to prepare, per job (Pip&apos;s estimate)</span></div>
       </div>
+      <SkillCheck skills={state.profile.skills} />
 
       <div className="an-top">
         <section className="card" aria-labelledby="radar-h">

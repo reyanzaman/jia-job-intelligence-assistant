@@ -80,7 +80,14 @@
 .cx-theme:hover { color: var(--brand-ink); border-color: var(--line-2); }
 
 .cx-loader { display: grid; justify-items: center; gap: var(--s4); padding: var(--s7) var(--s5); text-align: center; }
-.cx-loader.full { min-height: calc(100dvh - var(--header-h) - 96px); align-content: center; }
+/* Full-stage loader fits the viewport exactly: .main drops its 160px footer-bar padding while one shows, and the loader
+   fills what's left (header + main's top/bottom padding; on narrow screens the 61px horizontal rail too). It was
+   100dvh - 160px inside 32 + 160px of padding, so every full loader scrolled ~96px of blank space. */
+.main:has(.cx-loader.full) { padding-bottom: var(--s5); }
+.cx-loader.full { --chrome: calc(var(--header-h) + var(--s6) + var(--s5)); min-height: calc(100dvh - var(--chrome)); align-content: center; padding-block: var(--s4); }
+@media (max-width: 900px) { .cx-loader.full { --chrome: calc(var(--header-h) + 61px + var(--s5) * 2); } }
+/* short laptop screens: a long checklist (CV + LinkedIn + GitHub...) still fits */
+@media (max-height: 800px) { .cx-loader.full { gap: var(--s3); } .cx-loader.full .cx-orb { width: 56px; height: 56px; } .cx-loader.full .cx-steps { gap: 6px; } .cx-loader.full .cx-steps li { padding: 6px 12px; } }
 .cx-loader-title { margin: 0; font-size: clamp(1.5rem, 3vw, 2.25rem); letter-spacing: -0.02em; line-height: 1.1; }
 .cx-orb { position: relative; width: 88px; height: 88px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--brand) 70%, #fff), var(--brand)); box-shadow: 0 16px 40px -12px var(--brand); }
 .cx-orb span { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--brand); opacity: 0; animation: cx-ring 2.4s ease-out infinite; }

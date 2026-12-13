@@ -1,0 +1,20 @@
+/* Studio (designed): a tinted sidebar holds contact details, education, languages and skills as tags; the main column
+   carries a large name, the summary, experience and projects. Two columns read less reliably in ATS portals. */
+.cols { display: flex; min-height: 297mm; }
+.col-side { flex: none; width: 33%; box-sizing: border-box; padding: ${my}pt 22pt; background-color: $tint; }
+.col-main { flex: 1; min-width: 0; padding: ${my}pt ${mx}pt; }
+.head { padding-bottom: 7pt; border-bottom: 2pt solid $accent; }
+h1 { font-size: ${s240}pt; line-height: 1.05; font-weight: bold; color: $deep; }
+.label { font-size: ${s115}pt; font-weight: bold; color: $accent; margin-top: 3pt; }
+h2 { font-size: ${s92}pt; font-weight: bold; text-transform: uppercase; color: $accent; margin: ${sec}pt 0 ${half}pt 0; }
+.side { font-size: ${s92}pt; }
+.side h2 { color: $dark; padding-bottom: 2pt; border-bottom: 0.75pt solid $soft; }
+.side .c { margin: 0 0 2pt 0; color: #24292f; }
+.side .date, .side .sub { color: #57606a; }
+.side .t { margin-top: 2pt; }
+.t { color: #111418; }
+.date { color: $accent; }
+.sub { color: #57606a; }
+.chips { line-height: 1.95; }
+.chip { background-color: #ffffff; color: $dark; }
+.side .sec:first-child h2 { margin-top: 0; }

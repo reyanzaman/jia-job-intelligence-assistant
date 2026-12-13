@@ -8,7 +8,7 @@ import type { JobCard, Market } from "@/lib/types";
 import { FitRing } from "../graphics/FitRing";
 import { JobsArt } from "../graphics/StageArt";
 import { Button } from "../ui/Button";
-import { Check, NumberField, Select } from "../ui/Controls";
+import { Check, NumberField, SearchSelect, Select } from "../ui/Controls";
 import { Icon } from "../ui/Icon";
 import { Segmented } from "../ui/Segmented";
 import { StageHead } from "../ui/StageHead";
@@ -16,6 +16,24 @@ import "@/app/styles/jobs.css";
 
 type Sort = "chance" | "fit" | "distance" | "newest";
 export const BATCH = 15;  // jobs per analysis batch (unlockd/v2.py BATCH)
+
+// ISO 3166-1 alpha-2 codes; names come from the browser (Intl.DisplayNames), so no country-list dependency.
+const ISO = ("AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ "
+  + "DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP "
+  + "KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ "
+  + "OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ "
+  + "UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW").split(" ");
+let regions: Intl.DisplayNames | undefined, names: string[] | undefined;
+const region = (code: string) => (regions ??= new Intl.DisplayNames(["en"], { type: "region" })).of(code) ?? code;
+const allCountries = () => (names ??= [...new Set(ISO.map(region))].sort((a, b) => a.localeCompare(b)));
+/** jobs.py stores English names ("Malaysia"), a short form ("Hong Kong") or now and then a code ("AU"): map each to its Intl name. */
+const countryName = (c: string) => {
+  if (!c || c === "Remote") return c;
+  if (/^[A-Za-z]{2}$/.test(c)) return region(c.toUpperCase());
+  const l = c.toLowerCase();
+  return allCountries().find((n) => n.toLowerCase() === l || n.toLowerCase().startsWith(`${l} `)) ?? c;
+};
+const isRemote = (j: JobCard) => j.remote || j.country === "Remote";
 
 export function Logo({ job, size = 48 }: { job: Pick<JobCard, "logo" | "company">; size?: number }) {
   const [bad, setBad] = useState(false);
@@ -66,7 +84,21 @@ const Pills = ({ items, kind, max = 4 }: { items: string[]; kind: "have" | "miss
     </div>
   ) : null;
 
-function Card({ job, on, toggle, i }: { job: JobCard; on: boolean; toggle: () => void; i: number }) {
+/** Why this card scores what it does, for the active sort: skill fit (student vs requirements) or chance (fit + listing odds). */
+function Reasons({ job, mode }: { job: JobCard; mode: "fit" | "chance" }) {
+  const items = (mode === "fit" ? job.fit_why : job.chance_why) ?? [];
+  if (!items.length) return null;
+  return (
+    <ul className="why" aria-label={mode === "fit" ? "Why this skill fit" : "Why this chance"}>
+      {items.slice(0, 4).map((w) => (
+        <li key={w.text} data-good={w.good}><span aria-hidden>{w.good ? "+" : "−"}</span><span className="sr-only">{w.good ? "Helps: " : "Hurts: "}</span>{w.text}</li>
+      ))}
+    </ul>
+  );
+}
+
+function Card({ job, on, toggle, i, mode }: { job: JobCard; on: boolean; toggle: () => void; i: number; mode: "fit" | "chance" }) {
+  const fit = job.skill_fit ?? Math.round(job.fit * 100);
   const facts = [job.location, job.distance_km != null && !job.remote ? `${Math.round(job.distance_km)} km away` : "", job.remote ? "Remote" : "", job.salary, job.posted && `Posted ${job.posted}`].filter(Boolean);
   return (
     <motion.article layout layoutId={`job-${job.id}`} className={`card job ${on ? "on" : ""}`} onClick={toggle}
@@ -82,12 +114,13 @@ function Card({ job, on, toggle, i }: { job: JobCard; on: boolean; toggle: () =>
       </div>
       <div className="facts">{facts.map((f) => <span key={String(f)}>{f}</span>)}</div>
       <div className="metrics">
-        <FitRing value={job.fit} />
+        <FitRing value={fit / 100} label={`Skill fit ${fit} out of 100`} />
         <div className="stack" style={{ gap: 4 }}>
           <div className="row tight"><b className="h4 num">{job.chance}%</b><span className="band" data-b={job.band}>{job.band}</span></div>
           <span className="tiny">estimated interview-callback chance</span>
         </div>
       </div>
+      <Reasons job={job} mode={mode} />
       <Pills items={job.have} kind="have" />
       <Pills items={job.missing} kind="miss" />
       {[...job.scam_flags.map((f) => `Possible scam: ${f}`), ...job.stops.filter((s) => !s.startsWith("Possible scam"))].map((w) => (
@@ -110,11 +143,24 @@ export function Jobs() {
   const [country, setCountry] = useState("all");
   const [sort, setSort] = useState<Sort>("chance");
 
-  const countries = useMemo(() => [...new Set(jobs.map((j) => j.country).filter(Boolean))].sort(), [jobs]);
+  // Countries with listings first (with counts), then every other country; "Remote" mirrors the Remote toggle, never fights it.
+  const countryOptions = useMemo(() => {
+    const n = new Map<string, number>();
+    jobs.forEach((j) => { const c = countryName(j.country); if (c && c !== "Remote") n.set(c, (n.get(c) ?? 0) + 1); });
+    const jobsN = (k: number) => `${k} job${k === 1 ? "" : "s"}`;
+    return [{ value: "all", label: "All countries", hint: jobsN(jobs.length) }, { value: "remote", label: "Remote", hint: jobsN(jobs.filter(isRemote).length) },
+      ...[...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([c, k]) => ({ value: c, label: c, hint: jobsN(k) })),
+      ...allCountries().filter((c) => !n.has(c)).map((c) => ({ value: c, label: c }))];
+  }, [jobs]);
+  const pickCountry = (v: string) => { setCountry(v); if (v === "remote") setRemote("remote"); else if (country === "remote") setRemote("any"); };
+  const pickRemote = (v: typeof remote) => { setRemote(v); if (v !== "remote" && country === "remote") setCountry("all"); };
   const shown = useMemo(() => {
-    const out = jobs.filter((j) => (remote === "any" || (remote === "remote") === j.remote) && (country === "all" || j.country === country));
+    const out = jobs.filter((j) => (remote === "any" || (remote === "remote") === j.remote)
+      && (country === "all" || (country === "remote" ? isRemote(j) : countryName(j.country) === country)));
+    const fit = (j: JobCard) => j.skill_fit ?? j.fit * 100;
+    // Two different scores: skill fit = you vs the requirements; chance = fit plus the listing's competition (chance.py).
     const key: Record<Sort, (j: JobCard) => number> = {
-      chance: (j) => -j.chance, fit: (j) => -j.fit, distance: (j) => j.remote ? 1e6 : j.distance_km ?? 1e5, newest: (j) => -(Date.parse(j.posted) || 0),
+      chance: (j) => -j.chance * 1000 - fit(j), fit: (j) => -fit(j) * 1000 - j.chance, distance: (j) => j.remote ? 1e6 : j.distance_km ?? 1e5, newest: (j) => -(Date.parse(j.posted) || 0),
     };
     const sorted = [...out].sort((a, b) => key[sort](a) - key[sort](b));
     return top ? sorted.slice(0, top) : sorted;
@@ -156,11 +202,9 @@ export function Jobs() {
           <label htmlFor="top-n" className="small">Show top</label>
           <NumberField id="top-n" label="Show top how many jobs (empty shows all)" value={top} onChange={(v) => setTop(v && v > 0 ? v : null)} min={1} max={jobs.length} placeholder="All" />
         </div>
-        <Segmented label="Remote" value={remote} onChange={setRemote} options={[{ value: "any", label: "Any" }, { value: "remote", label: "Remote" }, { value: "onsite", label: "On-site" }]} />
-        {countries.length > 1 && (
-          <div className="tb-select"><Select compact label="Country" value={country} onChange={setCountry}
-            options={[{ value: "all", label: "All countries" }, ...countries.map((c) => ({ value: c, label: c }))]} /></div>
-        )}
+        <Segmented label="Remote" value={remote} onChange={pickRemote} options={[{ value: "any", label: "Any" }, { value: "remote", label: "Remote" }, { value: "onsite", label: "On-site" }]} />
+        <div className="tb-select"><SearchSelect compact label="Country" value={country} onChange={pickCountry} options={countryOptions}
+          placeholder="Search countries" empty="No country matches" /></div>
         <div className="tb-select"><Select<Sort> compact label="Sort by" value={sort} onChange={setSort}
           options={[{ value: "chance", label: "Best chance" }, { value: "fit", label: "Best skill fit" }, { value: "distance", label: "Nearest" }, { value: "newest", label: "Newest" }]} /></div>
         <Button size="sm" className="sel-all" onClick={selectAll} disabled={!shown.length} style={{ marginLeft: "auto" }}
@@ -174,7 +218,7 @@ export function Jobs() {
       </div>
       <motion.div className="jobs" layout>
         <AnimatePresence mode="popLayout">
-          {shown.map((j, i) => <Card key={j.id} job={j} on={sel.has(j.id)} toggle={() => toggle(j.id)} i={i} />)}
+          {shown.map((j, i) => <Card key={j.id} job={j} on={sel.has(j.id)} toggle={() => toggle(j.id)} i={i} mode={sort === "fit" ? "fit" : "chance"} />)}
         </AnimatePresence>
       </motion.div>
       {!shown.length && <p className="sub">No jobs match these filters.</p>}

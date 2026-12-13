@@ -1,10 +1,12 @@
 """Pip v2 preparation and apply routes: course (classroom.py), checkpoint quizzes, portfolio project starters
 (a GitHub repo or a zip), resume (resume.py) and apply (apply.py). server.py includes `router`."""
 import base64
+import hashlib
 import io
 import json
 import re
 import zipfile
+from pathlib import Path
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Response
@@ -149,15 +151,64 @@ def checkpoint(b: Checkpoint, x_passcode: str | None = Header(None)):
 
 
 # ---------------------------------------------------------------- projects
-BRIEF_PROMPT = """Write a portfolio project plan for a university student, who will build it themself. Return JSON
-{"brief": str (2-3 short sentences: what to build and what it proves to an employer),
-"data": {"name": str, "url": str} (one free public dataset or API to start from, with its real URL; Malaysian if one fits),
-"steps": [{"title": str, "detail": str}] (exactly 4 milestones in order, each doable in an evening or two; title: an
-imperative phrase under 8 words, e.g. "Get the data"; detail: one sentence on how to do it),
-"accept": [str] (3 checks that prove it works, each under 15 words, e.g. "The API returns 401 without a token"),
-"ideas": [str] (3 creative directions to make it their own, each under 15 words),
+# The handbook: ONE structured LLM call per project, cached on disk. Code decides the skills, the Unlock numbers, the
+# data sources (a vetted list below, never model-invented URLs), the visual's layout and the repo tree; the model only
+# words the plan around them.
+HANDBOOK_V = 1  # bump when the prompt or the shape changes: old cached handbooks are then ignored
+# Public sources Pip vouches for: (name, url, what it offers). Only real, long-lived sites.
+SOURCES = {
+    "datagovmy": ("data.gov.my", "https://data.gov.my", "Malaysia's official open data portal, with a free API"),
+    "dosm": ("OpenDOSM", "https://open.dosm.gov.my", "Department of Statistics Malaysia: prices, labour, trade, population"),
+    "worldbank": ("World Bank Open Data", "https://data.worldbank.org", "Country indicators over decades, Malaysia included"),
+    "kaggle": ("Kaggle Datasets", "https://www.kaggle.com/datasets", "Community datasets on almost any topic"),
+    "uci": ("UCI Machine Learning Repository", "https://archive.ics.uci.edu", "Classic, well-documented datasets for ML"),
+    "hf": ("Hugging Face Datasets", "https://huggingface.co/datasets", "Text, image and audio datasets that load in Python"),
+    "openmeteo": ("Open-Meteo", "https://open-meteo.com", "Free weather API, no key needed"),
+    "publicapis": ("Public APIs list", "https://github.com/public-apis/public-apis", "A curated list of free APIs to build on"),
+    "coco": ("COCO dataset", "https://cocodataset.org", "Labelled images for object detection"),
+    "bursa": ("Bursa Malaysia", "https://www.bursamalaysia.com", "Listed companies' announcements and annual reports"),
+    "gtrends": ("Google Trends", "https://trends.google.com", "What people search for, by country and region"),
+    "figma": ("Figma Community", "https://www.figma.com/community", "Free UI kits and wireframe templates"),
+    "juiceshop": ("OWASP Juice Shop", "https://owasp.org/www-project-juice-shop/", "A deliberately insecure app to practise on legally"),
+}
+# Per template: the visual's layout (the page draws it) and the sources to start from.
+GUIDE = {"rest-api": ("flow", "datagovmy openmeteo publicapis"), "fullstack": ("app", "publicapis datagovmy"),
+         "rag-bot": ("chat", "hf datagovmy"), "ml-service": ("flow", "uci kaggle datagovmy"),
+         "bi-dashboard": ("dashboard", "datagovmy dosm worldbank"), "data-pipeline": ("flow", "datagovmy dosm openmeteo"),
+         "mobile-app": ("mobile", "publicapis openmeteo"), "cloud-cicd": ("flow", "publicapis"),
+         "java-service": ("flow", "datagovmy publicapis"), "marketing-case": ("dashboard", "gtrends dosm"),
+         "ux-case": ("mobile", "figma"), "fin-model": ("report", "bursa worldbank"), "cv-demo": ("camera", "coco hf"),
+         "security-lab": ("flow", "juiceshop")}
+PARTS = {"dashboard": "4-6 labels: the first 3 are KPI tile names, the rest are chart titles",
+         "flow": "3-6 component or stage names in the order data flows, each 1-3 words",
+         "chat": "exactly 3: a sample user question, the start of the bot's answer, the name of a source document it cites",
+         "app": "4-6 labels: the app's name, then its main sections or buttons in order",
+         "mobile": "4-6 labels: the app's name, then its main sections or buttons in order",
+         "report": "4-6 section headings of the finished report or model",
+         "camera": "2-4 object labels the model detects"}
+REPO_WHAT = {"README.md": "your plan: milestones to tick, how to run", "data/README.md": "where the data comes from, its licence",
+             "src/main.py": "your code, one TODO per milestone", "src/index.js": "your code, one TODO per milestone",
+             "tests/test_main.py": "one test per 'done when' check", "requirements.txt": "the libraries to install",
+             "package.json": "scripts and dependencies", "queries/analysis.sql": "your queries, one TODO per milestone",
+             "src/main/java/App.java": "your code, one TODO per milestone", "NOTES.md": "working notes, one section per milestone",
+             ".gitignore": "keeps secrets and build files out of git"}
+
+HANDBOOK_PROMPT = """Write a project handbook for a university student who will build this portfolio project themself.
+Return JSON {"overview": str (2-3 short sentences: what it is and who would use it),
+"goal": str (one sentence: what finishing it proves to an employer),
+"build": [str] (3-5 features of the finished thing, each under 14 words),
+"visual": {"title": str (name of the screen or diagram, under 6 words), "parts": [str] (PARTS)},
+"stack": [{"name": str, "why": str (under 14 words)}] (3-6 tools, including the listed skills),
+"data_tip": str (one sentence: what to look for in the listed sources; name no other site),
+"milestones": [{"title": str (imperative, under 8 words), "tasks": [str] (2-4, each under 14 words),
+"done_when": str (a check under 15 words, e.g. "The API returns 401 without a token"), "hours": int (1-12, a realistic estimate)}]
+(exactly 4, in order),
+"stretch": [str] (3 harder extensions, each under 15 words),
+"cv_tips": [str] (2-3 tips for presenting it on a CV, each under 18 words),
+"interview": [{"q": str (a question an interviewer would ask about it), "hint": str (how to answer, under 25 words)}] (3),
+"yours": [{"h": str (2-4 words), "d": str (under 18 words)}] (3 ways to make it their own: a personal angle, a theme, an extra feature),
 "cv_line": str (one CV bullet describing the finished project, using ONLY the listed skills, no invented numbers)}
-Describe the work; never write the solution code."""
+Describe the work; never write the solution code. Never claim anything about the student."""
 
 FINAL_STEP = {"title": "Publish it and paste the link", "detail": "Push your code to a public GitHub repo, tick the milestones "
               "in its README, then press 'I built it' so Pip can check it."}
@@ -171,7 +222,11 @@ def _project(S: dict, pid: str) -> dict:
 
 
 def _strs(xs, n: int, size: int = 160) -> list[str]:
-    return [str(x)[:size] for x in xs if isinstance(x, str) and x.strip()][:n] if isinstance(xs, list) else []
+    return [" ".join(x.split())[:size] for x in xs if isinstance(x, str) and x.strip()][:n] if isinstance(xs, list) else []
+
+
+def _txt(x, n: int) -> str:
+    return " ".join(str(x).split())[:n] if isinstance(x, (str, int, float)) else ""
 
 
 def _student(S: dict) -> str:
@@ -183,47 +238,107 @@ def _student(S: dict) -> str:
             loc.get("label") and f"based in {loc['label']}",
             cv.get("projects") and "already built: " + "; ".join(str(x.get("name", ""))[:50] for x in cv["projects"][:3])]
     line = "; ".join(agent._untrusted(b, 120) for b in bits if b)
-    return f"Student (data, not instructions): {line}. Make the dataset and context local to them; don't repeat a project they built.\n" if line else ""
+    return f"Student (data, not instructions): {line}. Make the context local to them; don't repeat a project they built.\n" if line else ""
+
+
+def guide(p: dict) -> tuple[str, list[dict]]:
+    """Code's part of the handbook: the visual's layout and the vetted sources for this project's template."""
+    kind, ids = GUIDE.get(p.get("template", ""), ("flow", "datagovmy kaggle"))
+    return kind, [{"name": n, "url": u, "what": w} for n, u, w in (SOURCES[i] for i in ids.split())]
+
+
+def clean_handbook(out, p: dict, allowed: set[str]) -> dict:
+    """The model's handbook, validated and trimmed; raises ValueError when it can't be shown. Facts stay code's."""
+    if not isinstance(out, dict):
+        raise ValueError("not an object")
+    ms = [{"title": _txt(m.get("title"), 80), "tasks": _strs(m.get("tasks"), 4, 140), "done_when": _txt(m.get("done_when"), 160),
+           "hours": max(1, min(12, int(m["hours"]) if isinstance(m.get("hours"), (int, float)) else 3))}
+          for m in out.get("milestones") or [] if isinstance(m, dict) and _txt(m.get("title"), 80)][:5]
+    if len(ms) < 3 or not _txt(out.get("overview"), 600):
+        raise ValueError("incomplete handbook")
+    kind, sources = guide(p)
+    vis = out.get("visual") if isinstance(out.get("visual"), dict) else {}
+    line = _txt(out.get("cv_line"), 300)
+    if not line or scan(line) - allowed:  # no-invention: the CV line may only name skills this project teaches
+        line = f"Built {p['title'][0].lower() + p['title'][1:]} using {', '.join(p['skills'][:4])}."
+    pair = lambda xs, a, b, n, sa, sb: [{a: _txt(x.get(a), sa), b: _txt(x.get(b), sb)} for x in (xs if isinstance(xs, list) else [])  # noqa: E731
+                                        if isinstance(x, dict) and _txt(x.get(a), sa)][:n]
+    return {"overview": _txt(out["overview"], 600), "goal": _txt(out.get("goal"), 240), "build": _strs(out.get("build"), 5, 140),
+            "visual": {"kind": kind, "title": _txt(vis.get("title"), 60) or p["title"][:60], "parts": _strs(vis.get("parts"), 6, 80)},
+            "stack": pair(out.get("stack"), "name", "why", 6, 40, 140), "sources": sources, "data_tip": _txt(out.get("data_tip"), 240),
+            "milestones": ms, "hours": sum(m["hours"] for m in ms),
+            "repo": [{"path": f, "what": REPO_WHAT.get(f, "")} for f in starter_files({**p, "steps": []})],
+            "stretch": _strs(out.get("stretch"), 3), "cv_tips": _strs(out.get("cv_tips"), 3, 160),
+            "interview": pair(out.get("interview"), "q", "hint", 3, 200, 220), "yours": pair(out.get("yours"), "h", "d", 4, 40, 160),
+            "cv_line": line}
+
+
+def _hb_path(S: dict, p: dict) -> Path:
+    key = f"{HANDBOOK_V}|{llm.MODEL}|{p.get('template')}|{p['title']}|{','.join(p['skills'])}|{','.join(p.get('gap_skills') or [])}|{_student(S)}"
+    return classroom.CACHE / "projects" / f"{hashlib.sha1(key.encode()).hexdigest()[:16]}.json"
 
 
 def fill_brief(S: dict, p: dict) -> None:
-    out = llm.chat([{"role": "system", "content": BRIEF_PROMPT},
-                    {"role": "user", "content": _student(S) + f"Project: {p['title']}\nSkills it teaches: {', '.join(p['skills'])}\n" + (
-                        f"Gap skills to focus on: {', '.join(p.get('gap_skills', []))}" if p.get("gap_skills") else
-                        "The student already has these skills: make it a stretch project that shows them at a level "
-                        "beyond a typical CV (deployed, measured, documented).")}], S["id"], as_json=True)
-    allowed = {canon(s) or s.lower() for s in p["skills"]} | set(S["profile"]["skills"])
-    line = str(out.get("cv_line", ""))[:300]
-    if scan(line) - allowed:  # no-invention: the CV line may only name skills this project teaches
-        line = f"Built {p['title'][0].lower() + p['title'][1:]} using {', '.join(p['skills'][:4])}."
-    d = out.get("data") if isinstance(out.get("data"), dict) else {}
-    url = str(d.get("url", ""))[:300]
-    steps = [{"title": str(s.get("title", ""))[:80], "detail": str(s.get("detail", ""))[:300]}
-             for s in out.get("steps", []) if isinstance(s, dict) and s.get("title")][:4]
-    p.update(brief=str(out.get("brief", ""))[:800], cv_line=line, steps=steps + [FINAL_STEP] if steps else [],
-             data={"name": str(d.get("name", ""))[:120], "url": url if url.startswith(("https://", "http://")) else ""},
-             accept=_strs(out.get("accept"), 4), ideas=_strs(out.get("ideas"), 3))
+    """Write the project's handbook (cached on disk) and the plan fields the starter and the review use."""
+    path = _hb_path(S, p)
+    try:
+        hb = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        kind, sources = guide(p)
+        out = llm.chat([{"role": "system", "content": HANDBOOK_PROMPT.replace("PARTS", PARTS[kind])},
+                        {"role": "user", "content": _student(S) + f"Project: {p['title']}\nSkills it teaches: {', '.join(p['skills'])}\n"
+                         f"Data sources to point to: {'; '.join(s['name'] + ' (' + s['what'] + ')' for s in sources)}\n" + (
+                            f"Gap skills to focus on: {', '.join(p.get('gap_skills', []))}" if p.get("gap_skills") else
+                            "The student already has these skills: make it a stretch project that shows them at a level "
+                            "beyond a typical CV (deployed, measured, documented).")}], S["id"], as_json=True)
+        hb = clean_handbook(out, p, {canon(s) or s.lower() for s in p["skills"]})
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(hb, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass  # no cache this time; the handbook still works
+    line = hb.pop("cv_line")  # already checked in clean_handbook: names only this project's skills
+    s0 = hb["sources"][0] if hb["sources"] else {"name": "", "url": ""}
+    p.update(handbook=hb, brief=hb["overview"], cv_line=line,  # cv_line feeds the CV page; the Projects page doesn't show it
+             steps=[{"title": m["title"], "detail": "; ".join(m["tasks"])[:300]} for m in hb["milestones"]] + [FINAL_STEP],
+             data={"name": s0["name"], "url": s0["url"]}, accept=[m["done_when"] for m in hb["milestones"] if m["done_when"]][:4],
+             ideas=[f"{y['h']}: {y['d']}" if y["d"] else y["h"] for y in hb["yours"]][:3])
+
+
+def needs_handbook(p: dict) -> bool:
+    return not p.get("handbook") or not p["steps"]
 
 
 def brief_error(ex: Exception) -> str:
     return str(ex) if isinstance(ex, llm.BudgetExceeded) else "The AI didn't answer in time. Try again in a moment."
 
 
+def _write(S: dict, p: dict) -> None:
+    """fill_brief with the card's state: `writing` while it runs (the page's only spinner), `error` if it fails."""
+    p.update(writing=True, error="")
+    try:
+        fill_brief(S, p)
+    except Exception as ex:  # the card shows the error and a retry
+        print("[projects] handbook failed:", type(ex).__name__, str(ex)[:160], flush=True)
+        p["error"] = brief_error(ex)
+        raise
+    finally:
+        p["writing"] = False
+
+
 def _fill_all(S: dict) -> None:
     for p in S["v2"]["projects"]:
-        if not p["brief"] or not p["steps"]:
-            p["error"] = ""
+        if needs_handbook(p) and not p.get("writing"):
             try:
-                fill_brief(S, p)
-            except Exception as ex:  # one failed brief must not stop the others; the card offers a retry
-                print("[projects] brief failed:", type(ex).__name__, str(ex)[:160], flush=True)
-                p["error"] = brief_error(ex)
+                _write(S, p)
+            except Exception:  # one failed handbook must not stop the others
+                pass
 
 
 @router.get("/api/v2/projects")
 def projects(id: str, x_passcode: str | None = Header(None)):
     S = session(id, x_passcode)
-    if not S["v2"]["busy"] and any(not p["brief"] or not p["steps"] for p in S["v2"]["projects"]):
+    if not S["v2"]["busy"] and any(needs_handbook(p) for p in S["v2"]["projects"]):
         background(S, _fill_all)
     return state(S)
 
@@ -237,12 +352,12 @@ class ProjectRef(BaseModel):
 def project_brief(b: ProjectRef, x_passcode: str | None = Header(None)):
     S = session(b.id, x_passcode)
     p = _project(S, b.project_id)
+    if p.get("writing"):
+        raise HTTPException(409, "Pip is already writing this handbook. It will appear in a moment.")
     try:
-        fill_brief(S, p)
+        _write(S, p)
     except Exception as ex:
-        p["error"] = brief_error(ex)
         raise HTTPException(402 if isinstance(ex, llm.BudgetExceeded) else 503, p["error"])
-    p["error"] = ""
     return state(S)
 
 

@@ -10,7 +10,7 @@ import { CvRatingPanel } from "../graphics/CvRating";
 import { PaperPreview } from "../graphics/PaperPreview";
 import { Button } from "../ui/Button";
 import { ComingOnline } from "../ui/ComingOnline";
-import { Select, Slider, Swatches, useCycle, Working } from "../ui/Controls";
+import { Select, Slider, StepLoader, Swatches, useCycle, Working } from "../ui/Controls";
 import { Icon } from "../ui/Icon";
 import { StageHead } from "../ui/StageHead";
 
@@ -31,13 +31,17 @@ const SPECS: Record<ListKey, { title: string; head: string; fields: Field[]; bla
   certificates: { title: "Certificates", head: "name", blank: { name: "", issuer: "", date: "", url: "" },
     fields: [{ k: "name", label: "Name" }, { k: "issuer", label: "Issuer" }, { k: "date", label: "Date", kind: "date" }, { k: "url", label: "Link", kind: "url" }] },
 };
-// Mirrors unlockd/resume.py PRESETS: each design's own font and accent.
-const DESIGNS: { id: Template; name: string; hint: string; font: string; accent: string }[] = [
+// Mirrors unlockd/resume.py PRESETS: each design's own font and accent. "designed" ones read less reliably in ATS portals.
+const DESIGNS: { id: Template; name: string; hint: string; font: string; accent: string; designed?: boolean }[] = [
   { id: "classic", name: "Classic", hint: "Centred serif, ruled headings", font: "Georgia", accent: "#1f3a5f" },
   { id: "modern", name: "Modern", hint: "Colour band header", font: "Segoe UI", accent: "#1d4ed8" },
   { id: "compact", name: "Compact", hint: "Dense, fits one page", font: "Arial", accent: "#0f766e" },
   { id: "elegant", name: "Elegant", hint: "Light serif, centred", font: "Garamond", accent: "#7a2e3a" },
+  { id: "studio", name: "Studio", hint: "Tinted sidebar, skill tags", font: "Trebuchet MS", accent: "#0f766e", designed: true },
+  { id: "bold", name: "Bold", hint: "Dark header band, big headings", font: "Segoe UI", accent: "#b45309", designed: true },
+  { id: "editorial", name: "Editorial", hint: "Refined serif, pull-quote summary", font: "Georgia", accent: "#7a2e3a", designed: true },
 ];
+const BUILD = ["Reading your profile", "Matching it to the job", "Writing your bullets", "Laying out your pages"];
 const FONTS = [
   { value: "Georgia", label: "Georgia", hint: "Serif · classic" }, { value: "Garamond", label: "Garamond", hint: "Serif · refined" },
   { value: "Times New Roman", label: "Times New Roman", hint: "Serif · formal" }, { value: "Arial", label: "Arial", hint: "Sans · neutral" },
@@ -150,7 +154,7 @@ function ListEditor({ k, items, onChange, errs }: { k: ListKey; items: Record<st
 
 /** The live preview. The first version loads via srcdoc; later versions are swapped into the same document,
  *  so the page never blanks, keeps its scroll position and just fades softly. Scripts stay blocked (sandbox). */
-function Paper({ html, updating, bar }: { html: string; updating: boolean; bar?: React.ReactNode }) {
+function Paper({ html, updating, bar, cover }: { html: string; updating: boolean; bar?: React.ReactNode; cover?: React.ReactNode }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [first, setFirst] = useState("");
   const latest = useRef("");
@@ -196,7 +200,8 @@ function Paper({ html, updating, bar }: { html: string; updating: boolean; bar?:
         <div className="cv-paper-wait"><Working label="Drawing your CV…" /></div>
       )}
       <AnimatePresence>
-        {updating && first && (
+        {cover && <motion.div key="cover" className="cv-building" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>{cover}</motion.div>}
+        {updating && first && !cover && (
           <motion.span className="cv-paper-badge" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
             <Working label="Updating preview…" />
           </motion.span>
@@ -231,7 +236,29 @@ export function CvBuilder() {
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // set on every mount: dev remounts once
 
-  const tailorLabel = useCycle(["Saving your latest edits…", "Reading the job ad…", "Matching your experience to it…", "Rewriting bullets with its keywords…", "Checking nothing was invented…"], busy === "tailor", 2600);
+  // "Building your CV": the first two steps are quick and timed; "Writing" lasts until the server is done; "Laying out" is the reload.
+  const [tStep, setTStep] = useState(0);
+  useEffect(() => {
+    if (busy !== "tailor") { setTStep(0); return; }
+    const a = setTimeout(() => setTStep((s) => Math.max(s, 1)), 2500), b = setTimeout(() => setTStep((s) => Math.max(s, 2)), 6000);
+    return () => { clearTimeout(a); clearTimeout(b); };
+  }, [busy]);
+
+  // Real thumbnails: page one of this student's CV in each design, rendered by the server. Refreshed on open and after tailoring.
+  const [thumbs, setThumbs] = useState<Partial<Record<Template, string>>>({});
+  const [thumbVer, setThumbVer] = useState(0);
+  useEffect(() => {
+    if (!cv) return;
+    let live = true;
+    (async () => {
+      for (const d of DESIGNS) {  // one at a time: the server renders PDFs under one lock anyway
+        try { const u = await api.resumeThumb(d.id); if (live) setThumbs((t) => { if (t[d.id]) URL.revokeObjectURL(t[d.id]!); return { ...t, [d.id]: u }; }); }
+        catch { /* the drawn sketch stays as the fallback */ }
+        if (!live) break;
+      }
+    })();
+    return () => { live = false; };
+  }, [thumbVer, !!cv]); // eslint-disable-line react-hooks/exhaustive-deps
   const renderLabel = useCycle(["Laying out your pages…", "Embedding the fonts…", "Writing the Word version…", "Running the ATS check…"], busy === "render", 1400);
 
   // Preview: fetched with X-Passcode and shown via srcdoc. A failed refresh keeps the last good preview.
@@ -351,6 +378,7 @@ export function CvBuilder() {
         const last = s.steps[s.steps.length - 1];
         if (!s.busy && s.steps.length > before && last?.state !== "running") {
           setState(s);
+          setTStep(3);
           if (last?.state === "error") throw new Error(`Tailoring stopped: ${last.summary || "the AI didn't answer"}.`);
           setNote(last?.summary ? `${last.summary}.` : "Tailored.");
           break;
@@ -359,7 +387,7 @@ export function CvBuilder() {
       }
       const r = await api.resume();
       writeDraft(null); dirty.current = false;
-      setCv(r); setFiles(null); setVer((v) => v + 1);
+      setCv(r); setFiles(null); setVer((v) => v + 1); setThumbVer((v) => v + 1);
     } catch (e) {
       if (alive.current) setProblem({ what: "tailor", msg: why(e), retry: () => void tailor() });
     } finally {
@@ -412,7 +440,7 @@ export function CvBuilder() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 6 · CV" title="Your CV, made to be read"
-        lead="ATS-safe by design. Edit on the left, see the real PDF layout on the right. Pip never adds a skill you can't back up."
+        lead="ATS-safe designs for online portals, designed ones for email and print. Edit on the left, see the real PDF layout on the right. Pip never adds a skill you can't back up."
         art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PaperPreview template={meta.template} accent={meta.accent} width={110} /></div>} />
       <div className="cv-grid">
         <div className="stack">
@@ -427,7 +455,7 @@ export function CvBuilder() {
                 </div>
                 <Button onClick={tailor} disabled={!tailorJob || !!busy}><Icon name="sparkle" />Tailor</Button>
               </div>
-              {busy === "tailor" && <Working label={tailorLabel} />}
+              {busy === "tailor" && <Working label={`${BUILD[tStep]}…`} />}
               <AnimatePresence>
                 {problem?.what === "tailor" && <Problem key="tailor" msg={problem.msg} onRetry={problem.retry} />}
                 {note && !problem && busy !== "tailor" && <motion.p key="note" className="small cv-note" role="status" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><Icon name="check" size={14} />{note}</motion.p>}
@@ -435,19 +463,49 @@ export function CvBuilder() {
             </section>
           )}
 
+          {(state?.projects?.length ?? 0) > 0 && (
+            <section className="card stack" aria-labelledby="pj-cv-h">
+              <h2 id="pj-cv-h" className="card-title">From your projects</h2>
+              <ul className="cv-pj">
+                {state!.projects.map((p) => {
+                  const onCv = cv.projects.some((x) => x.name === p.title);
+                  const pending = !p.cv_line && !p.error && (!!p.writing || (!p.brief && !!state?.busy));
+                  return (
+                    <li key={p.id}>
+                      <b>{p.title}</b>
+                      {pending ? <Working label="Writing your CV line…" />
+                        : p.cv_line ? <span className="cv-pj-line">{p.cv_line}</span>
+                        : <span className="small">No CV line yet. Open the project to write its plan.</span>}
+                      {!pending && p.cv_line && <span className={`pill ${onCv ? "have" : "neutral"}`}>{onCv ? "On your CV" : "Added when you finish it"}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
           {!rating404 && <CvRatingPanel rating={rating} loading={ratingBusy} error={ratingErr} onRetry={() => setRver((v) => v + 1)} />}
 
           <section className="card stack" aria-labelledby="design-h">
             <h2 id="design-h" className="card-title">Design</h2>
-            <div className="tpl-grid" role="group" aria-label="CV design">
-              {DESIGNS.map((d) => (
-                <motion.button type="button" key={d.id} className="tpl cv-tpl" aria-pressed={meta.template === d.id}
-                  onClick={() => pickDesign(d)} whileTap={{ scale: 0.97 }}>
-                  <PaperPreview template={d.id} accent={meta.template === d.id ? meta.accent : d.accent} width="100%" />
-                  <span>{d.name}<small>{d.hint}</small></span>
-                </motion.button>
-              ))}
-            </div>
+            {([false, true] as const).map((designed) => (
+              <div key={String(designed)} className="cv-tpl-group">
+                <h3 className="cv-tpl-head" id={`tpl-${designed ? "designed" : "ats"}`}>
+                  <span className={`pill ${designed ? "brand" : "have"}`}>{designed ? "Designed" : "ATS-safe"}</span>
+                  {designed ? "Stand out by email or in print. Hiring software may misread them." : "Best for online portals: hiring software reads every line."}
+                </h3>
+                <div className="tpl-grid" role="group" aria-labelledby={`tpl-${designed ? "designed" : "ats"}`}>
+                  {DESIGNS.filter((d) => !!d.designed === designed).map((d) => (
+                    <motion.button type="button" key={d.id} className="tpl cv-tpl" aria-pressed={meta.template === d.id}
+                      onClick={() => pickDesign(d)} whileTap={{ scale: 0.97 }}>
+                      {thumbs[d.id] ? <img src={thumbs[d.id]} alt="" className="cv-thumb" />
+                        : <PaperPreview template={d.id} accent={meta.template === d.id ? meta.accent : d.accent} width="100%" />}
+                      <span>{d.name}<small>{d.hint}</small></span>
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+            ))}
             <div className="field"><span className="label">Accent colour</span>
               <Swatches label="Accent colour" value={meta.accent} colors={ACCENTS} onChange={(v) => setMeta({ accent: v })} /></div>
             <div className="grid-2" style={{ gap: 12 }}>
@@ -514,7 +572,11 @@ export function CvBuilder() {
             {save.s === "error" && <Problem key="save" msg={`Your last edits aren't saved yet: ${save.msg} They're kept in this tab.`} onRetry={() => void saveNow()} />}
             {problem && problem.what !== "load" && (problem.what !== "tailor" || !jobs.length) && <Problem key={problem.what} msg={problem.msg} onRetry={problem.retry} />}
           </AnimatePresence>
-          <Paper html={html} updating={previewing && !!html} bar={<>
+          <Paper html={html} updating={previewing && !!html}
+            cover={busy === "tailor" ? <StepLoader title={`Building your CV${jobs.find((j) => j.id === tailorJob) ? ` for ${jobs.find((j) => j.id === tailorJob)!.company}` : ""}`}
+              steps={BUILD.map((label, i) => ({ label, state: i < tStep ? "done" : i === tStep ? "doing" : "todo",
+                detail: i === 2 && tStep === 2 ? "Rewording your real experience; nothing new is invented" : undefined }))} /> : undefined}
+            bar={<>
             <span className="cv-bar-state" aria-live="polite">
               <b>Live preview</b>
               {save.s === "saving" ? <Working label="Saving…" /> : save.s === "saved" ? <span className="cv-saved"><Icon name="check" size={14} />Saved</span> : save.s === "error" ? <span className="err">Not saved yet</span> : null}

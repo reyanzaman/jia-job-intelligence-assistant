@@ -155,7 +155,7 @@ function SlideBody({ s, m, reduce }: { s: CourseSlide; m: CourseModule; reduce: 
 }
 
 /* ------------------------------------------------------------------ a module's checkpoint, inline in the player */
-function ModuleCheck({ m, index, last, score, onDone, onNext }: { m: CourseModule; index: number; last: boolean; score?: number;
+function ModuleCheck({ m, index, score, onDone, onNext }: { m: CourseModule; index: number; score?: number;
   onDone: (before: number) => void; onNext: () => void }) {
   const { act, state, refresh } = usePip();
   const [ans, setAns] = useState<Record<number, number>>({});
@@ -174,17 +174,17 @@ function ModuleCheck({ m, index, last, score, onDone, onNext }: { m: CourseModul
   };
   const pass = res && res.score >= 70;
   return (
-    <div className="cs-check stack" style={{ gap: 16 }}>
+    <div className="cs-check stack" style={{ gap: 14 }}>
       <div className="row spread">
         <span className="cs-kicker"><Icon name="check" size={16} />Checkpoint · {m.skill}</span>
         {score != null && !res && <span className={`pill ${score >= 70 ? "have" : "miss"}`}>Last score {score}</span>}
       </div>
       {res ? (
-        <motion.div className="stack" style={{ gap: 14 }} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={spring}>
+        <motion.div className="stack" style={{ gap: 12 }} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={spring}>
           <div className="row">
-            <FitRing value={res.score / 100} size={72} label={`Checkpoint score ${res.score}`} />
+            <FitRing value={res.score / 100} size={64} label={`Checkpoint score ${res.score}`} />
             <div className="stack" style={{ gap: 2, flex: 1, minWidth: 180 }}>
-              <b className="h3">{pass ? `${m.skill} proven` : "Nearly there"}</b>
+              <b className="h4">{pass ? `${m.skill} proven` : "Nearly there"}</b>
               <span className="small">{pass ? "Pip now counts this skill as proven on your profile." : "Score 70+ to prove it. Review and retake any time."}</span>
             </div>
           </div>
@@ -197,7 +197,7 @@ function ModuleCheck({ m, index, last, score, onDone, onNext }: { m: CourseModul
             ))}
           </ul>
           <div className="row">
-            <Button variant="primary" onClick={onNext}>{last ? "Finish course" : "Next module"}<Icon name="arrow" /></Button>
+            <Button variant="primary" onClick={onNext}>See your module report<Icon name="arrow" /></Button>
             {!pass && <Button onClick={() => { setRes(null); setAns({}); }}>Retake</Button>}
           </div>
         </motion.div>
@@ -218,7 +218,7 @@ function ModuleCheck({ m, index, last, score, onDone, onNext }: { m: CourseModul
           ))}
           <div className="row">
             {busy ? <Working label={grading} /> : <Button variant="primary" onClick={submit} disabled={!all}>{err ? "Submit again" : "Check answers"}</Button>}
-            {!busy && <Button variant="ghost" onClick={onNext}>{last ? "Skip and finish" : "Skip for now"}</Button>}
+            {!busy && <Button variant="ghost" onClick={onNext}>Skip for now</Button>}
           </div>
           {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
         </>
@@ -227,32 +227,166 @@ function ModuleCheck({ m, index, last, score, onDone, onNext }: { m: CourseModul
   );
 }
 
-/* ------------------------------------------------------------------ the player */
-type Step = { mi: number; si: number }; // si = -1: the module's checkpoint; mi = -1: course complete
+/* ------------------------------------------------------------------ graphics for the reports (CSS/SVG, no library) */
+const LEVEL_NAME: Record<string, string> = { beginner: "Foundations", intermediate: "Intermediate", advanced: "Advanced" };
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
-export function CoursePlayer({ modules, checkpoints, counsellor, counsellorName, onSpeaker, onProven, onFinish }: {
+/** One bar per skill: the checkpoint score against the 70 pass line. Scores come from code (the checkpoint results). */
+function ScoreBars({ modules, score, here }: { modules: CourseModule[]; score: (m: CourseModule) => number | undefined; here?: number }) {
+  return (
+    <ul className="cs-bars" aria-label="Checkpoint score per skill (70 proves it)">
+      {modules.map((mm, i) => {
+        const sc = score(mm);
+        return (
+          <li key={i} className={i === here ? "on" : ""}>
+            <span className="cs-bar-l">{mm.skill}</span>
+            <span className="cs-bar" role="img" aria-label={`${mm.skill}: ${sc == null ? "not taken" : `${sc} of 100`}`}>
+              <motion.i className={sc == null ? "" : sc >= 70 ? "pass" : "try"} initial={{ scaleX: 0 }} animate={{ scaleX: (sc ?? 0) / 100 }} transition={stagger(i, 0.08)} />
+              <b className="cs-bar-line" aria-hidden />
+            </span>
+            <span className="cs-bar-v num">{sc == null ? "–" : sc}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/* ------------------------------------------------------------------ after each checkpoint: what you learned and what's next */
+function ModuleReport({ m, mi, modules, score, job, onNext, onRetake }: { m: CourseModule; mi: number; modules: CourseModule[];
+  score: (m: CourseModule) => number | undefined; job: string; onNext: () => void; onRetake: () => void }) {
+  const sc = score(m);
+  const next = modules[mi + 1];
+  const done = modules.filter((mm) => score(mm) != null).length;
+  return (
+    <div className="cs-report">
+      <div className="cs-report-head">
+        <FitRing value={(sc ?? 0) / 100} size={76} label={sc == null ? "Checkpoint not taken" : `Checkpoint score ${sc}`} />
+        <div className="stack" style={{ gap: 4, minWidth: 0 }}>
+          <span className="cs-kicker"><Icon name="sparkle" size={16} />Module {mi + 1} report</span>
+          <h3 className="cs-title">{m.title}</h3>
+          <div className="row tight">
+            <span className={`pill ${sc == null ? "neutral" : sc >= 70 ? "have" : "miss"}`}>{m.skill} · {sc == null ? "checkpoint not taken" : sc >= 70 ? `proven, ${sc}/100` : `${sc}/100, retake to prove`}</span>
+            {m.level && <span className={`cs-track ${m.level}`}>{LEVEL_NAME[m.level] ?? cap(m.level)}</span>}
+          </div>
+        </div>
+      </div>
+      <div className="cs-report-grid">
+        <section className="cs-panel">
+          <h4>What you learned</h4>
+          <ul className="cs-learned">{(m.takeaways?.length ? m.takeaways : [m.goal]).map((t, i) => <li key={i}><Icon name="check" size={14} />{t}</li>)}</ul>
+        </section>
+        <section className="cs-panel">
+          <h4>Where you&apos;ll use it{job ? ` as ${job}` : ""}</h4>
+          {m.use_it && <p className="small">{m.use_it}</p>}
+          {!!m.asks?.length && <><b className="tiny">Interview questions you can now answer</b>
+            <ul className="cs-asks">{m.asks.map((a, i) => <li key={i}><Icon name="chat" size={14} />{a}</li>)}</ul></>}
+        </section>
+        <section className="cs-panel">
+          <h4>Course progress · {done} of {modules.length} checkpoints</h4>
+          <ScoreBars modules={modules} score={score} here={mi} />
+        </section>
+      </div>
+      <div className="row spread">
+        {next ? <span className="small"><b>Up next:</b> {next.title} ({next.skill})</span> : <span className="small"><b>Last module done.</b> Your course report is next.</span>}
+        <div className="row tight">
+          {(sc == null || sc < 70) && <Button onClick={onRetake}>{sc == null ? "Take the checkpoint" : "Retake"}</Button>}
+          <Button variant="primary" onClick={onNext}>{next ? "Next module" : "Finish course"}<Icon name="arrow" /></Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ the finished course: overall report and certificate */
+function CourseDone({ modules, score, level, job, secs, name, onCheckpoint, onFinish, onRestart }: { modules: CourseModule[];
+  score: (m: CourseModule) => number | undefined; level?: string; job: string; secs: number; name: string;
+  onCheckpoint: (mi: number) => void; onFinish: () => void; onRestart: () => void }) {
+  const scores = modules.map(score);
+  const taken = scores.filter((x): x is number => x != null);
+  const proven = taken.filter((x) => x >= 70).length;
+  const avg = taken.length ? Math.round(taken.reduce((a, b) => a + b, 0) / taken.length) : 0;
+  const all = proven === modules.length;
+  const track = LEVEL_NAME[level ?? ""] ?? "Course";
+  // Level reached, from the checkpoint results: the track's level once every skill is proven.
+  const reached = all ? `${track} level${avg >= 90 ? ", with distinction" : ""}` : proven ? `${track} level in ${proven} of ${modules.length} skills` : "Not yet proven";
+  const mins = Math.max(1, Math.round(secs / 60));
+  return (
+    <div className="cs-done">
+      <div className={`cs-cert${all ? " full" : ""}`}>
+        <span className="cs-kicker"><Icon name="sparkle" size={16} />Course completed</span>
+        <h3 className="cs-title">{name ? `${name}, ` : ""}{all ? "every skill proven." : `${proven} of ${modules.length} skills proven.`}</h3>
+        <p className="small">{track} track{job ? ` for ${job}` : ""} · {modules.length} modules · {modules.reduce((n, m) => n + m.slides.length, 0)} slides</p>
+        <dl className="cs-stats">
+          <div><dt>Average score</dt><dd className="num">{taken.length ? avg : "–"}</dd></div>
+          <div><dt>Skills proven</dt><dd className="num">{proven}/{modules.length}</dd></div>
+          <div><dt>Level reached</dt><dd>{reached}</dd></div>
+          <div><dt>Time spent</dt><dd className="num">{mins} min</dd></div>
+        </dl>
+        <p className="tiny">Issued by Pip from code-graded checkpoints. A practice record, not an accredited certificate.</p>
+      </div>
+      <section className="cs-panel">
+        <h4>Every skill and score</h4>
+        <ScoreBars modules={modules} score={score} />
+        <div className="row tight" style={{ marginTop: 8 }}>
+          {modules.map((mm, mi) => (scores[mi] == null || scores[mi]! < 70) && (
+            <Button key={mi} size="sm" onClick={() => onCheckpoint(mi)}>{scores[mi] == null ? "Take" : "Retake"} {mm.skill}</Button>
+          ))}
+        </div>
+      </section>
+      <div className="row"><Button variant="primary" onClick={onFinish}>Next: projects<Icon name="arrow" /></Button>
+        <Button variant="ghost" onClick={onRestart}><Icon name="reset" />Watch again</Button></div>
+    </div>
+  );
+}
+
+/** Seconds spent with the player open and visible, kept per course for this browser tab. */
+function useTimeSpent(key: string) {
+  const k = `pip-course-time:${key}`;
+  const [secs, setSecs] = useState(() => (typeof window === "undefined" ? 0 : Number(sessionStorage.getItem(k)) || 0));
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (document.hidden) return;
+      setSecs((x) => { const n = x + 5; sessionStorage.setItem(k, String(n)); return n; });
+    }, 5000);
+    return () => clearInterval(t);
+  }, [k]);
+  return secs;
+}
+
+/* ------------------------------------------------------------------ the player */
+type Step = { mi: number; si: number }; // si = -1: the module's checkpoint; si = -2: its report; mi = -1: course complete
+
+export function CoursePlayer({ modules, checkpoints, counsellor, counsellorName, onSpeaker, onProven, onFinish, level, job = "", courseKey = "" }: {
   modules: CourseModule[]; checkpoints: Record<string, number>; counsellor?: Person; counsellorName: string;
   onSpeaker: (id: string | null) => void; onProven: (before: number) => void; onFinish: () => void;
+  level?: string; job?: string; courseKey?: string;
 }) {
   const reduce = !!useReducedMotion();
-  const steps = useMemo<Step[]>(() => [...modules.flatMap((m, mi) => [...m.slides.map((_, si) => ({ mi, si })), { mi, si: -1 }]), { mi: -1, si: 0 }], [modules]);
+  const { state } = usePip();
+  const steps = useMemo<Step[]>(() => [...modules.flatMap((m, mi) => [...m.slides.map((_, si) => ({ mi, si })), { mi, si: -1 }, { mi, si: -2 }]), { mi: -1, si: 0 }], [modules]);
   const [pos, setPos] = useState(0);
   const [dir, setDir] = useState(1);
   const [auto, setAuto] = useState(false);
   const [talking, setTalking] = useState(false);
   const [seen, setSeen] = useState<Set<number>>(() => new Set([0]));
   const run = useRef(0);
+  const box = useRef<HTMLDivElement>(null);
+  // the player is sized to one screen; bring it into view once so the student never hunts for it
+  useEffect(() => { box.current?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); }, [courseKey, reduce]);
+  const secs = useTimeSpent(courseKey);
   const st = steps[Math.min(pos, steps.length - 1)];
   const m = st.mi >= 0 ? modules[st.mi] : null;
   const slide = m && st.si >= 0 ? m.slides[st.si] : null;
-  const score = (mm: CourseModule) => checkpoints[mm.skill] ?? checkpoints[mm.key];
+  const score = useCallback((mm: CourseModule) => checkpoints[mm.skill] ?? checkpoints[mm.key], [checkpoints]);
 
   const hush = useCallback(() => { run.current++; stopSpeaking(); setTalking(false); onSpeaker(null); }, [onSpeaker]);
   useEffect(() => () => { run.current++; stopSpeaking(); onSpeaker(null); }, [onSpeaker]);
   const goTo = useCallback((n: number) => {
     const to = Math.max(0, Math.min(steps.length - 1, n));
     hush(); setDir(to >= pos ? 1 : -1); setPos(to); setSeen((s) => new Set(s).add(to));
-  }, [hush, pos, steps.length]);
+    box.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" }); // the whole player in view, never a page scroll per slide
+  }, [hush, pos, steps.length, reduce]);
 
   // Autoplay: narrate the slide, then move on. It stops at a checkpoint, which appears as soon as the last slide ends.
   // Polling hands us new objects every few seconds, so the narration reads them through refs and restarts only on a move.
@@ -272,20 +406,23 @@ export function CoursePlayer({ modules, checkpoints, counsellor, counsellorName,
 
   const proven = modules.filter((mm) => (score(mm) ?? 0) >= 70).length;
   const firstOf = (mi: number) => steps.findIndex((x) => x.mi === mi);
-  const label = slide ? `Slide ${st.si + 1} of ${m!.slides.length}` : m ? "Checkpoint" : "Complete";
+  const cpOf = (mi: number) => firstOf(mi) + modules[mi].slides.length;
+  const label = slide ? `Slide ${st.si + 1} of ${m!.slides.length}` : m ? (st.si === -1 ? "Checkpoint" : "Module report") : "Complete";
+  const canNext = !!slide || st.si === -2;
 
   return (
-    <div className="cs-player" onKeyDown={(e) => { if ((e.target as HTMLElement).closest("fieldset, .cs-rail")) return;
-      if (e.key === "ArrowRight" && slide) goTo(pos + 1); if (e.key === "ArrowLeft" && pos > 0) goTo(pos - 1); }}>
+    <div ref={box} className="cs-player" onKeyDown={(e) => { if ((e.target as HTMLElement).closest("fieldset, .cs-rail")) return;
+      if (e.key === "ArrowRight" && canNext) goTo(pos + 1); if (e.key === "ArrowLeft" && pos > 0) goTo(pos - 1); }}>
       {/* progress rail: modules, their slides and checkpoints */}
       <nav className="cs-rail" aria-label="Course modules">
+        {level && <span className={`cs-track ${level}`}>{LEVEL_NAME[level] ?? cap(level)} track</span>}
         <ol>
           {modules.map((mm, mi) => {
             const sc = score(mm), here = st.mi === mi;
             return (
               <li key={mi} className={here ? "on" : ""}>
                 <button type="button" className="cs-mod" onClick={() => goTo(firstOf(mi))} aria-current={here ? "step" : undefined}>
-                  <span className="cs-mod-ic"><TopicIcon name={mm.icon} size={18} /></span>
+                  <span className="cs-mod-ic"><TopicIcon name={mm.icon} size={16} /></span>
                   <span className="cs-mod-t"><b>{mm.title}</b><span>{mm.skill}</span></span>
                 </button>
                 <div className="cs-dots">
@@ -294,8 +431,8 @@ export function CoursePlayer({ modules, checkpoints, counsellor, counsellorName,
                     return <button type="button" key={si} aria-label={`${mm.title}, slide ${si + 1}`} aria-current={pos === n ? "step" : undefined}
                       className={`cs-dot${pos === n ? " cur" : seen.has(n) ? " seen" : ""}`} onClick={() => goTo(n)} />;
                   })}
-                  <button type="button" aria-label={`${mm.skill} checkpoint${sc != null ? `, score ${sc}` : ""}`} onClick={() => goTo(firstOf(mi) + mm.slides.length)}
-                    className={`cs-cp${sc == null ? "" : sc >= 70 ? " pass" : " try"}${pos === firstOf(mi) + mm.slides.length ? " cur" : ""}`}>
+                  <button type="button" aria-label={`${mm.skill} checkpoint${sc != null ? `, score ${sc}` : ""}`} onClick={() => goTo(cpOf(mi))}
+                    className={`cs-cp${sc == null ? "" : sc >= 70 ? " pass" : " try"}${pos === cpOf(mi) || pos === cpOf(mi) + 1 ? " cur" : ""}`}>
                     {sc != null && sc >= 70 ? <Icon name="check" size={12} /> : null}
                   </button>
                 </div>
@@ -306,62 +443,49 @@ export function CoursePlayer({ modules, checkpoints, counsellor, counsellorName,
         <p className="cs-rail-sum small" aria-live="polite">{proven} of {modules.length} skills proven</p>
       </nav>
 
-      <div className="stack" style={{ gap: 12, minWidth: 0 }}>
+      <div className="cs-main">
         <div className="cs-stage" aria-roledescription="slide" aria-label={m ? `${m.title}: ${label}` : "Course complete"}>
           <div className="cs-stage-top">
-            {m ? <span className="cs-chip"><TopicIcon name={m.icon} size={14} />Module {st.mi + 1} · {m.skill}</span> : <span className="cs-chip">Course</span>}
+            {m ? <span className="cs-chip"><TopicIcon name={m.icon} size={14} />Module {st.mi + 1} of {modules.length} · {m.skill}</span> : <span className="cs-chip">Course</span>}
             <span className="small num">{label}</span>
           </div>
           <AnimatePresence mode="popLayout" custom={dir} initial={false}>
             <motion.div key={pos} className="cs-slide" custom={dir} initial={reduce ? { opacity: 0 } : { opacity: 0, x: dir * 48 }} animate={{ opacity: 1, x: 0 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, x: dir * -48 }} transition={reduce ? { duration: 0.15 } : spring}>
-              {slide && m ? <SlideBody s={slide} m={m} reduce={reduce} /> : m ? (
-                <ModuleCheck m={m} index={st.mi} last={st.mi === modules.length - 1} score={score(m)} onDone={onProven} onNext={() => goTo(pos + 1)} />
+              {slide && m ? <SlideBody s={slide} m={m} reduce={reduce} /> : m && st.si === -1 ? (
+                <ModuleCheck m={m} index={st.mi} score={score(m)} onDone={onProven} onNext={() => goTo(pos + 1)} />
+              ) : m ? (
+                <ModuleReport m={m} mi={st.mi} modules={modules} score={score} job={job} onNext={() => goTo(pos + 1)} onRetake={() => goTo(pos - 1)} />
               ) : (
-                <div className="cs-done stack" style={{ gap: 16 }}>
-                  <span className="cs-kicker"><Icon name="sparkle" size={16} />Course complete</span>
-                  <h3 className="cs-title">{proven === modules.length ? "Every skill proven. Nice work." : `${proven} of ${modules.length} skills proven`}</h3>
-                  <ul className="cs-feedback">
-                    {modules.map((mm, mi) => {
-                      const sc = score(mm);
-                      return (
-                        <li key={mi} className={sc != null && sc >= 70 ? "ok" : "no"}>
-                          <Icon name={sc != null && sc >= 70 ? "check" : "info"} size={16} />
-                          <span><b>{mm.skill}</b> {sc == null ? "Checkpoint not taken yet." : `Checkpoint score ${sc}.`}</span>
-                          {(sc == null || sc < 70) && <Button size="sm" onClick={() => goTo(firstOf(mi) + mm.slides.length)}>Take it</Button>}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <div className="row"><Button variant="primary" onClick={onFinish}>Next: projects<Icon name="arrow" /></Button>
-                    <Button variant="ghost" onClick={() => goTo(0)}><Icon name="reset" />Watch again</Button></div>
-                </div>
+                <CourseDone modules={modules} score={score} level={level} job={job} secs={secs} name={state?.profile?.name?.split(" ")[0] ?? ""}
+                  onCheckpoint={(mi) => goTo(cpOf(mi))} onFinish={onFinish} onRestart={() => goTo(0)} />
               )}
             </motion.div>
           </AnimatePresence>
         </div>
 
-        {/* the counsellor's voice-over: caption, play/pause, previous/next */}
+        {/* the counsellor's voice-over (long notes scroll inside), then play/pause and previous/next */}
         {slide && (
           <div className="cs-voice">
             <span className={`cs-face${talking ? " talking" : ""}`} aria-hidden>
               {counsellor?.face ? <img src={counsellor.face} alt="" /> : <b>{counsellorName.replace(/^Counsellor /, "").charAt(0)}</b>}
             </span>
-            <p className="cs-caption"><b>{counsellorName}</b>{slide.notes}</p>
+            <p className="cs-caption" tabIndex={0}><b>{counsellorName}</b>{slide.notes}</p>
           </div>
         )}
-        <div className="row spread">
+        <div className="cs-controls">
           <div className="row tight">
             <Button icon aria-label="Previous" disabled={pos === 0} onClick={() => goTo(pos - 1)}><Icon name="back" /></Button>
-            <Button icon aria-label="Next" disabled={!slide} onClick={() => goTo(pos + 1)}><Icon name="arrow" /></Button>
+            <Button icon aria-label="Next" disabled={!canNext} onClick={() => goTo(pos + 1)}><Icon name="arrow" /></Button>
           </div>
+          <div className="progress cs-progress" aria-hidden><motion.i animate={{ scaleX: (pos + 1) / steps.length }} transition={spring} /></div>
+          <span className="small num">{Math.round(((pos + 1) / steps.length) * 100)}%</span>
           {slide && (
             <Button variant={auto ? "default" : "primary"} onClick={() => { if (auto) { hush(); setAuto(false); } else setAuto(true); }}>
               <Icon name={auto ? "mute" : "play"} />{auto ? "Pause" : "Play lesson"}
             </Button>
           )}
         </div>
-        <div className="progress" aria-hidden><motion.i animate={{ scaleX: (pos + 1) / steps.length }} transition={spring} /></div>
       </div>
     </div>
   );

@@ -28,17 +28,9 @@ const STATUS: Record<AppStatus, [string, string]> = {
   manual: ["Apply yourself", "miss"], failed: ["Needs a retry", "warn"], submitted: ["Submitted", "have"],
   interview: ["Interview", "have"], offer: ["Offer", "have"], rejected: ["Not this time", "neutral"],
 };
-type Stop = NonNullable<Application["stop"]>;
-/** Short tracker tags and plain reasons for why Pip stepped aside. */
-const STOP: Record<Exclude<Stop, "">, { tag: string; title: string; why: (host: string) => string; icon: string }> = {
-  bot: { tag: "Bot check", title: "The site wants a human check", icon: "lock", why: (h) => `${h} shows a “verify you are human” page. Pip never solves those.` },
-  login: { tag: "Sign-in needed", title: "The site wants you to sign in", icon: "lock", why: (h) => `${h} asks you to log in. Pip never logs in for you.` },
-  no_form: { tag: "No form", title: "No form Pip can fill", icon: "file", why: (h) => `${h} has no application form Pip can reach.` },
-  captcha: { tag: "CAPTCHA", title: "The form has a CAPTCHA", icon: "lock", why: () => "Pip stepped aside so you can finish it yourself." },
-  no_submit: { tag: "Finish on site", title: "Finish it on the site", icon: "alert", why: () => "Pip couldn't find the submit button." },
-  slow: { tag: "Site too slow", title: "The site didn't load in time", icon: "alert", why: (h) => `${h} took too long to load.` },
-  error: { tag: "Site didn't open", title: "Pip couldn't open the site", icon: "alert", why: (h) => `${h} didn't open for Pip.` },
-};
+/** Auto-fill stepped aside (login, captcha, no form, slow or expired site): one calm message, not the details.
+ *  "setup" (the host has no browser) is the owner's problem, so that one keeps its error text. */
+const selfServe = (a: Application) => a.status === "manual" || (a.status === "failed" && !!a.cover_letter && !!a.stop && a.stop !== "setup");
 
 const host = (u?: string) => { try { return new URL(u ?? "").hostname.replace(/^www\./, ""); } catch { return "the site"; } };
 
@@ -56,6 +48,74 @@ function useCopy() {
   const [done, setDone] = useState("");
   useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(""), 1600); return () => clearTimeout(t); }, [done]);
   return { done, copy: async (key: string, text: string) => { try { await navigator.clipboard.writeText(text); setDone(key); } catch { setDone(""); } } };
+}
+
+/** Jobs that take applications by email: a draft only when asked, copy buttons, and a mailto link. Never sends. */
+function EmailDraft({ id, app }: { id: string; app: Application }) {
+  const { act } = usePip();
+  const e = app.email;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [subject, setSubject] = useState(e.subject);
+  const [body, setBody] = useState(e.body);
+  useEffect(() => { setSubject(e.subject); setBody(e.body); }, [e.subject, e.body]);
+  const { done, copy } = useCopy();
+  const label = useCycle(["Reading your pack and CV…", "Writing the subject line…", "Keeping it short and professional…"], busy, 2200);
+  const draft = async () => { setBusy(true); setErr(""); await act(() => api.applyEmail(id), { onError: setErr }); setBusy(false); };
+  // The address was checked on the server (a plain address, no "?" or "&"), so only the subject and body need encoding.
+  const mailto = `mailto:${e.to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const copyBtn = (k: string, text: string, what: string) => (
+    <Button size="sm" variant="ghost" onClick={() => copy(k, text)} aria-label={`Copy ${what}`}><Icon name={done === k ? "check" : "file"} size={16} />{done === k ? "Copied" : "Copy"}</Button>
+  );
+  return (
+    <section className={s.mail} aria-labelledby={`mail-${id}`}>
+      <div className={s.turnHead}>
+        <span className={s.badge}><Icon name="mail" size={24} /></span>
+        <div>
+          <h3 id={`mail-${id}`}>This job takes applications by email</h3>
+          <p>Send it to <b>{e.to}</b> from your own email. Pip drafts it; you attach your CV and press send.</p>
+        </div>
+      </div>
+      {!e.drafted ? (
+        busy ? <Working label={label} /> : (
+          <div className={s.actions}>
+            <Button variant="primary" onClick={draft}><Icon name="sparkle" />Draft the email for me</Button>
+            {copyBtn("to", e.to, "the email address")}
+          </div>
+        )
+      ) : (
+        <>
+          <div className={s.qa}>
+            <div className={s.row}><span className={s.lbl}>To</span>{copyBtn("to", e.to, "the email address")}</div>
+            <span className={s.mono}>{e.to}</span>
+          </div>
+          <div className={s.qa}>
+            <div className={s.row}><label htmlFor={`sub-${id}`}>Subject</label>{copyBtn("sub", subject, "the subject")}</div>
+            <input id={`sub-${id}`} className="input" value={subject} onChange={(x) => setSubject(x.target.value)} />
+          </div>
+          <div className={s.qa}>
+            <div className={s.row}><label htmlFor={`body-${id}`}>Email</label>{copyBtn("body", body, "the email")}</div>
+            <textarea id={`body-${id}`} className="textarea" style={{ minHeight: 180 }} value={body} onChange={(x) => setBody(x.target.value)} />
+          </div>
+          {(e.attachments?.length ?? 0) > 0 && (
+            <div className={s.qa}>
+              <span className={s.lbl}>Attach</span>
+              <ul className={s.attach}>
+                {e.attachments!.map((a) => <li key={a.file}><Icon name="file" size={16} />{a.label}<a href={fileUrl(a.file)} download>Download</a></li>)}
+              </ul>
+            </div>
+          )}
+          <div className={s.actions}>
+            <a className="btn primary" href={mailto}><Icon name="mail" />Open in my email app</a>
+            <Button variant="ghost" onClick={draft} disabled={busy}>{busy ? <Working label={label} /> : <><Icon name="reset" />Draft again</>}</Button>
+          </div>
+          <p className="small" style={{ margin: 0 }}>Your email app opens with this filled in. Attach your CV there yourself, then press send.</p>
+          <span className="sr-only" aria-live="polite">{done ? "Copied to clipboard" : ""}</span>
+        </>
+      )}
+      {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)", margin: 0 }}><Icon name="alert" size={14} /> {err}</p>}
+    </section>
+  );
 }
 
 /** The browser's newest frame. One <img> whose src changes, so the old frame stays until the new one loads. */
@@ -88,18 +148,15 @@ function Detail({ id, app }: { id: string; app: Application }) {
   const job = app.job;
   const link = app.apply_url || job.url;
   const hasPack = !!app.cover_letter;
-  const canFill = hasPack && !!link && !notReady.has("/api/v2/apply/fill");
-  const mailto = app.email?.to
-    ? `mailto:${encodeURIComponent(app.email.to)}?subject=${encodeURIComponent(app.email.subject)}&body=${encodeURIComponent(app.email.body || letter)}`
-    : app.email?.mailto;
+  const isEmail = !!app.email?.to;
+  const calm = selfServe(app);
   const everything = [letter && `Cover letter\n\n${letter}`, ...answers.map((a) => `${a.field}\n${a.value}`)].filter(Boolean).join("\n\n");
-  const [label, tone] = STATUS[app.status] ?? [app.status, "neutral"];
-  const stop = app.stop ? STOP[app.stop] : undefined;
+  const [label, tone] = calm ? STATUS.manual : STATUS[app.status] ?? [app.status, "neutral"];
   const sent = ["submitted", "interview", "offer", "rejected"].includes(app.status);
 
   const setStatus = (st: AppStatus) => act(() => api.applyStatus(id, st), { onError: setErr });
   const fill = () => { setErr(""); return act(() => api.applyFill(id), { onError: (m) => setErr(`Auto-fill didn't start. ${m}`) }); };
-  const yourself = async () => { await setStatus("manual"); if (link) window.open(link, "_blank", "noopener"); };
+  const yourself = async () => { await setStatus("manual"); if (link && !isEmail) window.open(link, "_blank", "noopener"); };
 
   const openBtn = link && (
     <a className="btn primary lg" href={link} target="_blank" rel="noopener noreferrer"><Icon name="ext" />Open the listing</a>
@@ -107,7 +164,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
   const copyAll = everything && (
     <Button size="lg" onClick={() => copy("all", everything)}><Icon name={done === "all" ? "check" : "file"} />{done === "all" ? "Copied" : "Copy my answers"}</Button>
   );
-  const emailBtn = mailto && <a className="btn lg" href={mailto}><Icon name="mail" />Email draft</a>;
+  const fields = [...(letter ? [{ field: "Cover letter", value: letter }] : []), ...answers];
 
   return (
     <motion.section key={id} className="card pad-lg stack" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring} aria-labelledby="ad-h">
@@ -119,7 +176,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
         </div>
         <span className={`pill ${tone}`}>{label}</span>
       </div>
-      {(err || (app.status === "failed" && app.error)) && (
+      {(err || (app.status === "failed" && app.error && !calm)) && (
         <p className="small" role="alert" style={{ color: "var(--amber-ink)", margin: 0 }}><Icon name="alert" size={14} /> {err || app.error}</p>
       )}
       {drafting && <Working label={draftLabel} />}
@@ -142,39 +199,50 @@ function Detail({ id, app }: { id: string; app: Application }) {
         </>
       )}
 
-      {app.status === "manual" && (
+      {isEmail && hasPack && !sent && <EmailDraft id={id} app={app} />}
+
+      {calm && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring} className={s.turn} role="status">
           <div className={s.turnHead}>
-            <span className={s.badge}><Icon name={stop?.icon ?? "send"} size={24} /></span>
+            <span className={s.badge}><Icon name="send" size={24} /></span>
             <div>
-              <h3>{stop ? stop.title : "Your turn to apply"}</h3>
-              <p>{stop ? `${stop.why(host(link))} ` : ""}Open the listing, paste from your pack, and press submit yourself.</p>
+              <h3>{app.stop ? "This listing doesn't support auto-fill" : isEmail ? "Your turn to send it" : "Your turn to apply"}</h3>
+              <p>{app.stop ? "Fill it in yourself using the answers Pip prepared." : isEmail ? "Send the email from your own inbox, then tell Pip." : "Open the listing, paste from your pack, and press submit yourself."}</p>
             </div>
           </div>
-          <div className={s.actions}>{openBtn}{copyAll}{emailBtn}</div>
           <div className={s.actions}>
-            <Button variant="go" onClick={() => setStatus("submitted")}><Icon name="check" />I submitted it</Button>
-            {canFill && stop && <Button variant="ghost" onClick={fill}><Icon name="reset" />Try again</Button>}
+            {!isEmail && openBtn}{copyAll}
+            <Button variant="go" size="lg" onClick={() => setStatus("submitted")}><Icon name="check" />I submitted it</Button>
           </div>
-          {(app.tried?.length ?? 0) > 0 && (
-            <div className={s.tried}>Pip tried: {app.tried!.map((t, i) => <span key={i} className="pill neutral">{t.host} · {STOP[t.result as Exclude<Stop, "">]?.tag ?? t.result}</span>)}</div>
+          {fields.length > 0 && (
+            <div className={s.copies} role="group" aria-label="Copy one answer">
+              {fields.map((f, i) => (
+                <button key={f.field} type="button" className="chip" onClick={() => copy(`f${i}`, f.value)} aria-label={`Copy: ${f.field}`}>
+                  <Icon name={done === `f${i}` ? "check" : "file"} size={14} />{done === `f${i}` ? "Copied" : f.field}
+                </button>
+              ))}
+            </div>
           )}
         </motion.div>
       )}
-      {app.status === "manual" && (app.screens?.length ?? 0) > 0 && <LiveView app={app} company={job.company} />}
 
-      {(app.status === "draft" || app.status === "failed") && !drafting && (
-        <div className={s.actions}>
-          {!hasPack ? (
-            <Button variant="primary" size="lg" onClick={async () => { setErr(""); await act(() => api.applyPrepare([id]), { onError: setErr }); }}><Icon name="sparkle" />Draft again</Button>
-          ) : notReady.has("/api/v2/apply/fill") ? <span className="small">Auto-fill is coming online.</span> : link && (
-            <Button variant="primary" size="lg" onClick={fill}><Icon name="sparkle" />{app.status === "failed" ? "Try auto-fill again" : "Auto-fill on the site"}</Button>
+      {(app.status === "draft" || (app.status === "failed" && !calm)) && !drafting && (
+        <div className="stack" style={{ gap: 8 }}>
+          <div className={s.actions}>
+            {!hasPack ? (
+              <Button variant="primary" size="lg" onClick={async () => { setErr(""); await act(() => api.applyPrepare([id]), { onError: setErr }); }}><Icon name="sparkle" />Draft again</Button>
+            ) : isEmail ? (
+              <Button variant="go" size="lg" onClick={() => setStatus("submitted")}><Icon name="check" />I sent it</Button>
+            ) : notReady.has("/api/v2/apply/fill") ? <span className="small">Auto-fill is coming online.</span> : link && (
+              <Button variant="primary" size="lg" onClick={fill}><Icon name="sparkle" />{app.status === "failed" ? "Try auto-fill again" : "Try auto-fill"}</Button>
+            )}
+            {hasPack && !isEmail && <Button size="lg" onClick={yourself}>I&apos;ll apply myself</Button>}
+          </div>
+          {hasPack && !isEmail && link && (
+            <p className={s.note}><Icon name="info" size={14} />Auto-fill works only on some simple application forms. Many sites (logins, captchas, portals like Workday) need you to fill them in yourself; your answers below are ready to copy. It always stops before submit.</p>
           )}
-          {hasPack && <Button size="lg" onClick={yourself}>I&apos;ll apply myself</Button>}
-          {hasPack && <span className="small">Auto-fill stops before submit. You press the button.</span>}
         </div>
       )}
-      {app.status === "failed" && (app.screens?.length ?? 0) > 0 && <LiveView app={app} company={job.company} />}
 
       {sent && (
         <div className={`${s.turn} ${s.ok}`}>
@@ -200,7 +268,6 @@ function Detail({ id, app }: { id: string; app: Application }) {
             {app.files?.pdf && <a className={s.file} href={fileUrl(app.files.pdf)} download><span><Icon name="download" /></span><span>Tailored CV<small>PDF</small></span></a>}
             {app.files?.docx && <a className={s.file} href={fileUrl(app.files.docx)} download><span><Icon name="download" /></span><span>Tailored CV<small>Word</small></span></a>}
             {letter && <a className={s.file} href={`data:text/plain;charset=utf-8,${encodeURIComponent(letter)}`} download={`Cover letter - ${job.company}.txt`}><span><Icon name="download" /></span><span>Cover letter<small>Text</small></span></a>}
-            {app.status !== "manual" && mailto && <a className={s.file} href={mailto}><span><Icon name="mail" /></span><span>Email draft<small>Opens your mail app</small></span></a>}
             {app.status !== "manual" && link && <a className={s.file} href={link} target="_blank" rel="noopener noreferrer"><span><Icon name="ext" /></span><span>Listing<small>{host(link)}</small></span></a>}
           </div>
           <div className={s.qa}>
@@ -263,7 +330,7 @@ export function Apply() {
                 <h4><span>{l.title}</span><span className="num">{items.length}</span></h4>
                 {items.map((id) => {
                   const a = apps[id];
-                  const tag = a.status === "manual" ? (a.stop ? STOP[a.stop].tag : "Apply yourself") : a.status === "awaiting_approval" ? "Ready to approve"
+                  const tag = selfServe(a) ? "Apply yourself" : a.status === "awaiting_approval" ? "Ready to approve"
                     : a.status === "failed" ? "Needs a retry" : ["interview", "offer", "rejected"].includes(a.status) ? STATUS[a.status][0] : "";
                   return (
                     <motion.button layout layoutId={`app-${id}`} transition={spring} key={id} className="lane-card" aria-pressed={cur === id} onClick={() => setCur(id)}>

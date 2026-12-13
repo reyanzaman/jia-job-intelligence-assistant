@@ -98,7 +98,8 @@ export const api = {
     try { return await j<PipState>("/api/v2/course", { json: { id: id(), job_id } }); }
     catch (e) { if (e instanceof ApiError && e.status === 409) throw new ApiError("Your course is already building.", 409); throw e; }
   },
-  courseDeep: (job_id: string) => j<PipState>("/api/v2/course/deep", { json: { id: id(), job_id } }),
+  /** demo: open an interactive class built earlier (instant) instead of building one (10 to 15 minutes). */
+  courseDeep: (job_id: string, demo = false) => j<PipState>("/api/v2/course/deep", { json: { id: id(), job_id, demo } }),
   quiz: (skill: string) => j<PipState & { questions: QuizQuestion[] }>("/api/v2/quiz", { json: { id: id(), skill } }),
   checkpoint: (skill: string, answers: { q: string; a: string }[]) =>
     j<PipState & { result: CheckpointResult }>("/api/v2/checkpoint", { json: { id: id(), skill, answers } }),
@@ -124,11 +125,15 @@ export const api = {
   /** The preview needs X-Passcode, so it's fetched and shown via srcdoc rather than an iframe src. */
   previewHtml: async () => (await raw(q("/api/v2/resume/preview"))).text(),
   jsonResume: async () => (await raw(q("/api/v2/resume/json"))).blob(),
+  /** Page one of the student's CV in a design, as an object URL (needs X-Passcode, so fetched, not linked). */
+  resumeThumb: async (template: string) => URL.createObjectURL(await (await raw(`${q("/api/v2/resume/thumb")}&template=${encodeURIComponent(template)}`)).blob()),
 
   applyPrepare: (job_ids: string[]) => j<PipState>("/api/v2/apply/prepare", { json: { id: id(), job_ids } }),
   applyFill: (job_id: string) => j<PipState>("/api/v2/apply/fill", { json: { id: id(), job_id } }),
   applySubmit: (job_id: string) => j<PipState>("/api/v2/apply/submit", { json: { id: id(), job_id } }),
   applyStatus: (job_id: string, status: Application["status"]) => j<PipState>("/api/v2/apply/status", { json: { id: id(), job_id, status } }),
+  /** Draft (never send) the application email for a job that takes applications by email: one AI call. */
+  applyEmail: (job_id: string) => j<PipState>("/api/v2/apply/email", { json: { id: id(), job_id } }),
 
   arenaStart: (job_id: string) => j<PipState>("/api/v2/arena/start", { json: { id: id(), job_id } }),
   arenaAnswer: (answer: string, seconds: number | null, spoken: boolean, probed = false, silences = 0) =>
@@ -176,3 +181,12 @@ export const getBriefSummary = () => j<import("./types").BriefSummary>(q("/api/v
 export const briefMore = (text: string) => j<PipState>("/api/v2/brief/more", { json: { id: sid.get(), text } });
 /** The loaded sample student's CV page as an object URL (the image needs X-Passcode, so it's fetched, not linked). */
 export const sampleCvPage = async (page = 0) => URL.createObjectURL(await (await raw(`${q("/api/v2/sample/preview")}&page=${page}`)).blob());
+
+/** Skill check: one AI call writes the questions; the server keeps the keys and grades every answer in code. */
+type VerifyOut = { verified: Record<string, import("./types").Verified> };
+export const verify = {
+  get: () => j<VerifyOut & { questions: import("./types").VerifyQuestion[] }>(q("/api/v2/verify")),
+  start: (skills?: string[]) => j<VerifyOut & { questions: import("./types").VerifyQuestion[] }>("/api/v2/verify/start", { json: { id: sid.get(), skills } }),
+  /** Answers line up with the questions: an option index (MCQ) or text (scenario). */
+  submit: (answers: (number | string | null)[]) => j<VerifyOut & { result: Record<string, import("./types").Verified> }>("/api/v2/verify/submit", { json: { id: sid.get(), answers } }),
+};

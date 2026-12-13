@@ -27,7 +27,10 @@ export interface JobCard {
   source: string; posted: string; salary: string; fit: number; have: string[]; missing: string[];
   scam_flags: string[]; chance: number; band: Band; grade: number; stops: string[];
   apply_kind: "form" | "email" | "external";
+  /** Skill fit 0-100 (chance.skill_fit) and the reasons behind it and behind `chance`, all computed in code. */
+  skill_fit?: number; fit_why?: Why[]; chance_why?: Why[];
 }
+export interface Why { text: string; good: boolean }
 
 export interface Factor { key: string; label: string; score: number; weight: number; points: number }
 export interface Chance { fit: number; grade: number; band: Band; chance: number; range: [number, number]; stops: string[]; factors: Factor[] }
@@ -67,9 +70,12 @@ export interface Course {
   /** connect → outline → scenes (OpenMAIC) or slides (Pip fallback) → ready; total = scenes planned. */
   phase?: "connect" | "outline" | "scenes" | "slides" | "ready" | ""; total?: number;
   notice?: string; cast?: Partial<Record<"maya" | "arif" | "lin" | "sam", string>>;
-  /** Optional longer interactive class from OpenMAIC, built beside Pip's own course on request. */
-  deep?: { status?: "running" | "succeeded" | "failed"; progress?: number; scenes?: number; total?: number; message?: string; url?: string; embed_url?: string };
+  /** Optional longer interactive class from OpenMAIC, built beside Pip's own course on request; demo: a sample built earlier. */
+  deep?: { status?: "running" | "succeeded" | "failed"; progress?: number; scenes?: number; total?: number; message?: string; url?: string; embed_url?: string; demo?: boolean };
+  /** The course's level, computed in code from the gap analysis (and a skill check when there is one). */
+  level?: CourseLevel; job_title?: string; company?: string;
 }
+export type CourseLevel = "beginner" | "intermediate" | "advanced";
 
 export interface Slide { skill: string; title: string; bullets: string[]; narration: string }
 
@@ -83,6 +89,8 @@ export interface CourseSlide {
 export interface CourseModule {
   key: string; skill: string; title: string; goal: string; icon: string;
   slides: CourseSlide[]; quiz: { q: string; options: string[] }[];
+  /** For the module report: what the student can now do, where the job uses it, interview questions it prepares. */
+  level?: CourseLevel; takeaways?: string[]; use_it?: string; asks?: string[];
 }
 export interface ModuleResult { score: number; feedback: { q: string; correct: boolean; note: string; why?: string }[] }
 
@@ -93,6 +101,18 @@ export interface Project {
   repo_url: string; pages_url: string; cv_line: string; for_jobs?: string[]; note?: string;
   kind?: "gap" | "showcase"; error?: string;
   data?: { name: string; url: string }; accept?: string[]; ideas?: string[];
+  handbook?: Handbook; writing?: boolean; // writing: the server is writing the handbook right now
+}
+// Project handbook: words from one cached LLM call; sources, visual kind and repo tree come from code
+export type VisualKind = "dashboard" | "flow" | "chat" | "app" | "mobile" | "report" | "camera";
+export interface Handbook {
+  overview: string; goal: string; build: string[];
+  visual: { kind: VisualKind; title: string; parts: string[] };
+  stack: { name: string; why: string }[];
+  sources: { name: string; url: string; what: string }[]; data_tip: string;
+  milestones: { title: string; tasks: string[]; done_when: string; hours: number }[]; hours: number;
+  repo: { path: string; what: string }[];
+  stretch: string[]; cv_tips: string[]; interview: { q: string; hint: string }[]; yours: { h: string; d: string }[];
 }
 
 export interface ResumeItemWork { name: string; position: string; startDate: string; endDate: string; highlights: string[] }
@@ -101,7 +121,8 @@ export interface ResumeItemProject { name: string; description: string; url: str
 export interface ResumeItemSkill { name: string; keywords: string[] }
 export interface ResumeItemLang { language: string; fluency: string }
 export interface ResumeItemCert { name: string; issuer?: string; date?: string; url?: string }
-export type Template = "classic" | "modern" | "compact" | "elegant";
+/** classic..elegant are ATS-safe; studio, bold and editorial are "designed" (resume.py DESIGNED). */
+export type Template = "classic" | "modern" | "compact" | "elegant" | "studio" | "bold" | "editorial";
 export interface Resume {
   basics: {
     name: string; label: string; email: string; phone: string; url: string; summary: string;
@@ -116,13 +137,15 @@ export interface Resume {
 export type AppStatus = "draft" | "filling" | "awaiting_approval" | "submitted" | "failed" | "manual" | "interview" | "offer" | "rejected";
 export interface Application {
   job: JobCard; status: AppStatus; cover_letter: string;
-  email: { to: string; subject: string; body: string; mailto: string };
+  /** to: set when the listing takes applications by email (apply.py email_apply). The rest is filled by
+   *  POST /api/v2/apply/email only when the student asks ("drafted"). Pip never sends it. */
+  email: { to: string; subject: string; body: string; mailto: string; drafted?: boolean; attachments?: { label: string; file: string }[] };
   answers: { field: string; value: string }[];
   files: { pdf?: string; docx?: string; letter_pdf?: string };
   screens: string[]; log: string[]; error: string;
   phase?: "launch" | "open" | "find" | "fill" | "approval" | "";
   /** Why auto-fill stepped aside (apply.py STOP_MSG); "" while it works or once it reached the approval step. */
-  stop?: "bot" | "login" | "no_form" | "captcha" | "no_submit" | "slow" | "error" | "";
+  stop?: "bot" | "login" | "no_form" | "captcha" | "no_submit" | "slow" | "error" | "setup" | "";
   /** The best place to apply: the employer's own site or ATS before job boards. */
   apply_url?: string;
   /** Each link auto-fill tried, in order. */
@@ -153,6 +176,9 @@ export interface Prefs {
 
 export interface QuizQuestion { q: string; kind: "mcq" | "short"; options?: string[] }
 export interface CheckpointResult { score: number; feedback: { q: string; correct: boolean; note: string; score?: number }[] }
+/** Skill check (unlockd/verify.py): questions without their keys; results graded in code. */
+export interface VerifyQuestion { skill: string; name: string; q: string; kind: "mcq" | "short"; difficulty: "easy" | "medium" | "hard"; options?: string[] }
+export interface Verified { level: "beginner" | "intermediate" | "advanced"; score: number; claimed: string; verdict: "verified" | "partly verified" | "not verified" }
 export interface RenderResult { pdf: string; docx: string; ats?: number | { score?: number }; xray?: { issues: string[] } }
 
 // Competitive interview (unlockd/arena.py)

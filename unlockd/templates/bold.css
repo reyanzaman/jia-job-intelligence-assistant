@@ -1,0 +1,15 @@
+/* Bold (designed): a deep full-bleed header band over a thick accent rule, big uppercase headings on a heavy rule and
+   skills as tags. One column, but the band and tags are less portal-friendly than the ATS-safe designs. */
+.head { background-color: $deep; color: #ffffff; padding: ${my}pt ${mx}pt 18pt ${mx}pt; border-bottom: 5pt solid $accent; margin-bottom: 4pt; }
+h1 { font-size: ${s240}pt; line-height: 1.0; font-weight: bold; color: #ffffff; }
+.label { font-size: ${s125}pt; font-weight: bold; color: $soft; margin-top: 4pt; }
+.contact { font-size: ${s92}pt; color: #d0d4dc; margin-top: 8pt; }
+.main { padding: 0 ${mx}pt; }
+h2 { font-size: ${s125}pt; font-weight: bold; text-transform: uppercase; color: $deep;
+     margin: ${sec}pt 0 ${half}pt 0; padding-bottom: 2pt; border-bottom: 2.5pt solid $accent; }
+.t { color: #111418; }
+.date { color: $accent; font-weight: bold; }
+.sub { color: #57606a; }
+.summary { font-size: ${s108}pt; color: #24292f; }
+.chips { line-height: 2.0; }
+.chip { background-color: $tint; color: $deep; font-weight: bold; }

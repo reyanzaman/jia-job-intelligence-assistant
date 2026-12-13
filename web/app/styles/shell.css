@@ -20,12 +20,13 @@
 .field.filling { padding: 6px; margin: -6px; }
 .field-err { display: flex; align-items: center; gap: 6px; margin: 0; }
 .field-err svg { flex: none; }
-.link-btn { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-13); font-weight: 600; cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.link-btn { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; color: var(--brand-ink); font-size: var(--t-13); font-weight: 600; cursor: pointer; text-align: left; text-decoration: none; text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
+.link-btn:hover, .link-btn:focus-visible { text-decoration: underline; }
 .drop.invalid, .file-row.invalid { border-color: var(--red); box-shadow: 0 0 0 3px var(--red-soft); }
 .err-summary { display: grid; gap: 8px; padding: var(--s4) var(--s5); border-radius: var(--r-card); background: var(--red-soft); color: var(--red-ink); border: 1px solid color-mix(in srgb, var(--red) 35%, transparent); }
 .err-summary b { display: flex; align-items: center; gap: 8px; }
 .err-summary ul { margin: 0; padding-left: 24px; display: grid; gap: 2px; }
-.err-summary .link-btn { color: var(--red-ink); font-weight: 500; }
+.err-summary .link-btn { color: var(--red-ink); font-weight: 500; text-decoration: underline; } /* a list of links to fields: keep them visibly links */
 .month-pick { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s2); }
 .add-skill { margin-top: var(--s5); max-width: 480px; }
 

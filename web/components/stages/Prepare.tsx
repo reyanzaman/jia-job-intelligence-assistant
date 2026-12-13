@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, asState } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { usePip } from "@/lib/store";
@@ -119,8 +119,14 @@ export function Prepare() {
   const [starting, setStarting] = useState(false);
   const [startErr, setStartErr] = useState("");
   const prepJobs = useMemo(() => Object.entries(state?.plan ?? {}).filter(([, c]) => c === "prepare").map(([id]) => id), [state?.plan]);
+  // Every analysed job gets a course: the "prepare" ones first; a student who qualifies everywhere still gets one.
+  const courseJobs = useMemo(() => {
+    const all = Object.keys(state?.analysis?.decisions ?? {});
+    return [...prepJobs.filter((id) => all.includes(id)), ...all.filter((id) => !prepJobs.includes(id))];
+  }, [prepJobs, state?.analysis?.decisions]);
   const byId = useMemo(() => Object.fromEntries((state?.jobs ?? []).map((j) => [j.id, j])), [state?.jobs]);
-  const [jobId, setJobId] = useState(state?.course?.job_id || prepJobs[0] || "");
+  const [jobId, setJobId] = useState(state?.course?.job_id || courseJobs[0] || "");
+  useEffect(() => { if (!jobId && courseJobs[0]) setJobId(courseJobs[0]); }, [jobId, courseJobs]);
   const [speaker, setSpeaker] = useState<string | null>(null);
   const [talker, setTalker] = useState<string | null>(null); // who the slide narration voices
   const [rise, setRise] = useState<{ from: number; to: number } | null>(null);
@@ -145,8 +151,23 @@ export function Prepare() {
   }, [prepJobs, state?.analysis]);
   const nice = (k: string) => state?.analysis?.radar.find((r) => r.key === k)?.skill ?? k.replace(/\b[a-z]/g, (c) => c.toUpperCase());  // not on the radar: title-case the key
 
-  if (!state) return null;
   const off = notReady.has("/api/v2/course");
+  const start = async () => {
+    setStarting(true); setStartErr("");
+    await act(() => api.course(jobId), { onError: (m) => setStartErr(`Couldn't start the course. ${m}`) });
+    setStarting(false);
+  };
+  // Always offer a built course: with none yet, build one for this job as soon as the page opens (once per job, never
+  // after a failure, so a broken AI key can't loop).
+  const autoFor = useRef("");
+  const fresh = !course?.job_id && (course?.status ?? "idle") === "idle";
+  useEffect(() => {
+    if (off || !fresh || !jobId || autoFor.current === jobId) return;
+    autoFor.current = jobId;
+    void start();
+  }, [off, fresh, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!state) return null;
   const after = (before: number) => { const to = state.analysis?.summary.avg_now ?? before; setRise({ from: before, to }); };
   // After a checkpoint the server rescored; show the new average (state refreshes on the next poll/action).
   const nowAvg = state.analysis?.summary.avg_now ?? 0;
@@ -159,7 +180,7 @@ export function Prepare() {
         <div className="stack" style={{ gap: 12 }}>
           <span className="eyebrow">Step 4 · Prepare</span>
           <h1 className="display">Your classroom</h1>
-          <p className="lead">A short course on your gaps, taught by {castName("maya", names)}. Pass the checkpoint after each module to prove the skill and lift your chances.</p>
+          <p className="lead">A course on this job&apos;s skills, pitched at your level and taught by {castName("maya", names)}. Pass the checkpoint after each module to prove the skill and lift your chances.</p>
         </div>
         <div aria-live="polite">
           <Classroom speaking={talker ?? speaker} names={names} faces={course?.people} />
@@ -167,19 +188,22 @@ export function Prepare() {
         </div>
       </div>
 
-      {!prepJobs.length && (
-        <div className="soon"><p className="h4">Nothing to prepare</p><p className="small">You chose to apply now for every job. You can change that on the Analysis step.</p>
-          <Button onClick={() => go("cv")}>Go to CV<Icon name="arrow" /></Button></div>
+      {!courseJobs.length && (
+        <div className="soon"><p className="h4">No job analysed yet</p><p className="small">Pick jobs and run the analysis first; Pip then builds a course for them.</p>
+          <Button onClick={() => go("analysis")}>Go to Analysis<Icon name="arrow" /></Button></div>
       )}
 
-      {prepJobs.length > 0 && (
+      {courseJobs.length > 0 && (
         <section className="card pad-lg stack" aria-labelledby="course-h">
           <div className="row spread">
-            <h2 id="course-h" className="h4">Course</h2>
-            {prepJobs.length > 1 && (
+            <div className="row tight">
+              <h2 id="course-h" className="h4">Course</h2>
+              {sameJob && course?.level && <span className={`cs-track ${course.level}`}>{course.level[0].toUpperCase() + course.level.slice(1)} track</span>}
+            </div>
+            {courseJobs.length > 1 && (
               <div style={{ minWidth: 240, maxWidth: 380 }}>
                 <Select label="Course for job" value={jobId} onChange={setJobId} compact disabled={course?.status === "running" || course?.status === "queued"}
-                  options={prepJobs.map((id) => ({ value: id, label: `${byId[id]?.title ?? id} · ${byId[id]?.company ?? ""}` }))} />
+                  options={courseJobs.map((id) => ({ value: id, label: `${byId[id]?.title ?? id} · ${byId[id]?.company ?? ""}${prepJobs.includes(id) ? "" : " · ready to apply"}` }))} />
               </div>
             )}
           </div>
@@ -190,8 +214,9 @@ export function Prepare() {
                 {course.notice && <p className="tiny row" style={{ gap: 6 }}><Icon name="info" size={14} /> {course.notice}</p>}
               </div>
               <CoursePlayer key={course.job_id} modules={course.modules} checkpoints={course.checkpoints ?? {}} counsellor={course.people?.maya}
-                counsellorName={castName("maya", names)} onSpeaker={setTalker} onProven={after} onFinish={() => go("projects")} />
-              <DeepDive deep={course.deep} isLocal={isLocal} onStart={() => act(() => api.courseDeep(course.job_id ?? jobId))} />
+                counsellorName={castName("maya", names)} onSpeaker={setTalker} onProven={after} onFinish={() => go("projects")}
+                level={course.level} job={[course.job_title, course.company].filter(Boolean).join(" at ")} courseKey={`${course.job_id}-${course.level ?? ""}`} />
+              <DeepDive deep={course.deep} isLocal={isLocal} onStart={(demo) => act(() => api.courseDeep(course.job_id ?? jobId, demo))} />
             </div>
           ) : course && (course.status === "running" || course.status === "queued") ? (
             <StepLoader title={`Building your ${byId[course.job_id ?? ""]?.company ?? ""} course`.replace("  ", " ")} steps={courseSteps(course, names)}
@@ -204,13 +229,10 @@ export function Prepare() {
                 </p>
               )}
               <div className="row spread">
-                <p className="small" style={{ maxWidth: 520 }}>{`${jobGaps.length ? `Modules on ${jobGaps.slice(0, 4).map(nice).join(", ")}` : "Modules on the skills this job values most"}, each with a checkpoint.`}</p>
+                <p className="small" style={{ maxWidth: 520 }}>{`${jobGaps.length ? `Modules on ${jobGaps.slice(0, 5).map(nice).join(", ")}` : "You already qualify: modules that take the skills this job values most further"}, each with a checkpoint.`}</p>
                 {starting ? <Working label="Sending your gaps to the counsellor…" /> : (
-                  <Button variant="primary" size="lg" disabled={!jobId} onClick={async () => {
-                    setStarting(true); setStartErr("");
-                    await act(() => api.course(jobId), { onError: (m) => setStartErr(`Couldn't start the course. ${m}`) });
-                    setStarting(false);
-                  }}><Icon name="play" />{course?.status === "failed" || startErr ? "Try again" : "Start my course"}</Button>
+                  <Button variant="primary" size="lg" disabled={!jobId} onClick={start}>
+                    <Icon name="play" />{course?.status === "failed" || startErr ? "Try again" : sameJob ? "Start my course" : "Build this job's course"}</Button>
                 )}
               </div>
             </div>
@@ -245,25 +267,37 @@ export function Prepare() {
 
 
 /** Optional: a longer interactive class built by the open-source OpenMAIC engine, beside Pip's own course. */
-function DeepDive({ deep, isLocal, onStart }: { deep?: Course["deep"]; isLocal: boolean; onStart: () => unknown }) {
-  const [asked, setAsked] = useState(false);
+function DeepDive({ deep, isLocal, onStart }: { deep?: Course["deep"]; isLocal: boolean; onStart: (demo: boolean) => unknown }) {
+  const [asked, setAsked] = useState<"" | "build" | "demo">("");
+  const ask = (demo: boolean) => async () => { setAsked(demo ? "demo" : "build"); await onStart(demo); setAsked(""); };
+  const demoBtn = (
+    <Button variant="ghost" disabled={!!asked} onClick={ask(true)} title="Opens a sample interactive class built earlier, not one built for this job">
+      <Icon name="sparkle" />Quick demo (instant)</Button>
+  );
   if (deep?.status === "succeeded" && deep.url) return (
     <div className="stack">
       <div className="row">
         <a className="btn" href={deep.url} target="_blank" rel="noreferrer"><Icon name="ext" />Open the interactive class</a>
-        <span className="small">Longer lessons, a simulation and a debate. Opens in a new tab.</span>
+        <span className="small">{deep.demo ? "A sample interactive class built earlier (not made for this job). " : ""}Longer lessons, a simulation and a debate. Opens in a new tab.</span>
       </div>
       {/* The classroom's access cookie is SameSite=Lax, so embedding only works when Pip runs on localhost. */}
       {isLocal && deep.embed_url && <iframe className="frame" src={deep.embed_url} title="Interactive class" style={{ height: "min(70vh, 640px)" }} allow="autoplay; microphone; fullscreen" />}
     </div>
   );
+  // While a class builds it keeps going on the server, even if the student leaves this step; the global poll updates it.
   if (deep?.status === "running") return (
-    <p className="small row" style={{ gap: 6 }}><Working label={`Building the interactive class${deep.total ? `: scene ${deep.scenes ?? 0} of ${deep.total}` : ""}. Usually 10 to 15 minutes; keep going meanwhile.`} /></p>
+    <div className="row spread">
+      <p className="small row" style={{ gap: 6 }}><Working label={`Building the interactive class${deep.total ? `: scene ${deep.scenes ?? 0} of ${deep.total}` : ""}. Usually 10 to 15 minutes; it keeps building while you use other steps.`} /></p>
+      {demoBtn}
+    </div>
   );
   return (
     <div className="row spread">
-      <p className="small" style={{ maxWidth: 560 }}>{deep?.status === "failed" ? `${deep.message || "The interactive class couldn't be built"}. Your course above is complete.` : "Want more? Pip can also build a longer interactive class with a simulation and a debate (about 10 to 15 minutes)."}</p>
-      <Button disabled={asked} onClick={async () => { setAsked(true); await onStart(); setAsked(false); }}><Icon name="play" />{deep?.status === "failed" ? "Try again" : "Build the interactive class"}</Button>
+      <p className="small" style={{ maxWidth: 520 }}>{deep?.status === "failed" ? `${deep.message || "The interactive class couldn't be built"}. Your course above is complete.` : "Want more? Pip can also build a longer interactive class with a simulation and a debate (about 10 to 15 minutes). The quick demo opens a sample interactive class built earlier."}</p>
+      <div className="row tight">
+        {demoBtn}
+        <Button disabled={!!asked} onClick={ask(false)}><Icon name="play" />{deep?.status === "failed" ? "Try again" : "Build the interactive class"}</Button>
+      </div>
     </div>
   );
 }

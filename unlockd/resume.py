@@ -1,6 +1,7 @@
 """The v2 resume: JSON Resume (jsonresume.org) plus a design block (`meta`), one HTML template per design that feeds
-both the live preview and the PDF (PyMuPDF Story), and a DOCX twin. All four designs are ATS-safe: one column,
-standard headings, real text, no layout tables or images."""
+both the live preview and the PDF (PyMuPDF Story), and a DOCX twin. Four designs are ATS-safe (one column, standard
+headings, real text, no layout tables or images); three are "designed" (a sidebar, a dark band, skill tags) and read
+less reliably in portals, so the picker says so."""
 import copy
 import hashlib
 import html
@@ -28,7 +29,8 @@ from .v2 import background, rescore, _lock, session, state, step
 
 router = APIRouter()
 TEMPLATES_DIR = Path(__file__).parent / "templates"
-TEMPLATES = ("classic", "modern", "compact", "elegant")
+TEMPLATES = ("classic", "modern", "compact", "elegant", "studio", "bold", "editorial")
+DESIGNED = {"studio", "bold", "editorial"}  # look-first designs: best for emailing or printing, not for ATS portals
 # name: (browser stack, PyMuPDF built-in fallback, [(regular, bold, italic, bold italic) font files: Windows, then Linux twins])
 FONTS = {
     "Arial": ("Arial, 'Liberation Sans', Helvetica, sans-serif", "sans-serif",
@@ -47,14 +49,20 @@ FONTS = {
 OLD_FONTS = {"Inter": "Segoe UI", "Roboto": "Arial", "Source Serif": "Georgia"}  # names saved by earlier versions
 FONT_DIRS = [Path("C:/Windows/Fonts"), Path("/usr/share/fonts"), Path("/usr/local/share/fonts")]
 PRESETS = {"classic": ("Georgia", "#1f3a5f"), "modern": ("Segoe UI", "#1d4ed8"),  # each design's own font + accent
-           "compact": ("Arial", "#0f766e"), "elegant": ("Garamond", "#7a2e3a")}
-UPPER = {"modern": ("h2",), "compact": ("h2",), "elegant": ("h2",)}  # MuPDF ignores text-transform, so the PDF gets real capitals
-SEPARATORS = {"classic": " | ", "modern": "  ·  ", "compact": "  |  ", "elegant": "  ·  "}  # contact line
+           "compact": ("Arial", "#0f766e"), "elegant": ("Garamond", "#7a2e3a"),
+           "studio": ("Trebuchet MS", "#0f766e"), "bold": ("Segoe UI", "#b45309"), "editorial": ("Georgia", "#7a2e3a")}
+UPPER = {"modern": ("h2",), "compact": ("h2",), "elegant": ("h2",), "studio": ("h2",), "bold": ("h2",), "editorial": ("h2",)}  # MuPDF ignores text-transform, so the PDF gets real capitals
+SEPARATORS = {"classic": " | ", "modern": "  ·  ", "compact": "  |  ", "elegant": "  ·  ", "studio": " | ", "bold": "   /   ", "editorial": "  ·  "}  # contact line
 SECTIONS = ("summary", "work", "projects", "education", "skills", "certificates", "languages")
 HEADINGS = {"summary": "Summary", "work": "Experience", "projects": "Projects", "education": "Education",
             "skills": "Skills", "certificates": "Certifications", "languages": "Languages"}
-MARGINS = {"classic": (54, 46), "modern": (46, 38), "compact": (36, 30), "elegant": (60, 50)}  # PDF points (x, y)
-BLEED = {"modern"}  # header band runs to the page edges; content is padded instead of the page
+MARGINS = {"classic": (54, 46), "modern": (46, 38), "compact": (36, 30), "elegant": (60, 50),
+           "studio": (30, 44), "bold": (46, 40), "editorial": (62, 54)}  # PDF points (x, y); studio's x is the main column's
+BLEED = {"modern", "bold"}  # header band runs to the page edges; content is padded instead of the page
+SPLIT = {"studio"}  # two flows: a tinted sidebar (contact + SIDE sections) and the main column
+SIDE, SIDE_W, SIDE_PAD = ("education", "skills", "certificates", "languages"), 0.33, 22
+CHIPS = {"studio", "bold"}  # skills as tinted tags
+DOCX_AS = {"studio": "compact", "bold": "modern", "editorial": "classic"}  # ponytail: Word twins reuse the nearest one-column look
 DEFAULT_META = {"template": "classic", "accent": PRESETS["classic"][1], "font": PRESETS["classic"][0], "size": 10.5, "spacing": 1.0,
                 "sections": list(SECTIONS), "job_id": ""}
 
@@ -270,7 +278,7 @@ def _css(meta: dict, for_pdf: bool) -> str:
     z = {f"s{k}": f"{size * k / 100:.1f}" for k in (85, 92, 100, 108, 115, 125, 140, 200, 220, 240)}
     v = dict(font=font, size=f"{size:g}", lh=f"{1.32 * sp:.2f}", gap=f"{7 * sp:.1f}", half=f"{3.5 * sp:.1f}", li=f"{1.2 * sp:.1f}",
              sec=f"{13 * sp:.1f}", accent=accent, tint=_mix(accent, "#ffffff", 0.9), soft=_mix(accent, "#ffffff", 0.72),
-             dark=_mix(accent, "#000000", 0.25), mx=f"{mx}", my=f"{my}", **z)
+             dark=_mix(accent, "#000000", 0.25), deep=_mix(accent, "#0b0d12", 0.88), mx=f"{mx}", my=f"{my}", **z)
     css = Template(BASE_CSS + (TEMPLATES_DIR / f"{t}.css").read_text(encoding="utf-8")).substitute(v)
     return face + css + (PDF_CSS if for_pdf else PREVIEW_CSS)
 
@@ -280,29 +288,41 @@ def bare(url: str) -> str:
     return re.sub(r"^https?://(www\.)?", "", url or "").rstrip("/")
 
 
-def body_html(r: dict, pdf: bool = False) -> str:
+def body_html(r: dict, pdf: bool = False, part: str = "") -> str:
     """One reading order for every design: header, then each section top to bottom. Dates sit on the right of their
-    title row; the PDF does that with a borderless two-cell row (an ATS reads it as 'title  date'), the browser with flex."""
+    title row; the PDF does that with a borderless two-cell row (an ATS reads it as 'title  date'), the browser with flex.
+    Split designs (studio) have two parts: part="side" (contact + SIDE sections) and part="main" (name + the rest)."""
     e = html.escape
     b, m = r["basics"], r["meta"]
+    t = m["template"]
+    if t in SPLIT and not part:  # the browser preview: both columns side by side
+        return f'<div class="cols"><div class="col-side">{body_html(r, pdf, "side")}</div><div class="col-main">{body_html(r, pdf, "main")}</div></div>'
     joined = lambda *xs, s=", ": s.join(x for x in xs if x)  # noqa: E731
     dates = lambda x: " – ".join(d for d in (x.get("startDate"), x.get("endDate")) if d)  # noqa: E731
     ul = lambda xs: "<ul>" + "".join(f"<li>{e(x)}</li>" for x in xs if x) + "</ul>" if any(xs) else ""  # noqa: E731
     sub = lambda s: f'<p class="sub">{e(s)}</p>' if s else ""  # noqa: E731
-    up = lambda tag, s: s.upper() if pdf and tag in UPPER.get(m["template"], ()) else s  # noqa: E731
+    up = lambda tag, s: s.upper() if pdf and tag in UPPER.get(t, ()) else s  # noqa: E731
 
     def row(main: str, d: str) -> str:
+        if part == "side":  # too narrow for a date on the right: it goes underneath
+            return f'<p class="t"><b>{e(main)}</b></p>{f"<p class=date>{e(d)}</p>" if d else ""}'
         if pdf:
             return (f'<table class="row"><tr><td class="t"><b>{e(main)}</b></td>'
                     f'{f"<td class=date>{e(d)}</td>" if d else ""}</tr></table>')
         return f'<div class="row"><b class="t">{e(main)}</b>{f"<span class=date>{e(d)}</span>" if d else ""}</div>'
     contact = [b["email"], b["phone"], joined(b["location"].get("city"), b["location"].get("countryCode")), bare(b["url"]),
                *[bare(p["url"]) for p in b["profiles"]]]
-    sep = e(SEPARATORS.get(m["template"], " | "))
-    h = [f'<div class="head"><h1>{e(up("h1", b["name"] or "Your Name"))}</h1>',
-         f'<p class="label">{e(b["label"])}</p>' if b["label"] else "",
-         f'<p class="contact">{sep.join(f"<span class=c>{e(c)}</span>" for c in contact if c)}</p></div><div class="main">']
+    sep = e(SEPARATORS.get(t, " | "))
+    if part == "side":
+        h = [f'<div class="side"><div class="sec"><h2>{up("h2", "Contact")}</h2>' + "".join(f'<p class="c">{e(c)}</p>' for c in contact if c) + "</div>"]
+    else:
+        h = [f'<div class="head"><h1>{e(up("h1", b["name"] or "Your Name"))}</h1>',
+             f'<p class="label">{e(b["label"])}</p>' if b["label"] else "",
+             "" if part else f'<p class="contact">{sep.join(f"<span class=c>{e(c)}</span>" for c in contact if c)}</p>',
+             '</div><div class="main">']
     for sec in m["sections"]:
+        if part and (sec in SIDE) != (part == "side"):
+            continue
         items = r.get(sec)
         if sec == "summary":
             if b["summary"]:
@@ -328,6 +348,9 @@ def body_html(r: dict, pdf: bool = False) -> str:
                 else:
                     h.append(f'<div class="item">{row(degree or x["institution"], dates(x))}{sub(x["institution"] if degree else "")}')
                 h.append(f'{"<p>" + e(x["score"]) + "</p>" if x["score"] else ""}{ul(x["courses"])}</div>')
+            elif sec == "skills" and t in CHIPS:  # tags; the no-break spaces pad each tag (MuPDF has no inline padding)
+                name = "" if x["name"].lower() in ("skills", "") else f'<p class="t"><b>{e(x["name"])}</b></p>'
+                h.append(f'{name}<p class="chips">{" ".join(f"<span class=chip>&#160;{e(k)}&#160;</span>" for k in x["keywords"] if k)}</p>')
             elif sec == "skills":
                 name = "" if x["name"].lower() in ("skills", "") else f"<b>{e(x['name'])}:</b> "
                 h.append(f'<p class="skill">{name}{e(", ".join(k for k in x["keywords"] if k))}</p>')
@@ -342,7 +365,7 @@ def body_html(r: dict, pdf: bool = False) -> str:
 def preview_html(r: dict) -> str:
     t = r["meta"]["template"]
     mx, my = MARGINS[t]
-    pad = f"0 0 {my}pt" if t in BLEED else f"{my}pt {mx}pt"
+    pad = f"0 0 {my}pt" if t in BLEED else "0" if t in SPLIT else f"{my}pt {mx}pt"
     page = ("html{background:#e9eaee}body{background:#fff;width:210mm;min-height:297mm;margin:16px auto;"
             f"padding:{pad};box-sizing:border-box;box-shadow:0 1px 3px rgba(0,0,0,.08),0 8px 28px rgba(0,0,0,.10)}}")
     return (f"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{html.escape(r['basics']['name'] or 'Resume')}</title>"
@@ -351,23 +374,45 @@ def preview_html(r: dict) -> str:
 
 def render(r: dict, out_base: Path) -> dict:
     """PDF (same HTML and CSS as the preview, fonts embedded when the machine has them) and DOCX. Returns the file names."""
-    m = r["meta"]
     pdf, dx = out_base.with_suffix(".pdf"), out_base.with_suffix(".docx")
+    pdf.write_bytes(pdf_bytes(r))
+    _docx(r, dx)
+    return {"pdf": pdf.name, "docx": dx.name}
+
+
+def pdf_bytes(r: dict) -> bytes:
+    """The PDF in memory. One flow per page for most designs; split designs place a sidebar flow and a main flow on
+    each page (side first, so that is the order an ATS reads), then tint the sidebar behind the text."""
+    m, t = r["meta"], r["meta"]["template"]
     found = font_files(OLD_FONTS.get(m["font"], m["font"])) if OLD_FONTS.get(m["font"], m["font"]) in FONTS else None
-    story = pymupdf.Story(html=body_html(r, pdf=True), user_css=_css(m, True), archive=pymupdf.Archive(str(found[0])) if found else None)
+    css = _css(m, True)
+    story = lambda part: pymupdf.Story(html=body_html(r, True, part), user_css=css, archive=pymupdf.Archive(str(found[0])) if found else None)  # noqa: E731
     buf = io.BytesIO()  # in memory: on Windows the writer keeps a file locked until it is garbage-collected
     writer = pymupdf.DocumentWriter(buf)
-    mx, my = MARGINS[m["template"]]
-    bleed = m["template"] in BLEED
-    more, rect, first = True, pymupdf.paper_rect("a4"), True
-    while more:
+    mx, my = MARGINS[t]
+    rect = pymupdf.paper_rect("a4")
+    sw = round(rect.width * SIDE_W)
+    if t in SPLIT:
+        flows = [(story("side"), lambda first: pymupdf.Rect(SIDE_PAD, my, sw - SIDE_PAD, rect.height - my)),
+                 (story("main"), lambda first: pymupdf.Rect(sw + mx, my, rect.width - mx, rect.height - my))]
+    else:
+        bleed = t in BLEED
+        flows = [(story(""), lambda first: rect + (0 if bleed else mx, 0 if bleed and first else my, 0 if bleed else -mx, -my))]
+    more, first, pages = [True] * len(flows), True, 0
+    while any(more) and pages < 12:  # ponytail: 12 pages is far past any CV; it only stops a runaway layout
         dev = writer.begin_page(rect)
-        more, _ = story.place(rect + (0 if bleed else mx, 0 if bleed and first else my, 0 if bleed else -mx, -my))
-        story.draw(dev)
+        for i, (st, where) in enumerate(flows):
+            if more[i]:
+                more[i], _ = st.place(where(first))
+                st.draw(dev)
         writer.end_page()
-        first = False
+        first, pages = False, pages + 1
     writer.close()
     with pymupdf.open(stream=buf.getvalue(), filetype="pdf") as doc:
+        if t in SPLIT:
+            tint = tuple(int(_mix(m["accent"], "#ffffff", 0.9)[i:i + 2], 16) / 255 for i in (1, 3, 5))
+            for pg in doc:
+                pg.draw_rect(pymupdf.Rect(0, 0, sw, rect.height), color=None, fill=tint, overlay=False)
         if found:  # embedded system font: keep only the glyphs used, then make its text layer plain
             try:
                 doc.subset_fonts()
@@ -375,9 +420,7 @@ def render(r: dict, out_base: Path) -> dict:
                 pass
             _fix_text_layer(doc)
         doc.set_metadata({"title": f"{r['basics']['name'] or 'Resume'} – Resume", "author": r["basics"]["name"], "creator": "Pip"})
-        pdf.write_bytes(doc.tobytes(garbage=3, deflate=True))
-    _docx(r, dx)
-    return {"pdf": pdf.name, "docx": dx.name}
+        return doc.tobytes(garbage=3, deflate=True)
 
 
 FIX_UNI = {0x00AD: "-", 0x2010: "-", 0x2011: "-", 0x00A0: " ", 0xFB00: "ff", 0xFB01: "fi", 0xFB02: "fl", 0xFB03: "ffi", 0xFB04: "ffl"}
@@ -438,7 +481,7 @@ def _p_shade(p, fill: str) -> None:
 def _docx(r: dict, path: Path) -> None:
     """The Word twin of each design: same header treatment, heading style, right-aligned dates (a right tab stop),
     real bullets and Heading styles, so it stays ATS-friendly."""
-    m, b, t = r["meta"], r["basics"], r["meta"]["template"]
+    m, b, t = r["meta"], r["basics"], DOCX_AS.get(r["meta"]["template"], r["meta"]["template"])
     size, accent = float(m["size"]), m["accent"]
     font = OLD_FONTS.get(m["font"], m["font"])
     rgb = lambda h: RGBColor.from_string(h.lstrip("#").upper())  # noqa: E731
@@ -822,6 +865,25 @@ def resume_render(b: Ref, x_passcode: str | None = Header(None)):
     with _lock:
         rescore(S)  # the ATS score feeds every chance
     return {**state(S), **files, "ats": x["ats_score"], "xray": x}
+
+
+@router.get("/api/v2/resume/thumb")
+def resume_thumb(id: str, template: str, x_passcode: str | None = Header(None)):
+    """Page one of the student's own CV in a design (with that design's font and colour), as a small PNG for the
+    picker. Rendered in code, cached per design until the CV changes."""
+    S = session(id, x_passcode)
+    if template not in TEMPLATES:
+        raise HTTPException(400, f"template must be one of {', '.join(TEMPLATES)}")
+    r = get_resume(S)
+    font, accent = PRESETS[template]
+    rr = {**r, "meta": {**r["meta"], "template": template, "font": font, "accent": accent}}
+    key = hashlib.sha1(json.dumps({k: v for k, v in rr.items() if k != "meta"} | {"m": [rr["meta"].get(k) for k in ("template", "size", "spacing", "sections")]},
+                                  sort_keys=True, default=str).encode()).hexdigest()
+    cache = S["v2"].setdefault("thumbs", {})
+    if cache.get(template, ("",))[0] != key:
+        with agent._files_lock, pymupdf.open(stream=pdf_bytes(rr), filetype="pdf") as doc:  # PyMuPDF is not thread-safe
+            cache[template] = (key, doc[0].get_pixmap(dpi=48).tobytes("png"))
+    return Response(cache[template][1], media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/api/v2/resume/json")

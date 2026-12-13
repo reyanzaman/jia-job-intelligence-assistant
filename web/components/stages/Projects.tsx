@@ -1,10 +1,10 @@
 "use client";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { api, asState } from "@/lib/api";
 import { stagger } from "@/lib/motion";
 import { usePip } from "@/lib/store";
-import type { Project, UnlockProject } from "@/lib/types";
+import type { Handbook as HandbookT, Project, UnlockProject, VisualKind } from "@/lib/types";
 import { PublishTick } from "../graphics/PublishTick";
 import { UnlockMeter } from "../graphics/UnlockMeter";
 import { Button } from "../ui/Button";
@@ -123,13 +123,224 @@ function Progress({ status }: { status: Project["status"] }) {
   );
 }
 
+/* ---------------------------------------------------------------- the visual mock: layout from code, labels from the handbook */
+const FALLBACK: Record<VisualKind, string[]> = {
+  dashboard: ["Total", "Change", "Top region", "Trend over time", "By category"],
+  flow: ["Data source", "Ingest", "Process", "API", "Client"],
+  chat: ["Ask a question", "Here is what I found", "source.pdf"],
+  app: ["Your app", "Home", "Search", "Details", "Profile"],
+  mobile: ["Your app", "Home", "Search", "Saved", "Profile"],
+  report: ["Summary", "Method", "Findings", "Recommendations"],
+  camera: ["person", "bottle"],
+};
+const BARS = [30, 45, 22, 52, 38, 48];
+const CHARTS = [
+  <svg key="bar" viewBox="0 0 120 60" preserveAspectRatio="none">{BARS.map((h, i) => <rect key={i} className="vb" x={6 + i * 19} y={60 - h} width="12" height={h} rx="2" />)}</svg>,
+  <svg key="line" viewBox="0 0 120 60" preserveAspectRatio="none"><polyline className="vl2" points="0,52 20,46 40,50 60,40 80,42 100,34 120,36" /><polyline className="vl" points="0,46 20,38 40,42 60,24 80,28 100,12 120,16" /></svg>,
+  <svg key="donut" viewBox="0 0 60 60"><circle className="vd0" cx="30" cy="30" r="20" /><circle className="vd1" cx="30" cy="30" r="20" pathLength="100" strokeDasharray="62 38" transform="rotate(-90 30 30)" /><circle className="vd2" cx="30" cy="30" r="20" pathLength="100" strokeDasharray="22 78" strokeDashoffset="-62" transform="rotate(-90 30 30)" /></svg>,
+];
+const BOXES: React.CSSProperties[] = [{ left: "8%", top: "22%", width: "30%", height: "62%" }, { left: "56%", top: "40%", width: "18%", height: "34%" },
+  { left: "78%", top: "16%", width: "16%", height: "26%" }, { left: "42%", top: "10%", width: "12%", height: "22%" }];
+
+function Art({ kind, title, parts }: { kind: VisualKind; title: string; parts: string[] }) {
+  switch (kind) {
+    case "dashboard": {
+      const charts = parts.slice(3).length ? parts.slice(3, 6) : ["Trend"];
+      return (
+        <div className="vd">
+          <div className="vd-kpis">{parts.slice(0, 3).map((t, i) => <div key={t + i} className="vd-kpi"><span>{t}</span><i style={{ width: `${48 + i * 14}%` }} /></div>)}</div>
+          <div className="vd-charts">{charts.map((t, i) => <div key={t + i} className="vd-chart"><span>{t}</span>{CHARTS[i % 3]}</div>)}</div>
+        </div>
+      );
+    }
+    case "chat":
+      return (
+        <div className="vc">
+          <div className="vc-top"><i /><span>{title}</span></div>
+          <p className="vc-me">{parts[0]}</p>
+          <p className="vc-bot">{parts[1]}…{parts[2] && <span className="vc-src"><Icon name="file" size={11} />{parts[2]}</span>}</p>
+          <div className="vc-input"><span>Ask anything…</span><Icon name="send" size={14} /></div>
+        </div>
+      );
+    case "app":
+      return (
+        <div className="va">
+          <div className="va-bar"><i /><i /><i /><span>{parts[0]}</span></div>
+          <div className="va-body">
+            <nav>{parts.slice(1).map((t, i) => <span key={t + i} className={i ? "" : "on"}>{t}</span>)}</nav>
+            <div className="va-main"><i className="w70" /><i className="w40" /><div className="va-cards"><b /><b /><b /></div><i className="w55" /></div>
+          </div>
+        </div>
+      );
+    case "mobile":
+      return (
+        <div className="vm"><div className="vm-phone">
+          <span className="vm-notch" /><b className="vm-title">{parts[0]}</b>
+          {parts.slice(1, 5).map((t, i) => <div key={t + i} className="vm-row"><i /><span>{t}</span></div>)}
+          <div className="vm-tabs"><i className="on" /><i /><i /><i /></div>
+        </div></div>
+      );
+    case "report":
+      return (
+        <div className="vr"><div className="vr-page">
+          <b className="vr-title">{title}</b>
+          {parts.map((t, i) => <div key={t + i} className="vr-sec"><span>{i + 1}. {t}</span><i /><i className="short" /></div>)}
+        </div></div>
+      );
+    case "camera":
+      return (
+        <div className="vcam"><span className="vcam-live">LIVE</span>
+          {parts.slice(0, 4).map((t, i) => <span key={t + i} className="vcam-box" style={BOXES[i]}><em>{t}</em></span>)}
+        </div>
+      );
+    default:
+      return (
+        <ol className="vf">{parts.map((t, i) => (
+          <li key={t + i}>{i > 0 && <svg className="vf-arrow" viewBox="0 0 24 12" aria-hidden><path d="M1 6h20m-5-5 5 5-5 5" /></svg>}
+            <span className="vf-box"><b>{i + 1}</b>{t}</span></li>
+        ))}</ol>
+      );
+  }
+}
+
+function Visual({ v }: { v: HandbookT["visual"] }) {
+  const kind: VisualKind = v.kind in FALLBACK ? v.kind : "flow";
+  const parts = v.parts.length >= 2 ? v.parts : FALLBACK[kind];
+  return (
+    <figure className="hb-vis" role="img" aria-label={`Wireframe of ${v.title}: ${parts.join(", ")}`}>
+      <div className="hb-vis-art" aria-hidden><Art kind={kind} title={v.title} parts={parts} /></div>
+      <figcaption className="tiny"><b>{v.title}</b> · a wireframe of the finished thing, not real data</figcaption>
+    </figure>
+  );
+}
+
+/* ---------------------------------------------------------------- the handbook: a table of contents and one section at a time */
+const SECTIONS = [
+  ["build", "What you'll build", "sparkle"], ["stack", "Stack and data", "globe"], ["steps", "Milestones", "check"],
+  ["repo", "Repo structure", "file"], ["stretch", "Stretch ideas", "up"], ["present", "Present it", "chat"], ["yours", "Make it yours", "sparkle"],
+] as const;
+type Sec = (typeof SECTIONS)[number][0];
+
+function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
+  const skills = new Set(p.skills.map((s) => s.toLowerCase()));
+  switch (k) {
+    case "build":
+      return (<>
+        <Visual v={h.visual} />
+        {h.build.length > 0 && <><h4 className="hb-h">The finished project</h4><ul className="hb-ticks">{h.build.map((b) => <li key={b}><Icon name="check" size={14} />{b}</li>)}</ul></>}
+      </>);
+    case "stack":
+      return (<>
+        <h4 className="hb-h">Suggested tech stack</h4>
+        <ul className="hb-stack">{h.stack.map((s) => (
+          <li key={s.name} className={skills.has(s.name.toLowerCase()) ? "core" : ""}><b>{s.name}</b>{s.why && <span className="small">{s.why}</span>}</li>
+        ))}</ul>
+        {h.sources.length > 0 && <>
+          <h4 className="hb-h">Data to start from</h4>
+          <ul className="hb-sources">{h.sources.map((s) => (
+            <li key={s.url}><a href={s.url} target="_blank" rel="noreferrer"><Icon name="globe" size={16} /><span><b>{s.name}</b><span className="tiny">{s.what}</span></span><Icon name="ext" size={12} /></a></li>
+          ))}</ul>
+          {h.data_tip && <p className="hb-tip"><Icon name="info" size={14} />{h.data_tip}</p>}
+        </>}
+      </>);
+    case "steps": {
+      const last = p.steps[p.steps.length - 1];
+      return (<>
+        <div className="hb-time" role="img" aria-label={`About ${h.hours} hours in total across ${h.milestones.length} milestones (Pip's estimate)`}>
+          {h.milestones.map((m, i) => <i key={i} style={{ flexGrow: m.hours }}><span>{i + 1}</span></i>)}
+        </div>
+        <p className="tiny">About {h.hours} hours in total, Pip&apos;s estimate. Go at your own pace.</p>
+        <ol className="hb-ms">
+          {h.milestones.map((m, i) => (
+            <li key={m.title + i}>
+              <div className="hb-ms-head"><span className="pj-n" aria-hidden>{i + 1}</span><b>{m.title}</b><span className="pill neutral">about {m.hours} h</span></div>
+              {m.tasks.length > 0 && <ul className="hb-tasks">{m.tasks.map((t) => <li key={t}>{t}</li>)}</ul>}
+              {m.done_when && <p className="hb-done"><Icon name="check" size={14} /><span><b>Done when:</b> {m.done_when}</span></p>}
+            </li>
+          ))}
+          {last && <li className="final"><div className="hb-ms-head"><span className="pj-n" aria-hidden>{h.milestones.length + 1}</span><b>{last.title}</b></div><p className="small">{last.detail}</p></li>}
+        </ol>
+      </>);
+    }
+    case "repo":
+      return (<>
+        <ul className="hb-repo" aria-label="Suggested repository structure">
+          <li className="root"><Icon name="file" size={14} /><code>{slug(p.title)}/</code></li>
+          {[...h.repo].sort((a, b) => a.path.localeCompare(b.path)).map((r) => {
+            const cut = r.path.lastIndexOf("/") + 1;
+            return <li key={r.path}><code><span className="dim">{r.path.slice(0, cut)}</span>{r.path.slice(cut)}</code><span>{r.what}</span></li>;
+          })}
+        </ul>
+        <p className="small">“Create starter” makes exactly this: the plan and empty files with a TODO per milestone. You write the code.</p>
+      </>);
+    case "stretch":
+      return <ul className="hb-ticks up">{h.stretch.map((s) => <li key={s}><Icon name="up" size={14} />{s}</li>)}</ul>;
+    case "present":
+      return (<>
+        {h.cv_tips.length > 0 && <><h4 className="hb-h">On your CV</h4><ul className="hb-ticks">{h.cv_tips.map((t) => <li key={t}><Icon name="file" size={14} />{t}</li>)}</ul></>}
+        <p className="small">When Pip has checked your repo, the project goes onto your CV on the CV step.</p>
+        {h.interview.length > 0 && <><h4 className="hb-h">In the interview</h4>
+          <ul className="hb-qa">{h.interview.map((x) => <li key={x.q}><p className="hb-q"><Icon name="chat" size={14} />“{x.q}”</p>{x.hint && <p className="small">{x.hint}</p>}</li>)}</ul></>}
+      </>);
+    default:
+      return (<>
+        <p className="hb-lead">This plan is a starting point, not a script. Pick your own angle, theme or extra feature: the more of you there is in it, the better the story you&apos;ll tell in an interview.</p>
+        <ul className="hb-yours">
+          {h.yours.map((y) => <li key={y.h}><Icon name="sparkle" size={16} /><b>{y.h}</b>{y.d && <span className="small">{y.d}</span>}</li>)}
+          <li className="own"><Icon name="plus" size={16} /><b>Your own idea</b><span className="small">Change the data, the users or the question, and write it in your README.</span></li>
+        </ul>
+      </>);
+  }
+}
+
+function Handbook({ p, h }: { p: UnlockProject; h: HandbookT }) {
+  const [tab, setTab] = useState(0);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const reduce = useReducedMotion();
+  const pick = (i: number, focus = false) => { setTab(i); if (focus) tabs.current[i]?.focus(); };
+  const keys = (e: React.KeyboardEvent, i: number) => {
+    const n = SECTIONS.length;
+    const to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); pick((to + n) % n, true);
+  };
+  const [k, label] = SECTIONS[tab];
+  return (
+    <section className="hb" aria-labelledby={`${p.id}-hb`}>
+      <div className="hb-toc">
+        <h4 id={`${p.id}-hb`} className="pj-label"><Icon name="file" size={14} />Project handbook</h4>
+        <div role="tablist" aria-orientation="vertical" aria-labelledby={`${p.id}-hb`}>
+          {SECTIONS.map(([s, l, icon], i) => (
+            <button key={s} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`${p.id}-t-${s}`} aria-controls={`${p.id}-panel`}
+              aria-selected={i === tab} tabIndex={i === tab ? 0 : -1} onClick={() => pick(i)} onKeyDown={(e) => keys(e, i)}>
+              <Icon name={icon} size={14} /><span>{l}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="hb-panel" role="tabpanel" id={`${p.id}-panel`} aria-labelledby={`${p.id}-t-${k}`} tabIndex={0}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={k} className="hb-sec" initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
+            <h3 className="h4 hb-title"><span className="hb-num">{tab + 1}/{SECTIONS.length}</span>{label}</h3>
+            <Section k={k} p={p} h={h} />
+          </motion.div>
+        </AnimatePresence>
+        <div className="hb-nav">
+          {tab > 0 ? <Button variant="ghost" size="sm" onClick={() => pick(tab - 1)}><Icon name="back" size={14} />{SECTIONS[tab - 1][1]}</Button> : <span />}
+          {tab < SECTIONS.length - 1 && <Button size="sm" onClick={() => pick(tab + 1)}>Next: {SECTIONS[tab + 1][1]}<Icon name="arrow" size={14} /></Button>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
-  const { state, act } = usePip();
+  const { act } = usePip();
   const [sheet, setSheet] = useState<"starter" | "done" | null>(null);
   const [rewriting, setRewriting] = useState(false);
   const [err, setErr] = useState("");
-  const writing = !p.brief && !p.steps.length && (rewriting || !!state?.busy) && !err;
-  const label = useCycle(["Picking a public dataset or API…", "Planning evening-sized steps…", "Checking it proves the right skills…", "Writing your CV line…"], writing, 2600);
+  const h = p.handbook;
+  const writing = rewriting || !!p.writing; // only while a request or the server's writer is really running: it always ends
   const rewrite = async () => {
     setRewriting(true); setErr("");
     await act(() => api.projectBrief(p.id), { onError: (m) => setErr(m) });
@@ -153,29 +364,18 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
 
       <div className="pj-body">
         <div className="pj-plan">
-          {p.brief && <p className="pj-brief">{p.brief}</p>}
-          {p.data?.url && (
-            <a className="pj-data" href={p.data.url} target="_blank" rel="noreferrer"><Icon name="globe" size={14} />Start from: <b>{p.data.name || p.data.url.replace(/^https?:\/\//, "").split("/")[0]}</b><Icon name="ext" size={12} /></a>
-          )}
-          {p.steps.length > 0 && (
-            <section aria-labelledby={`${p.id}-steps`}>
-              <h4 id={`${p.id}-steps`} className="pj-label">How to finish it</h4>
-              <ol className="pj-steps">
-                {p.steps.map((s, k) => <li key={s.title + k}><span className="pj-n" aria-hidden>{k + 1}</span><span><b>{s.title}</b>{s.detail && <span className="small">{s.detail}</span>}</span></li>)}
-              </ol>
-            </section>
-          )}
-          {(p.ideas?.length ?? 0) > 0 && (
-            <section className="pj-yours" aria-labelledby={`${p.id}-yours`}>
-              <h4 id={`${p.id}-yours`} className="pj-label"><Icon name="sparkle" size={14} />Make it your own</h4>
-              <ul>{p.ideas!.map((x) => <li key={x}>{x}</li>)}</ul>
-            </section>
-          )}
-          {writing && <Working label={label} />}
-          {!p.brief && !p.steps.length && !writing && (
+          {h ? (<>
+            <p className="pj-brief">{h.overview}</p>
+            {h.goal && <p className="pj-goal"><Icon name="check" size={16} /><span><b>Why it matters:</b> {h.goal}</span></p>}
+            <ul className="pj-glance" aria-label="At a glance">
+              <li><b className="num">{h.milestones.length}</b><span>milestones</span></li>
+              <li><b className="num">~{h.hours}</b><span>hours (estimate)</span></li>
+              <li><b className="num">{h.sources.length}</b><span>data source{h.sources.length === 1 ? "" : "s"}</span></li>
+            </ul>
+          </>) : writing ? <Working label="Pip is writing your project handbook…" /> : (
             <div className="row" role={problem ? "alert" : undefined}>
               {problem && <span className="small" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {problem}</span>}
-              <Button size="sm" onClick={rewrite}>{problem ? "Try again" : "Write the plan"}</Button>
+              <Button size="sm" onClick={rewrite}>{problem ? "Try again" : "Write the handbook"}</Button>
             </div>
           )}
           {p.note && <p className="small" role="note" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} className="inline" /> {p.note}</p>}
@@ -183,8 +383,9 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
         {p.unlock && <UnlockMeter u={p.unlock} done={built} />}
       </div>
 
+      {h && <Handbook p={p} h={h} />}
+
       <footer className="pj-foot">
-        {p.cv_line && <p className="small pj-cv"><b>{built ? "On your CV:" : "When it's done, your CV gets:"}</b> {p.cv_line}</p>}
         <div className="row">
           {!built && <Button variant={p.status === "todo" ? "primary" : "default"} onClick={() => setSheet("starter")} disabled={!p.steps.length}><Icon name="plus" />Create starter</Button>}
           {p.repo_url && <a className="btn" href={p.repo_url} target="_blank" rel="noreferrer"><Icon name="github" />{built ? "Repo" : "Your starter repo"}</a>}
@@ -209,8 +410,11 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
 
 export function Projects() {
   const { state, go, act } = usePip();
-  // Entering the stage asks the server to fill in empty project briefs (in the background; the store polls while busy).
-  useEffect(() => { void act(() => api.projects(), { quiet: true }); }, [act]);
+  // Ask the server to write missing handbooks (in the background; the store polls while busy). Asks again once Pip is
+  // free, so a handbook skipped while another job ran never waits forever; a failed one shows its own retry instead.
+  const missing = !!state?.projects.some((p) => (!p.handbook || !p.steps.length) && !p.error && !p.writing);
+  const busy = !!state?.busy;
+  useEffect(() => { if (missing && !busy) void act(() => api.projects(), { quiet: true }); }, [act, missing, busy]);
   if (!state) return null;
   return (
     <div className="stack-lg">

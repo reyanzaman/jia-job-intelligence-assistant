@@ -124,6 +124,7 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
 
   // Poll while Pip works in the background (search, course, auto-fill).
   const live = !!state && (state.busy || state.course?.status === "running" || state.course?.status === "queued" ||
+    state.course?.deep?.status === "running" ||
     Object.values(state.applications ?? {}).some((a) => a.status === "filling"));
   useEffect(() => {
     if (!live) return;

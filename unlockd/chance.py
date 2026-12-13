@@ -8,11 +8,14 @@ import re
 import time
 
 CEILING = 0.45  # hard cap on any estimated callback chance
-WEIGHTS = {"skills": 30, "evidence": 12, "experience": 15, "education": 6, "eligibility": 10,
-           "materials": 10, "interview": 7, "competition": 6, "momentum": 4}
+# "competition" reads the listing itself (age, apply route, remote, intern title, stated openings), so the chance ranking
+# is not just the skill-fit ranking: fit is one input, how crowded the listing is another.
+WEIGHTS = {"skills": 24, "evidence": 10, "experience": 13, "education": 6, "eligibility": 10,
+           "materials": 10, "interview": 7, "competition": 16, "momentum": 4}
 LABELS = {"skills": "Skill match", "evidence": "Proof of skills", "experience": "Experience level",
           "education": "Education", "eligibility": "Location & work rights", "materials": "CV & cover letter",
-          "interview": "Interview readiness", "competition": "Competition & freshness", "momentum": "Search momentum"}
+          "interview": "Interview readiness", "competition": "Competition & openings", "momentum": "Search momentum"}
+FIT_WEIGHTS = {"skills": 50, "evidence": 20, "experience": 20, "education": 10}  # skill fit: the student vs the requirements only
 
 _YEARS = re.compile(r"(\d+)\s*\+?\s*(?:-\s*\d+\s*)?(?:years?|yrs?)(?:\s+of)?\s+(?:\w+\s+){0,3}experience", re.I)
 _SENIOR = re.compile(r"\b(senior|lead|principal|staff|manager|head of)\b", re.I)
@@ -24,6 +27,12 @@ _NO_SPONSOR = re.compile(r"(no|not|unable to|cannot|can't)\s+(provide\s+|offer\s
 _SPONSOR = re.compile(r"visa sponsorship (is )?(available|provided|offered)|will sponsor|sponsorship available", re.I)
 _CRITICAL = re.compile(r"(must|required|requirement|essential|mandatory|minimum|you have|proficien)", re.I)
 _PREFERRED = re.compile(r"(nice to have|preferred|bonus|plus|advantage|desirable|good to have)", re.I)
+_OPENINGS = re.compile(r"\b(\d{1,2}|two|three|four|five|several|multiple)\s+(?:\w+\s+){0,2}?"
+                       r"(openings|positions|vacancies|interns|headcounts?|slots)\b", re.I)
+# Where the listing was found (jobs.py `source` / `apply_links`). One-click boards draw the most applicants.
+_EASY_BOARD = re.compile(r"linkedin|indeed|jobstreet|glassdoor", re.I)
+_REPOST = re.compile(r"jobleads|jooble|trabajo|bebee|talent\.com|jora|whatjobs|adzuna", re.I)
+_OWN_SITE = re.compile(r"careers|workday|greenhouse|lever|successfactors|smartrecruiters", re.I)
 
 
 def requirements(job: dict) -> dict:
@@ -92,6 +101,45 @@ def _age_days(posted: str) -> float | None:
         return None
 
 
+def odds(job: dict, req: dict) -> tuple[float, list[dict]]:
+    """How crowded this listing is likely to be, from what the listing itself states (0..1, higher = fewer rivals).
+    Only signals present in the data count; with none, 0.5. Each comes with the reason shown on the card."""
+    sig = []
+    age = _age_days(job.get("posted", ""))
+    if age is not None:
+        d = max(0, round(age))
+        sig.append((max(0.1, 1 - age / 45), f"Posted {d} day{'s' if d != 1 else ''} ago" + (": fewer applicants yet" if d <= 14 else ": likely many applicants already")))
+    if job.get("remote"):
+        sig.append((0.35, "Remote: open to applicants from anywhere"))
+    links = job.get("apply_links") or []
+    if isinstance(links, str):
+        try:
+            import json
+            links = json.loads(links)
+        except ValueError:
+            links = []
+    src = str(job.get("source") or "")
+    pub = src[src.find("(") + 1:-1] if src.endswith(")") else src
+    if job.get("apply_email"):
+        sig.append((0.85, "Apply by email straight to the employer"))
+    elif any(isinstance(x, dict) and x.get("direct") for x in links) or _OWN_SITE.search(pub):
+        sig.append((0.75, "Apply on the employer's own site"))
+    elif _EASY_BOARD.search(pub):
+        sig.append((0.4, f"On {pub}: one-click apply draws many applicants"))
+    elif _REPOST.search(pub):
+        sig.append((0.5, f"Reposted by {pub}: widely seen"))
+    if req["junior"]:
+        sig.append((0.85, "Aimed at interns or graduates: you compete with students"))
+    elif not req["senior"]:
+        sig.append((0.45, "Not an internship title: experienced applicants compete too"))
+    m = _OPENINGS.search(job.get("description") or "")
+    if m and m.group(1).lower() not in ("0", "1"):
+        sig.append((0.9, f"Listing mentions {m.group(0).strip()}"))
+    if not sig:
+        return 0.5, []
+    return sum(s for s, _ in sig) / len(sig), [{"text": t, "good": s >= 0.6} for s, t in sig]
+
+
 def factors(user: dict, job: dict, req: dict | None = None) -> dict:
     """Each factor in 0..1. `user` keys: skills {skill: evidence}, months_experience, has_degree, work_rights [countries],
     country_of_job, distance_ok, ats (0-100), letter (bool), interview (0-100 or None), applied_this_week (int)."""
@@ -111,8 +159,7 @@ def factors(user: dict, job: dict, req: dict | None = None) -> dict:
     f["eligibility"] = (1.0 if allowed else 0.6 if req["sponsor"] else 0.3) * (1.0 if user.get("distance_ok", True) else 0.5)
     f["materials"] = 0.7 * user.get("ats", 60) / 100 + 0.3 * bool(user.get("letter"))
     f["interview"] = (user.get("interview") or 0) / 100
-    age = _age_days(job.get("posted", ""))
-    f["competition"] = (0.5 if age is None else max(0.1, 1 - age / 45)) * (0.8 if job.get("remote") else 1.0)
+    f["competition"], odds_why = odds(job, req)
     n = user.get("applied_this_week", 0)
     f["momentum"] = 1.0 if n <= 10 else max(0.4, 1 - (n - 10) / 30)  # signal over volume
     stops = []
@@ -122,7 +169,26 @@ def factors(user: dict, job: dict, req: dict | None = None) -> dict:
         stops.append(f"Needs the right to work in {user.get('country_of_job')} and offers no sponsorship")
     if req["senior"]:
         stops.append("Senior role: far above internship level")
-    return {"f": f, "stops": stops, "req": req}
+    return {"f": f, "stops": stops, "req": req, "odds": odds_why, "allowed": allowed}
+
+
+def skill_fit(user: dict, r: dict) -> dict:
+    """Skill fit (0-100): only how the student lines up with what the listing asks (skills by importance, proof,
+    experience, degree). Nothing about competition, materials or location: that is chance()'s job."""
+    f, req = r["f"], r["req"]
+    imp, have = req["importance"], set(user["skills"])
+    matched = [s for s in imp if s in have]
+    why = [{"text": f"{len(matched)} of {len(imp)} asked skills" + (f", {round(100 * f['skills'])}% by importance" if imp else ""),
+            "good": f["skills"] >= 0.6}]
+    if matched:
+        why.append({"text": f"{round(f['evidence'] * len(matched))} of {len(matched)} shown in real use, not just listed", "good": f["evidence"] >= 0.5})
+    months = round(float(user.get("months_experience") or 0))
+    why.append({"text": "Senior role: far above internship level" if req["senior"]
+                else "No experience asked" if not (req["years"] and not req["junior"])
+                else f"{months} of {req['years'] * 12} months' experience asked", "good": f["experience"] >= 0.8})
+    if req["degree"]:
+        why.append({"text": "Degree asked: you have one" if f["education"] == 1 else "Degree asked", "good": f["education"] == 1})
+    return {"score": round(sum(w * f[k] for k, w in FIT_WEIGHTS.items())), "why": why}
 
 
 def chance(user: dict, job: dict, req: dict | None = None) -> dict:
@@ -145,7 +211,14 @@ def chance(user: dict, job: dict, req: dict | None = None) -> dict:
     band = "Skip" if r["stops"] or grade < 3 else "Maybe" if grade < 4 else "Apply" if grade < 4.5 else "Strong apply"
     # Whole percent, floor 1: the model is a calibrated guess, so a decimal ("12.3%") would claim precision it lacks.
     pct = max(1, round(100 * p))
-    return {"fit": round(fit, 1), "grade": round(grade, 1), "band": band, "chance": pct,
+    sf = skill_fit(user, r)
+    # chance's own "why": skill fit as one input, then what the listing says about competition, then location/work rights
+    why = [{"text": f"Skill fit {sf['score']}/100", "good": sf["score"] >= 60}] + r["odds"]
+    if not r["allowed"]:
+        why.append({"text": f"Needs the right to work in {user.get('country_of_job')}", "good": False})
+    if not user.get("distance_ok", True):
+        why.append({"text": "Outside your travel radius", "good": False})
+    return {"skill_fit": sf["score"], "fit_why": sf["why"], "why": why, "fit": round(fit, 1), "grade": round(grade, 1), "band": band, "chance": pct,
             "range": [max(1, round(pct * .75)), round(min(60, pct * 1.25))], "stops": r["stops"],
             "factors": [{"key": k, "label": LABELS[k], "score": round(v, 2), "weight": WEIGHTS[k],
                          "points": round(WEIGHTS[k] * v, 1)} for k, v in r["f"].items()]}

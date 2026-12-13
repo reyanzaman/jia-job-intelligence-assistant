@@ -39,5 +39,10 @@ Stop-Port 3000
 Start-Process cmd -ArgumentList "/c npx -y pnpm@10 start -p 3000 > `"$Logs\web.log`" 2>&1" -WorkingDirectory $web -WindowStyle Hidden | Out-Null
 Wait-Http "http://localhost:3000"
 
-Write-Host "Reloaded. Same link: $(Get-Content (Join-Path $Logs 'public-url.txt') -ErrorAction SilentlyContinue)" -ForegroundColor Green
+if (Get-Process cloudflared -ErrorAction SilentlyContinue) {
+  Write-Host "Reloaded. Same link: $(Get-Content (Join-Path $Logs 'public-url.txt') -ErrorAction SilentlyContinue)" -ForegroundColor Green
+} else {
+  # the link in public-url.txt belongs to a tunnel that has stopped, so printing it would mislead
+  Write-Host "Reloaded locally (http://127.0.0.1:3000), but no public tunnel is running. Run scripts\demo-up.ps1 for a public link." -ForegroundColor Yellow
+}
 Write-Host "Note: these two restarted servers are not stopped by Ctrl+C in demo-up; to stop everything, close demo-up and run: Get-NetTCPConnection -State Listen -LocalPort 8000,3000 | % { taskkill /PID `$_.OwningProcess /T /F }"

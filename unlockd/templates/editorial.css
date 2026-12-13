@@ -1,0 +1,15 @@
+/* Editorial (designed): refined serif typography. A left-set name between a heavy and a hairline rule, light capital
+   headings over a soft rule, an italic pull-quote summary, italic dates. (No font-variant: small-caps: MuPDF writes
+   those letters as junk characters in the text layer, which an ATS can't read.) */
+body { color: #26282c; }
+.head { border-top: 3pt solid $deep; border-bottom: 0.5pt solid $deep; padding: 10pt 0 9pt 0; }
+h1 { font-size: ${s240}pt; line-height: 1.05; font-weight: normal; color: #111418; }
+.label { font-size: ${s115}pt; font-style: italic; color: $accent; margin-top: 2pt; }
+.contact { font-size: ${s92}pt; color: #555a63; margin-top: 5pt; }
+h2 { font-size: ${s100}pt; font-weight: normal; text-transform: uppercase; letter-spacing: 0.14em; color: $accent;
+     margin: ${sec}pt 0 ${half}pt 0; padding-bottom: 1pt; border-bottom: 0.5pt solid $soft; }
+.summary { font-style: italic; font-size: ${s108}pt; color: #3d4048; border-left: 2pt solid $accent; padding-left: 8pt; }
+.t { color: #111418; }
+.sub { font-style: italic; color: #555a63; }
+.date { font-style: italic; color: #555a63; }
+.tools { color: #555a63; }

@@ -257,6 +257,8 @@ app.include_router(arena.router)
 try:
     from . import prep  # noqa: E402  course, projects, resume and apply routes
     app.include_router(prep.router)
+    from . import verify  # noqa: E402  skill check (quiz graded in code)
+    app.include_router(verify.router)
 except ImportError as e:
     print("prep routes not loaded:", e)
 

@@ -156,6 +156,70 @@ export function Select<T extends string>({ value, options, onChange, label, plac
   );
 }
 
+/** Single choice from a long list, filtered by typing (like LinkedIn's location filter). WAI-ARIA editable combobox
+ *  with list autocomplete: the input shows the choice; focus clears it to search; arrows move, Enter picks, Esc restores. */
+export function SearchSelect<T extends string>({ value, options, onChange, label, placeholder = "Type to search", id, compact, empty = "No matches" }:
+  { value: T; options: Option<T>[]; onChange: (v: T) => void; label: string; placeholder?: string; id?: string; compact?: boolean; empty?: string }) {
+  const auto = useId();
+  const bid = id ?? auto;
+  const client = useClient();
+  const anim = useMenuMotion();
+  const [q, setQ] = useState<string | null>(null);  // null: not searching, the input shows the current choice
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const field = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const close = () => { setOpen(false); setQ(null); };
+  useFloating(field, list, open, setOpen);
+  useEffect(() => { if (open) keepInView(list.current, hi); }, [hi, open]);
+  const cur = options.find((o) => o.value === value);
+  const needle = (q ?? "").trim().toLowerCase();
+  const items = needle ? options.filter((o) => o.label.toLowerCase().includes(needle)) : options;
+  const start = () => { setQ(""); setOpen(true); setHi(Math.max(0, options.findIndex((o) => o.value === value))); };
+  const pick = (o: Option<T> | undefined) => { if (o) onChange(o.value); close(); };
+  const key = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!open) { start(); return; }
+      setHi((h) => e.key === "ArrowDown" ? Math.min(items.length - 1, h + 1) : Math.max(0, h - 1));
+    } else if (open && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); setHi(e.key === "PageUp" ? 0 : items.length - 1); }
+    else if (e.key === "Enter") { if (open) { e.preventDefault(); pick(items[hi]); } else start(); }
+    else if (e.key === "Escape" && (open || q !== null)) { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "Tab") close();
+  };
+  return (
+    <div className={`cx-combo cx-search${compact ? " compact" : ""}`}>
+      <div ref={field} className="cx-trigger cx-input" data-open={open || undefined}
+        onPointerDown={(e) => { if (!(e.target instanceof HTMLInputElement)) { e.preventDefault(); e.currentTarget.querySelector("input")?.focus(); } }}>
+        <input id={bid} role="combobox" aria-expanded={open} aria-controls={`${bid}-list`} aria-autocomplete="list" aria-label={label}
+          aria-activedescendant={open && items[hi] ? `${bid}-o${hi}` : undefined} autoComplete="off" spellCheck={false}
+          value={q ?? cur?.label ?? ""} placeholder={cur?.label ?? placeholder}
+          onChange={(e) => { setQ(e.target.value); setOpen(true); setHi(0); }} onFocus={start} onBlur={close} onKeyDown={key} />
+        <Icon name="chevron" size={16} />
+      </div>
+      <span className="sr-only" aria-live="polite">{open && needle ? `${items.length} result${items.length === 1 ? "" : "s"}` : ""}</span>
+      {client && createPortal(
+        <AnimatePresence>
+          {open && (
+            <motion.ul {...anim} className="cx-menu" role="listbox" id={`${bid}-list`} aria-label={label} ref={list}>
+              {items.map((o, i) => (
+                <li key={o.value} id={`${bid}-o${i}`} data-i={i} role="option" aria-selected={o.value === value}
+                  className={i === hi ? "hi" : undefined} onPointerMove={() => i !== hi && setHi(i)}
+                  onPointerDown={(e) => e.preventDefault()} onClick={() => pick(o)}>
+                  <span>{o.label}{o.hint && <small>{o.hint}</small>}</span>
+                  {o.value === value && <Icon name="check" size={16} />}
+                </li>
+              ))}
+              {!items.length && <li role="presentation" aria-disabled className="cx-empty">{empty}</li>}
+            </motion.ul>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
 /** Pick several values from a list by typing (replaces <datalist>). Free text is allowed only with allowCustom. */
 export function MultiCombo({ values, options, onChange, label, placeholder = "Type to search", allowCustom, max = 12, invalid, id, describedBy, strayMsg = "Pick an option from the list." }:
   { values: string[]; options: string[]; onChange: (v: string[]) => void; label: string; placeholder?: string; allowCustom?: boolean; max?: number; invalid?: boolean; id?: string; describedBy?: string; strayMsg?: string }) {

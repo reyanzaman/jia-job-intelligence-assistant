@@ -134,7 +134,12 @@ body {
 ::selection { background: var(--brand-soft); }
 h1, h2, h3, h4 { margin: 0; font-weight: 700; letter-spacing: -0.01em; }
 p { margin: 0; }
-a { color: var(--brand-ink); text-underline-offset: 3px; }
+/* Links: accent colour, no underline at rest, underline on hover/focus. :where() keeps specificity at zero, so any
+   class (.btn, .rt-src, module classes) restyles its own anchors untouched. --brand-ink is >= 4.5:1 in both themes. */
+:where(a) { color: var(--brand-ink); text-decoration: none; text-underline-offset: 3px; text-decoration-thickness: 1.5px; border-radius: 4px;
+  transition: color var(--dur-2) var(--ease), text-decoration-color var(--dur-2) var(--ease); }
+:where(a):hover, :where(a):focus-visible { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand) 60%, transparent); }
+:where(a):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; box-shadow: var(--ring); }
 img, svg { display: block; }
 button, input, select, textarea { font: inherit; color: inherit; }
 /* One focus ring everywhere. No border-radius here: changing the radius on focus made pills and buttons jump shape. */

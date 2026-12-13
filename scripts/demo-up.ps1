@@ -1,6 +1,6 @@
 # Pip v2 for the judges: run everything on this laptop and publish it through Cloudflare quick tunnels.
 #   powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1          (Ctrl+C to stop everything)
-#   -NoClassroom   skip OpenMAIC (Pip falls back to its built-in mini course)
+#   -NoClassroom   skip OpenMAIC (Pip's own classroom still works; only the optional interactive class is hidden)
 #   -Dev           run the web app in dev mode instead of a production build
 param([switch]$NoClassroom, [switch]$Dev)
 $ErrorActionPreference = "Stop"

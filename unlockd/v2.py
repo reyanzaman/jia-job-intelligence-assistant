@@ -35,7 +35,9 @@ def session(sid: str, passcode: str | None) -> dict:
 
 
 def busy(S: dict, on: bool) -> None:
-    S["v2"]["busy"] = on
+    """Count running jobs, so one job finishing never clears "busy" while another (e.g. the interactive class) still runs."""
+    n = max(0, S["v2"].get("jobs_running", 0) + (1 if on else -1))
+    S["v2"]["jobs_running"], S["v2"]["busy"] = n, n > 0
 
 
 class _Step(dict):
@@ -124,7 +126,6 @@ if not getattr(llm.chat, "traced", False):  # ponytail: wraps the module attribu
 def background(S: dict, fn, *args) -> None:
     """Run fn in a thread with the busy flag set; errors become a visible step instead of a crash."""
     def run():
-        busy(S, True)
         try:
             fn(S, *args)
         except Exception as e:  # never leave the page spinning
@@ -132,6 +133,7 @@ def background(S: dict, fn, *args) -> None:
             agent.step(S, "error").update(label="Something went wrong", state="error", summary=f"{type(e).__name__}: {str(e)[:140]}")
         finally:
             busy(S, False)
+    busy(S, True)  # before the thread starts, so the first response already says busy
     threading.Thread(target=run, daemon=True).start()
 
 
@@ -158,6 +160,11 @@ def user_view(S: dict, job: dict | None = None) -> dict:
     return out
 
 
+def _email_apply(j: dict) -> str:
+    from .apply import email_apply  # apply imports this module
+    return email_apply(j)
+
+
 def card(S: dict, j: dict) -> dict:
     """A job as the UI shows it, with its current chance."""
     c = chance(user_view(S, j), j)
@@ -165,7 +172,8 @@ def card(S: dict, j: dict) -> dict:
                           "have": sorted(set(S["profile"]["skills"]) & j["skills"]), "missing": sorted(j["skills"] - set(S["profile"]["skills"]))})
     return {**b, "country": j.get("country", ""), "lat": j.get("lat"), "lon": j.get("lon"), "chance": c["chance"],
             "band": c["band"], "grade": c["grade"], "stops": c["stops"],
-            "apply_kind": "email" if j.get("apply_email") else "form" if b["url"] else "external"}
+            "skill_fit": c["skill_fit"], "fit_why": c["fit_why"], "chance_why": c["why"],  # two different sorts, each explained
+            "apply_kind": "email" if _email_apply(j) else "form" if b["url"] else "external"}
 
 
 def rescore(S: dict) -> None:
@@ -211,14 +219,14 @@ def _unlock_all(S: dict) -> None:
         old = p.get("unlock") or {}
         if (old.get("now"), old.get("after"), old.get("total")) != (u["now"], u["after"], u["total"]):
             note(S, "unlock", "Running the Unlock engine", f"{p['title'][:60]}: {u['now']} → {u['after']} of {u['total']} "
-                 f"listings (+{u['gained']}), {len(u['lift'])} chance{'s' if len(u['lift']) != 1 else ''} rescored", u.pop("_t0"))
+                 f"listings (+{u['gained']})", u.pop("_t0"))
         u.pop("_t0", None)
         p["unlock"] = {**u, "key": key}
 
 
 def unlock_for(S: dict, p: dict) -> dict:
     """The Unlock engine for one project, in code over the listings this student's search found:
-    how many they qualify for now and after it, which listings it opens, and each chosen job's chance before/after."""
+    how many they qualify for now and after it, and which listings it opens."""
     t0, v, have = time.time(), S["v2"], S["profile"]["skills"]
     t = next((x for x in PROJECTS if x["id"] == p.get("template")), None)
     teach = set(t["skills"]) if t else {canon(s) or s.lower() for s in p["skills"]}
@@ -237,18 +245,9 @@ def unlock_for(S: dict, p: dict) -> dict:
             examples.append({"id": j["id"], "title": j["title"], "company": j["company"], "logo": j.get("logo", ""),
                              "chosen": j["id"] in chosen})
     proof = {s: f"Published project: {p['title']}" for s in teach if evidence_level(have.get(s, ""))[0] < 0.72}  # stronger proof stays
-    lift = []
-    for jid in [i for i in v["selected"] if i in chosen] or list(chosen):
-        j, c = jobsdb.get(jid), next((x for x in v["jobs"] if x["id"] == jid), {})
-        if not j:
-            continue
-        j = {**j, "distance_km": c.get("distance_km"), "country": c.get("country") or j.get("country", "")}
-        u = user_view(S, j)
-        a, b = chance(u, j)["chance"], chance({**u, "skills": {**u["skills"], **proof}}, j)["chance"]
-        lift.append({"id": jid, "title": j["title"], "company": j["company"], "logo": c.get("logo", ""), "before": a, "after": b})
     return {"total": len(pool), "now": now, "after": now + len(won), "gained": len(won),
             "pct": round(100 * len(won) / now) if now else None, "new_skills": [nice(s) for s in sorted(new)],
-            "proves": [nice(s) for s in sorted(proof.keys() & mine)], "examples": examples[:8], "lift": sorted(lift, key=lambda x: -(x["after"] - x["before"])), "_t0": t0}  # biggest gains first
+            "proves": [nice(s) for s in sorted(proof.keys() & mine)], "examples": examples[:8], "lift": [], "_t0": t0}  # lift: the owner removed the callback-chance panel
 
 
 def _natural(name: str) -> str:
@@ -538,7 +537,6 @@ def search(b: Search, x_passcode: str | None = Header(None)):
         raise HTTPException(400, "Keep at least one skill")
     S["profile"]["confirmed"] = True  # the user's own click on "Looks right, search"
     S["live"] = []
-    busy(S, True)
     S["v2"]["stage"] = "search"  # set before the thread starts so the first response already shows the search
     background(S, run_search)
     return state(S)

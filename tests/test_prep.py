@@ -103,6 +103,33 @@ assert "- [ ] **1. Get the data**" in rd and "## Make it yours" in rd and "- Add
 assert milestones_left(rd) == 3 and milestones_left(rd.replace("- [ ]", "- [x]")) == 0 and milestones_left("# mine") is None
 assert "NOTES.md" in starter_files({**pj, "template": "ux-case"})  # non-code projects get notes per milestone
 
+# --- project handbook: the model words it; code keeps the sources, visual layout, repo tree and CV-line honesty
+from unlockd.prep import SOURCES, clean_handbook  # noqa: E402
+
+hp = {"title": "Business dashboard from a public Malaysian dataset", "template": "bi-dashboard", "skills": ["SQL", "Power BI"]}
+raw = {"overview": " A  dashboard   of prices. ", "goal": "Shows SQL.", "build": ["KPI tiles", 7, ""],
+       "visual": {"kind": "chat", "title": "Prices", "parts": ["CPI", "Food", "Fuel", "Trend"]},
+       "stack": [{"name": "Power BI", "why": "visuals"}, {"why": "no name"}],
+       "data": {"url": "https://made-up.example/data"}, "data_tip": "Look for CPI.",
+       "milestones": [{"title": "Get the data", "tasks": ["Download CPI"], "done_when": "Table loads", "hours": 99},
+                      {"title": "Model it", "tasks": ["Join tables"], "done_when": "Query runs", "hours": "two"},
+                      {"title": "Chart it", "tasks": [], "done_when": "", "hours": 0}, {"tasks": ["no title"]}],
+       "interview": [{"q": "Why Power BI?", "hint": "Name the trade-off"}], "yours": [{"h": "Your town", "d": "Filter to it"}],
+       "cv_line": "Built a dashboard with SQL, Power BI and Kubernetes"}
+hb = clean_handbook(raw, hp, {"sql", "power bi"})
+assert hb["overview"] == "A dashboard of prices." and hb["build"] == ["KPI tiles"] and len(hb["stack"]) == 1
+assert [m["hours"] for m in hb["milestones"]] == [12, 3, 1] and hb["hours"] == 16          # clamped; a titleless milestone is dropped
+assert hb["visual"]["kind"] == "dashboard"                                                  # code picks the layout, not the model
+assert {s["url"] for s in hb["sources"]} <= {u for _, u, _ in SOURCES.values()} and "made-up" not in str(hb)  # vetted sources only
+assert "Kubernetes" not in hb["cv_line"] and hb["cv_line"].startswith("Built business dashboard")  # no invented skills
+assert {r["path"] for r in hb["repo"]} == set(starter_files(hp))                            # the tree matches the starter
+for bad in ({"overview": "x", "milestones": raw["milestones"][:2]}, {"milestones": raw["milestones"]}, []):
+    try:
+        clean_handbook(bad, hp, set())
+        raise AssertionError(f"accepted {bad}")
+    except ValueError:
+        pass
+
 # --- form-field heuristics
 data = {"name": "Aina Rahman", "first": "Aina", "last": "Rahman", "email": "aina@example.com", "phone": "+60 12", "why": "Because",
         "cover_letter": "Dear team", "linkedin": "https://linkedin.com/in/aina", "work_rights": "Yes", "work_rights_yn": "Yes",

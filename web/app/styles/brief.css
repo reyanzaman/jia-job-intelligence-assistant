@@ -128,3 +128,24 @@
 }
 @media (max-height: 640px) and (min-width: 901px) { .srch-past { display: none; } .srch-stats b { font-size: var(--t-20); } }
 @media (prefers-reduced-motion: reduce) { .srch-caret { animation: none; } }
+
+/* ------------------------------------------------------------------ skill check (Analysis.tsx SkillCheck): card, quiz sheet, report */
+.vf-card { display: grid; gap: var(--s4); }
+.vf-card .card-title { flex-wrap: wrap; }
+.vf-rows { list-style: none; margin: var(--s3) 0 0; padding: 0; display: grid; gap: var(--s4); }
+.vf-rows li { display: grid; gap: 6px; }
+.vf-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--s2); }
+.vf-head b { margin-right: auto; font-size: var(--t-15); font-weight: 650; }
+.vf-report .bar { grid-template-columns: 96px minmax(0, 1fr) 56px; }
+.vf-claim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vf-quiz { display: grid; gap: var(--s4); }
+.vf-meta { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.vf-q { display: grid; gap: var(--s4); }
+.vf-text { font-size: var(--t-17); font-weight: 600; line-height: 1.4; color: var(--ink); }
+.vf-opts { display: grid; gap: var(--s2); }
+.vf-opts .opt-btn { display: flex; align-items: center; gap: var(--s3); padding-block: 10px; color: var(--ink); }
+.vf-letter { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--bg-2); color: var(--muted); font-size: var(--t-13); font-weight: 700; }
+.vf-opts .opt-btn[aria-pressed="true"] { color: var(--brand-ink); }
+.vf-opts .opt-btn[aria-pressed="true"] .vf-letter { background: var(--brand); color: #fff; }
+[data-theme="dark"] .vf-opts .opt-btn[aria-pressed="true"] .vf-letter { color: #0d0d12; }
+@media (max-width: 600px) { .vf-report .bar { grid-template-columns: 84px minmax(0, 1fr) 48px; } }
