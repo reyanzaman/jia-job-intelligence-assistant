@@ -14,7 +14,7 @@ export function BatchStrip({ b, children }: { b: Batch; children?: React.ReactNo
   return (
     <div className="batch-strip" role="group" aria-label={`Batch ${b.n} of ${b.of}`}>
       <span className="segs" aria-hidden>{Array.from({ length: b.of }, (_, i) => <i key={i} className={i < b.n - 1 || (i === b.n - 1 && !b.unplanned) ? "done" : i === b.n - 1 ? "now" : ""} />)}</span>
-      <span className="txt"><b>Batch {b.n} of {b.of}.</b> {b.left ? `${b.left} picked job${b.left === 1 ? "" : "s"} still waiting. Pip analyses ${b.size} at a time for sharper results.` : "Every job you picked is analysed."}</span>
+      <span className="txt"><b>Batch {b.n} of {b.of}.</b> {b.left ? `${b.left} picked job${b.left === 1 ? "" : "s"} still waiting. Jia analyses ${b.size} at a time for sharper results.` : "Every job you picked is analysed."}</span>
       {children}
     </div>
   );

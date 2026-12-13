@@ -11,13 +11,13 @@ import { Waveform } from "../graphics/Waveform";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
-/** CopilotKit provider: the runtime route forwards these headers to Pip's Python /agui endpoint. */
+/** CopilotKit provider: the runtime route forwards these headers to Jia's Python /agui endpoint. */
 export function PipCopilot({ children }: { children: ReactNode }) {
   const [down, setDown] = useState(false);
   return (
     <CopilotKitProvider runtimeUrl="/api/copilotkit" enableInspector={false} showIntelligenceIndicator={false}
-      headers={() => ({ "X-Passcode": passcode.get(), "X-Pip-Session": sid.get() })}
-      onError={(e) => { console.warn("[Pip chat]", e.code, e.error?.message); setDown(true); }}>
+      headers={() => ({ "X-Passcode": passcode.get(), "X-Jia-Session": sid.get() })}
+      onError={(e) => { console.warn("[Jia chat]", e.code, e.error?.message); setDown(true); }}>
       <ChatDown.Provider value={{ down, setDown }}>{children}</ChatDown.Provider>
     </CopilotKitProvider>
   );
@@ -28,19 +28,19 @@ const ChatDown = createContext<{ down: boolean; setDown: (v: boolean) => void }>
 class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { err: boolean }> {
   state = { err: false };
   static getDerivedStateFromError() { return { err: true }; }
-  componentDidCatch(e: unknown) { console.warn("[Pip chat] render error", e); }
+  componentDidCatch(e: unknown) { console.warn("[Jia chat] render error", e); }
   render() { return this.state.err ? this.props.fallback : this.props.children; }
 }
 
 const Starting = () => (
   <div className="chat-down" role="status">
     <PipAvatar mood="thinking" size={56} />
-    <p className="h4" style={{ color: "var(--ink)" }}>Pip chat is starting</p>
+    <p className="h4" style={{ color: "var(--ink)" }}>Jia chat is starting</p>
     <p className="small">The chat service isn&apos;t answering yet. The journey on the left keeps working; try the chat again in a moment.</p>
   </div>
 );
 
-/** Floating "Ask Pip" panel with mic input and spoken replies. Registers store.ask() for other stages. */
+/** Floating "Ask Jia" panel with mic input and spoken replies. Registers store.ask() for other stages. */
 export function AskPip() {
   const { setAsk, setMood, sid: id } = usePip();
   const { down, setDown } = useContext(ChatDown);
@@ -62,7 +62,7 @@ export function AskPip() {
       agent.addMessage({ id: crypto.randomUUID(), role: "user", content: text });
       await copilotkit.runAgent({ agent });
     } catch (e) {
-      console.warn("[Pip chat] run failed", e);
+      console.warn("[Jia chat] run failed", e);
       setDown(true);
     }
   }, [agent, copilotkit, setDown]);
@@ -70,7 +70,7 @@ export function AskPip() {
   useEffect(() => { setAsk(send); }, [send, setAsk]);
   const retry = useCallback(async () => {
     setDown(false);
-    try { await copilotkit.runAgent({ agent }); } catch (e) { console.warn("[Pip chat] retry failed", e); setDown(true); }
+    try { await copilotkit.runAgent({ agent }); } catch (e) { console.warn("[Jia chat] retry failed", e); setDown(true); }
   }, [agent, copilotkit, setDown]);
 
   // Speak the newest assistant reply when a run finishes (voice on).
@@ -103,27 +103,27 @@ export function AskPip() {
     <>
       <AnimatePresence>
         {!open && (
-          <motion.button key="fab" className="fab" onClick={() => setOpen(true)} aria-label="Ask Pip"
+          <motion.button key="fab" className="fab" onClick={() => setOpen(true)} aria-label="Ask Jia"
             initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} whileTap={{ scale: 0.97 }}>
             <PipAvatar mood={agent.isRunning ? "thinking" : "idle"} size={40} />
-            Ask Pip
+            Ask Jia
           </motion.button>
         )}
       </AnimatePresence>
       <AnimatePresence>
         {open && (
-          <motion.section key="panel" className="chat-panel" aria-label="Ask Pip chat"
+          <motion.section key="panel" className="chat-panel" aria-label="Ask Jia chat"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.98 }} transition={reduce ? { duration: 0.2 } : sheet}
             style={{ transformOrigin: "bottom right" }}>
             <div className="chat-head">
               <PipAvatar mood={listening ? "listening" : speaking ? "speaking" : agent.isRunning ? "thinking" : "idle"} size={36} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <b>Ask Pip</b>
+                <b>Ask Jia</b>
                 <div className="tiny" aria-live="polite">{listening ? (hearing || "Listening…") : speaking ? "Speaking" : agent.isRunning ? "Thinking…" : hearing || "Jobs, gaps, interviews, anything"}</div>
               </div>
               {speechSupported() && (
-                <Button icon variant={listening ? "danger" : "ghost"} onClick={mic} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak to Pip"}>
+                <Button icon variant={listening ? "danger" : "ghost"} onClick={mic} aria-pressed={listening} aria-label={listening ? "Stop listening" : "Speak to Jia"}>
                   <Icon name="mic" />
                 </Button>
               )}
@@ -140,14 +140,14 @@ export function AskPip() {
               )}
               {down && (
                 <div className="small" role="alert" style={{ position: "absolute", zIndex: 3, inset: "8px 8px auto 8px", padding: "8px 8px 8px 12px", borderRadius: 12, background: "var(--amber-soft)", color: "var(--amber-ink)", display: "flex", gap: 8, alignItems: "center" }}>
-                  <span style={{ flex: 1 }}>Pip couldn&apos;t answer just now (the AI may be busy). Your message is kept.</span>
+                  <span style={{ flex: 1 }}>Jia couldn&apos;t answer just now (the AI may be busy). Your message is kept.</span>
                   <Button size="sm" onClick={retry} disabled={agent.isRunning}>Try again</Button>
                   <Button size="sm" icon variant="ghost" onClick={() => setDown(false)} aria-label="Dismiss"><Icon name="x" size={14} /></Button>
                 </div>
               )}
               {id ? (
                 <Guard fallback={<Starting />}>
-                  <CopilotChat agentId="default" labels={{ chatInputPlaceholder: "Ask Pip anything…" }} className="pip-chat" />
+                  <CopilotChat agentId="default" labels={{ chatInputPlaceholder: "Ask Jia anything…" }} className="pip-chat" />
                 </Guard>
               ) : <Starting />}
             </div>

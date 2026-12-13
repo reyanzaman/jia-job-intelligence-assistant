@@ -186,7 +186,7 @@ export function Jobs() {
   if (!jobs.length) {
     return (
       <div className="stack-lg">
-        <StageHead eyebrow="Step 2 · Jobs" title="No matches yet" lead="Pip didn't find listings for this brief. Try a wider radius, more countries, or Remote OK." art={<JobsArt />} />
+        <StageHead eyebrow="Step 2 · Jobs" title="No matches yet" lead="Jia didn't find listings for this brief. Try a wider radius, more countries, or Remote OK." art={<JobsArt />} />
         <Button onClick={() => act(() => api.stage("brief"))}>Edit my brief</Button>
       </div>
     );
@@ -194,7 +194,7 @@ export function Jobs() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 2 · Jobs" title={<>{jobs.length} jobs, scored for {firstName(state.profile.name) || "you"}</>}
-        lead={<>Pick the ones worth your time. {counts["Strong apply"] ? `${counts["Strong apply"]} are a strong match. ` : ""}Percentages are Pip&apos;s estimate of an interview callback, not a promise.</>}
+        lead={<>Pick the ones worth your time. {counts["Strong apply"] ? `${counts["Strong apply"]} are a strong match. ` : ""}Percentages are Jia&apos;s estimate of an interview callback, not a promise.</>}
         art={<JobsArt />} />
       {state.market && state.market.listings > 0 && <MarketFacts m={state.market} />}
       <div className="toolbar" role="toolbar" aria-label="Filter and sort jobs">
@@ -228,7 +228,7 @@ export function Jobs() {
             <span className="jb-bar-text" aria-live="polite">
               <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{n}</b> selected{batches > 1 && <> · <b style={{ color: "var(--ink)" }}>batch {batchNo} of {batches}</b></>}</span>
               {queued > 0
-                ? <span className="hint">Pip analyses {BATCH} at a time for sharper results. {queued} more follow next.</span>
+                ? <span className="hint">Jia analyses {BATCH} at a time for sharper results. {queued} more follow next.</span>
                 : <span className="hint"><span className="pill brand">Recommended</span>Apply to about 3 at a time, each one tailored.</span>}
             </span>
             <Button variant="primary" onClick={analyse} disabled={pending} loading={analysing} loadingLabel={`Analysing ${now} job${now === 1 ? "" : "s"}…`}>

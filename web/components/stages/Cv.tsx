@@ -83,9 +83,9 @@ function validate(cv: Resume): Errors {
 
 function why(e: unknown): string {
   if (e instanceof SessionExpiredError) return "Your session expired. Reload the page to start a fresh one.";
-  if (e instanceof NotReadyError) return "That part of Pip isn't switched on yet.";
+  if (e instanceof NotReadyError) return "That part of Jia isn't switched on yet.";
   if (e instanceof ApiError) return e.message;
-  if (e instanceof TypeError) return "Pip's server didn't answer. Check your connection and try again.";
+  if (e instanceof TypeError) return "Jia's server didn't answer. Check your connection and try again.";
   return e instanceof Error && e.message ? e.message : "Something went wrong.";
 }
 
@@ -295,7 +295,7 @@ export function CvBuilder() {
     try {
       const r = await api.resume();
       const draft = readDraft();
-      if (draft && JSON.stringify(clean(draft)) !== JSON.stringify(clean(r))) { setCv(draft); dirty.current = true; edits.current++; setNote("Pip restored edits that hadn't been saved yet."); }
+      if (draft && JSON.stringify(clean(draft)) !== JSON.stringify(clean(r))) { setCv(draft); dirty.current = true; edits.current++; setNote("Jia restored edits that hadn't been saved yet."); }
       else { writeDraft(null); setCv(r); }
       setMissing(false); setVer((v) => v + 1);
     } catch (e) {
@@ -367,7 +367,7 @@ export function CvBuilder() {
     if (!tailorJob || busy) return;
     setBusy("tailor"); setProblem(null); setNote("");
     try {
-      if (!(await saveNow())) throw new Error("Your latest edits couldn't be saved, so Pip didn't tailor yet. Try saving again first.");
+      if (!(await saveNow())) throw new Error("Your latest edits couldn't be saved, so Jia didn't tailor yet. Try saving again first.");
       const before = (await api.state()).steps.length;
       await api.tailor(tailorJob);
       const t0 = Date.now();
@@ -440,14 +440,14 @@ export function CvBuilder() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 6 · CV" title="Your CV, made to be read"
-        lead="ATS-safe designs for online portals, designed ones for email and print. Edit on the left, see the real PDF layout on the right. Pip never adds a skill you can't back up."
+        lead="ATS-safe designs for online portals, designed ones for email and print. Edit on the left, see the real PDF layout on the right. Jia never adds a skill you can't back up."
         art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PaperPreview template={meta.template} accent={meta.accent} width={110} /></div>} />
       <div className="cv-grid">
         <div className="stack">
           {jobs.length > 0 && (
             <section className="card stack" aria-labelledby="tailor-h">
               <h2 id="tailor-h" className="card-title">Tailor to a job</h2>
-              <p className="small" style={{ margin: 0 }}>Pip reorders and rewords your real experience around the job&apos;s keywords. Nothing new is invented.</p>
+              <p className="small" style={{ margin: 0 }}>Jia reorders and rewords your real experience around the job&apos;s keywords. Nothing new is invented.</p>
               <div className="row tight">
                 <div style={{ flex: 1, minWidth: 200 }}>
                   <Select label="Job to tailor to" placeholder="Choose a job…" value={tailorJob} onChange={setTailorJob} disabled={busy === "tailor"}

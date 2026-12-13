@@ -23,7 +23,7 @@ function Regular({ jobId }: { jobId: string }) {
   const job = state?.jobs.find((j) => j.id === jobId);
   const r = state?.interview?.[jobId];
   useEffect(() => () => stop.current(), []);
-  // While this one-to-one is open, the chat's spoken replies use the interviewer's own voice (not Pip's).
+  // While this one-to-one is open, the chat's spoken replies use the interviewer's own voice (not Jia's).
   const iv = r?.interviewer;
   // noDevice: never the robotic device voice here; while a clip is made the interviewer shows as "thinking".
   useEffect(() => { setDefaultSpeaker(iv?.voice ? { voice: iv.voice, style: iv.voice_style, gender: iv.gender, noDevice: true } : null); return () => setDefaultSpeaker(null); }, [iv?.voice, iv?.voice_style, iv?.gender]);
@@ -44,7 +44,7 @@ function Regular({ jobId }: { jobId: string }) {
     <section className="card pad-lg stack" style={{ gap: 20 }}>
       <div className="grid-2" style={{ alignItems: "center", gap: 24 }}>
         <div className="stack">
-          <h3 className="h3">Mock interview with Pip</h3>
+          <h3 className="h3">Mock interview with Jia</h3>
           <p className="sub" style={{ fontSize: "1rem" }}>A strict interviewer for {job ? `${job.title} at ${job.company}` : "this job"} asks five questions, presses on vague answers and scores each one.</p>
           <div className="row">
             <Button variant="primary" size="lg" onClick={() => ask(job ? `Run a mock interview for ${job.title} at ${job.company}` : "Run a mock interview for my top job", { voice: true })}><Icon name="play" />Start mock interview</Button>

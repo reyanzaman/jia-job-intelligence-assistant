@@ -43,7 +43,7 @@ export interface Decision {
   overqualified?: boolean;
   /** Always at least one concrete improvement (computed in code). */
   next_step?: string;
-  /** Pip's recommendation, computed in code: "prepare" when preparing adds 5+ points. */
+  /** Jia's recommendation, computed in code: "prepare" when preparing adds 5+ points. */
   verdict?: Choice;
 }
 export interface Analysis {
@@ -65,13 +65,13 @@ export interface Course {
   job_id?: string; status: "idle" | "queued" | "running" | "succeeded" | "failed"; progress: number;
   message?: string; url?: string; embed_url?: string; scenes?: number; checkpoints: Record<string, number>;
   source?: string; slides?: Slide[];
-  /** Pip's own course: one module per skill, each ending in a code-graded checkpoint. */
+  /** Jia's own course: one module per skill, each ending in a code-graded checkpoint. */
   modules?: CourseModule[];
-  /** connect → outline → scenes (OpenMAIC) or slides (Pip fallback) → ready; total = scenes planned. */
+  /** slides while the modules are written → ready. */
   phase?: "connect" | "outline" | "scenes" | "slides" | "ready" | ""; total?: number;
   notice?: string; cast?: Partial<Record<"maya" | "arif" | "lin" | "sam", string>>;
-  /** Optional longer interactive class from OpenMAIC, built beside Pip's own course on request; demo: a sample built earlier. */
-  deep?: { status?: "running" | "succeeded" | "failed"; progress?: number; scenes?: number; total?: number; message?: string; url?: string; embed_url?: string; demo?: boolean };
+  /** The closing roundtable: two classmates argue opposite sides, then the student picks one and may argue it. */
+  debate?: CourseDebate | null;
   /** The course's level, computed in code from the gap analysis (and a skill check when there is one). */
   level?: CourseLevel; job_title?: string; company?: string;
 }
@@ -79,7 +79,7 @@ export type CourseLevel = "beginner" | "intermediate" | "advanced";
 
 export interface Slide { skill: string; title: string; bullets: string[]; narration: string }
 
-/** One slide of Pip's own course. Which fields are set depends on `kind`. */
+/** One slide of Jia's own course. Which fields are set depends on `kind`. */
 export interface CourseSlide {
   kind: "intro" | "points" | "flow" | "compare" | "code" | "tip"; title: string; notes: string;
   lead?: string; points?: (string | { h: string; d: string })[]; steps?: { h: string; d: string }[];
@@ -91,7 +91,17 @@ export interface CourseModule {
   slides: CourseSlide[]; quiz: { q: string; options: string[] }[];
   /** For the module report: what the student can now do, where the job uses it, interview questions it prepares. */
   level?: CourseLevel; takeaways?: string[]; use_it?: string; asks?: string[];
+  /** Interactive moments: a classmate's question after slide `after` (at most 2), and a practice lab before the checkpoint. */
+  chat?: ClassChat[]; lab?: PracticeLab | null;
 }
+export type Classmate = "arif" | "lin";
+export interface ClassChat { after: number; asker: Classmate; q: string; a: string }
+/** A short work simulation; answer is the right option's index (practice only, marked in the page). */
+export interface PracticeLab {
+  title: string; scenario: string; table?: { cols: string[]; rows: string[][] }; code?: { lang: string; code: string };
+  steps: { q: string; options: string[]; answer: number; feedback: string[] }[];
+}
+export interface CourseDebate { q: string; arif: { side: string; turns: string[] }; lin: { side: string; turns: string[] } }
 export interface ModuleResult { score: number; feedback: { q: string; correct: boolean; note: string; why?: string }[] }
 
 export interface Project {
@@ -138,7 +148,7 @@ export type AppStatus = "draft" | "filling" | "awaiting_approval" | "submitted" 
 export interface Application {
   job: JobCard; status: AppStatus; cover_letter: string;
   /** to: set when the listing takes applications by email (apply.py email_apply). The rest is filled by
-   *  POST /api/v2/apply/email only when the student asks ("drafted"). Pip never sends it. */
+   *  POST /api/v2/apply/email only when the student asks ("drafted"). Jia never sends it. */
   email: { to: string; subject: string; body: string; mailto: string; drafted?: boolean; attachments?: { label: string; file: string }[] };
   answers: { field: string; value: string }[];
   files: { pdf?: string; docx?: string; letter_pdf?: string };
@@ -234,7 +244,7 @@ export interface CvRating {
   measures: RatingMeasure[]; context: { text: string; source: RatingSource }[]; fixes: string[];
 }
 
-// ATS X-ray (GET /api/v2/resume/xray): the original upload vs Pip's CV, parsed alike in code
+// ATS X-ray (GET /api/v2/resume/xray): the original upload vs Jia's CV, parsed alike in code
 export type XraySpanKind = "head" | "lost" | "kw" | "contact" | "junk";
 export interface XrayLine { t: string; spans: [number, number, XraySpanKind][]; seams: number[]; mixed: boolean }
 export interface XraySide {
@@ -255,7 +265,7 @@ export interface Unlock {
 }
 export type UnlockProject = Project & { unlock?: Unlock };
 
-// "What Pip did" activity log (GET /api/v2/trace)
+// "What Jia did" activity log (GET /api/v2/trace)
 export interface TraceStep { tool: string; label: string; summary: string; at: number; ms: number | null; status: "running" | "done" | "error" | "blocked"; kind: "ai" | "code"; ai_calls: number }
 export interface Trace { steps: TraceStep[]; count: number; ai_calls: number; busy: boolean; spend_usd: number; model: string }
 

@@ -99,7 +99,7 @@ def _check_budget(session: str) -> None:
 def chat(messages: list[dict], session: str = "-", tools: list | None = None, as_json: bool = False):
     _check_budget(session)
     kw = {"messages": messages}
-    if tools and PROVIDER == "openai":  # its chat endpoint refuses function tools unless reasoning is 'none' (Ask Pip turns)
+    if tools and PROVIDER == "openai":  # its chat endpoint refuses function tools unless reasoning is 'none' (Ask Jia turns)
         kw["reasoning_effort"] = "none"
     elif REASONING:
         kw["reasoning_effort"] = REASONING

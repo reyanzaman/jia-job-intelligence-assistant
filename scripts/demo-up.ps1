@@ -1,8 +1,7 @@
-# Pip v2 for the judges: run everything on this laptop and publish it through Cloudflare quick tunnels.
+# Jia for the judges: run everything on this laptop and publish it through Cloudflare quick tunnels.
 #   powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1          (Ctrl+C to stop everything)
-#   -NoClassroom   skip OpenMAIC (Pip's own classroom still works; only the optional interactive class is hidden)
 #   -Dev           run the web app in dev mode instead of a production build
-param([switch]$NoClassroom, [switch]$Dev)
+param([switch]$Dev)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
 $Logs = Join-Path $Root "data\logs"
@@ -46,15 +45,6 @@ try {
     $env:PIP_PUBLIC = "1"
     $env:PIP_ALLOW_AUTOFILL = "1"
 
-    if (-not $NoClassroom) {
-        $t2 = Start-Tunnel 3100 "classroom"; $procs += $t2.Proc
-        $env:OPENMAIC_URL = "http://localhost:3100"
-        $env:OPENMAIC_PUBLIC_URL = $t2.Url
-        $env:OPENMAIC_ACCESS_CODE = $env:DEMO_PASSCODE   # Pip's server logs in with it
-        $env:ACCESS_CODE = $env:DEMO_PASSCODE            # OpenMAIC locks its public link with the same passcode
-        $procs += Start-Process powershell -ArgumentList "-ExecutionPolicy Bypass -File `"$Root\scripts\openmaic-up.ps1`"" -WindowStyle Minimized -PassThru
-    }
-
     $procs += Start-Process (Join-Path $Root ".venv\Scripts\python.exe") -ArgumentList "-W ignore -m uvicorn unlockd.server:app --port 8000" `
         -WorkingDirectory $Root -RedirectStandardOutput (Join-Path $Logs "api.log") -RedirectStandardError (Join-Path $Logs "api.err.log") -WindowStyle Hidden -PassThru
     Wait-Http "http://localhost:8000/healthz"
@@ -73,14 +63,12 @@ try {
     Wait-Http "http://localhost:3000"
 
     $t1 = Start-Tunnel 3000 "web"; $procs += $t1.Proc
-    if (-not $NoClassroom) { Wait-Http "http://127.0.0.1:3100" 240 }
     Write-Host "Waiting for the public link to go live (new links take ~30-60 s)..."
     try { Wait-Http $t1.Url 180 } catch { Write-Host "Public link is slow to resolve; it usually starts working within a few minutes." -ForegroundColor Yellow }
 
     Write-Host ""
-    Write-Host "  Pip is live for the judges" -ForegroundColor Green
+    Write-Host "  Jia is live for the judges" -ForegroundColor Green
     Write-Host "  Link:      $($t1.Url)"
-    if (-not $NoClassroom) { Write-Host "  Classroom: $($env:OPENMAIC_PUBLIC_URL)  (Pip links to it; same passcode)" }
     Write-Host "  Passcode:  the DEMO_PASSCODE in .env"
     Write-Host "  Logs:      $Logs"
     Write-Host "  Keep this window open and the laptop on power + Wi-Fi. Ctrl+C stops everything."

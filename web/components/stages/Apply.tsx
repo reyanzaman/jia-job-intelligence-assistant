@@ -17,7 +17,7 @@ import s from "./Apply.module.css";
 
 const LANES: { title: string; statuses: AppStatus[] }[] = [
   { title: "Draft", statuses: ["draft", "failed"] },
-  { title: "Pip is filling", statuses: ["filling"] },
+  { title: "Jia is filling", statuses: ["filling"] },
   { title: "Your turn", statuses: ["awaiting_approval", "manual"] },
   { title: "Sent", statuses: ["submitted", "interview", "offer", "rejected"] },
 ];
@@ -73,7 +73,7 @@ function EmailDraft({ id, app }: { id: string; app: Application }) {
         <span className={s.badge}><Icon name="mail" size={24} /></span>
         <div>
           <h3 id={`mail-${id}`}>This job takes applications by email</h3>
-          <p>Send it to <b>{e.to}</b> from your own email. Pip drafts it; you attach your CV and press send.</p>
+          <p>Send it to <b>{e.to}</b> from your own email. Jia drafts it; you attach your CV and press send.</p>
         </div>
       </div>
       {!e.drafted ? (
@@ -125,11 +125,11 @@ function LiveView({ app, company }: { app: Application; company: string }) {
   return (
     <div className="stack" style={{ gap: 8 }}>
       <div className={s.live}>
-        {shot ? <img src={fileUrl(shot)} alt={`${running ? "Live view" : "Last frame"} of the ${company} site in Pip's browser`} />
+        {shot ? <img src={fileUrl(shot)} alt={`${running ? "Live view" : "Last frame"} of the ${company} site in Jia's browser`} />
           : <div className={s.placeholder}><span className="spin" aria-hidden />Starting the browser…</div>}
         <span className={s.tag}>{running ? <><span className={s.dot} aria-hidden />Live</> : "Last frame"}</span>
       </div>
-      {app.log?.length > 0 && <ol className="log" aria-live="polite" aria-label="What Pip did">{app.log.map((l, i) => <li key={i}>{l}</li>)}</ol>}
+      {app.log?.length > 0 && <ol className="log" aria-live="polite" aria-label="What Jia did">{app.log.map((l, i) => <li key={i}>{l}</li>)}</ol>}
     </div>
   );
 }
@@ -188,7 +188,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
           <motion.div initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className={`${s.turn} ${s.ok}`}>
             <div className={s.turnHead}>
               <span className={s.badge}><Icon name="check" size={24} /></span>
-              <div><h3>Pip filled the form and stopped</h3><p>Check the frame below. Nothing is sent until you approve.</p></div>
+              <div><h3>Jia filled the form and stopped</h3><p>Check the frame below. Nothing is sent until you approve.</p></div>
             </div>
             <div className={s.actions}>
               <Button variant="go" size="lg" onClick={() => setConfirm(true)}><Icon name="check" />Approve &amp; submit</Button>
@@ -207,7 +207,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
             <span className={s.badge}><Icon name="send" size={24} /></span>
             <div>
               <h3>{app.stop ? "This listing doesn't support auto-fill" : isEmail ? "Your turn to send it" : "Your turn to apply"}</h3>
-              <p>{app.stop ? "Fill it in yourself using the answers Pip prepared." : isEmail ? "Send the email from your own inbox, then tell Pip." : "Open the listing, paste from your pack, and press submit yourself."}</p>
+              <p>{app.stop ? "Fill it in yourself using the answers Jia prepared." : isEmail ? "Send the email from your own inbox, then tell Jia." : "Open the listing, paste from your pack, and press submit yourself."}</p>
             </div>
           </div>
           <div className={s.actions}>
@@ -289,7 +289,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
 
       <Sheet open={confirm} onClose={() => setConfirm(false)} title={`Submit to ${job.company}?`}>
         <div className="stack">
-          <p className="sub">Pip will press the final submit button on the {job.company} form for <b>{job.title}</b>. This sends your application and can&apos;t be undone.</p>
+          <p className="sub">Jia will press the final submit button on the {job.company} form for <b>{job.title}</b>. This sends your application and can&apos;t be undone.</p>
           <div className="row">
             <Button variant="go" size="lg" onClick={async () => { setConfirm(false); setErr(""); await act(() => api.applySubmit(id), { onError: (m) => setErr(`Not submitted. ${m}`) }); }}>Yes, submit to {job.company}</Button>
             <Button size="lg" onClick={() => setConfirm(false)}>Cancel</Button>
@@ -312,7 +312,7 @@ export function Apply() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 8 · Apply" title="Send it, on your terms"
-        lead="A tailored pack for each job. Pip can fill the form, and always stops before submit." art={<LanesArt />} />
+        lead="A tailored pack for each job. Jia can fill the form, and always stops before submit." art={<LanesArt />} />
       {notReady.has("/api/v2/apply/prepare") ? <ComingOnline what="Applications" /> : (
         targets.length > 0 && (
           <div className="card row spread">

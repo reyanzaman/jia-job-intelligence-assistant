@@ -1,4 +1,4 @@
-"""Builds submission/Pip_Proposal.docx. Run with the project venv: python proposal.py <out.docx>"""
+"""Builds submission/JIA_Proposal.docx. Run with the project venv: python submission/make_proposal.py submission/JIA_Proposal.docx"""
 import sys
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT
@@ -66,9 +66,10 @@ def placeholder(text):
 for _ in range(6):
     d.add_paragraph()
 p("XMUM AI Agent Innovation Competition 2026 · Theme: Education", color=ACC, size=11)
-d.add_paragraph("Pip, your Personal Internship Pilot", style="Title")
-p("An AI placement coach that finds the internships a student can win today, shows the one project that opens the most "
-  "new ones, prepares every application, and coaches them through to the offer. The student presses submit.", size=13, color=MUTED)
+d.add_paragraph("JIA: Job Intelligence Assistant", style="Title")
+p("The AI agent that takes a student from CV to job offer, end to end. JIA (said “Jee-ah”) finds the jobs a student can win "
+  "today, closes their skill gaps with a classroom and a portfolio project, prepares every application and rehearses the "
+  "interview against AI rivals. The student presses submit.", size=13, color=MUTED)
 for _ in range(8):
     d.add_paragraph()
 placeholder("[Team name] · [Member names, programme, year] · [Team leader]")
@@ -76,132 +77,120 @@ placeholder("Prototype: [hosted demo link] · passcode [____]")
 d.add_page_break()
 
 # ---------------------------------------------------------------- 1
-d.add_heading("1. Summary", 1)
-p("Every XMUM undergraduate must complete an internship, but finding one is a guessing game. Students apply to listings "
-  "they are not qualified for, do not know which skill would make the biggest difference, and send CVs that hiring "
-  "software cannot read. Pip is an AI agent that turns a one-minute brief into a full placement plan:")
-bullets([("Reads the student's CV, ", "including a phone photo, and shows the evidence for every skill it found."),
-         ("Searches live Malaysian listings ", "from Google Jobs within the distance the student can travel."),
-         ("Runs the Unlock engine: ", "which single portfolio project would make the student qualified for the most extra roles, counted on real listings."),
-         ("Prepares the top applications: ", "a tailored CV that hiring software can read, a cover letter, and a readability check. It never invents a skill."),
-         ("Keeps working without being asked: ", "it plans the project and writes an interview cheat sheet while the student reads the results."),
-         ("Coaches to the offer: ", "scored mock interviews, then what happens after an offer and the university placement forms.")])
-p("The student stays in control. Pip prepares; the student checks the skills before any search runs, and presses submit "
-  "on every application themselves.")
+d.add_heading("1. Project concept", 1)
+p("JIA is one AI agent for the whole job hunt: internships, graduate roles and part-time jobs. Instead of five tools that never "
+  "talk to each other (a job board, a CV builder, a course site, interview tips and a spreadsheet of applications), the student "
+  "gives JIA a CV once, and JIA plans and does each next step with them:")
+bullets([("Read the CV: ", "a photo, PDF or Word file, with the evidence behind every skill shown for the student to confirm."),
+         ("Find real jobs: ", "today's listings near the campus or anywhere in the world, each with a skill-fit score and a real-chance score."),
+         ("Find the gaps: ", "a skill analysis against each job, and an optional skill check exam that tests what the CV claims."),
+         ("Close the gaps: ", "a classroom with an AI counsellor and AI classmates, and the one portfolio project that unlocks the most jobs."),
+         ("Interview and apply: ", "a tailored CV, a competitive panel interview against AI rival candidates, and ready applications.")])
+p("Three principles run through every screen: the AI writes the words, code computes the facts, and the student stays in "
+  "control (they confirm their skills and press every submit).")
 
 # ---------------------------------------------------------------- 2
-d.add_heading("2. The problem", 1)
-p("Three questions every student asks, which no job board answers:")
+d.add_heading("2. Problem statement", 1)
+p("72% of Malaysian employers say graduates are unprepared for work (TalentCorp 2025 survey, via Bernama), and graduates of "
+  "private universities such as XMUM were employed at 87.2%, below the national rate of 92.5% (MOHE Graduate Tracer Study 2024). "
+  "Students face four questions that no job board answers:")
 bullets(["Which of these listings can I actually get, right now?",
-         "What is the one thing I should build next to qualify for more of them?",
-         "Will my CV even get through the company's hiring software, and how do I get through their interview?"])
-p("Job boards show everything and rank nothing against the student. Generic AI chatbots answer from general knowledge, "
-  "not from today's listings near the student, and they readily write skills into a CV that the student does not have.")
-placeholder("[Add evidence: student survey results (n = __), a quote from a student, and the XMUM Career Centre interview, "
-            "e.g. how many students are still searching close to their internship deadline.]")
+         "Which one skill or project would open the most doors?",
+         "Will the company's hiring software even read my CV?",
+         "How do I stand out in an interview against other candidates?"])
+p("Job boards show everything and rank nothing against the student. Generic AI chatbots answer from general knowledge, not from "
+  "today's listings near the student, and readily write skills into a CV that the student does not have.")
+placeholder("[Add evidence: student survey results (n = __), a quote from a student, and the XMUM Career Centre interview.]")
 
 # ---------------------------------------------------------------- 3
-d.add_heading("3. Meet Aina: what Pip does", 1)
-p("Aina is a fictional second-year student. Every number below comes from a real run of the prototype on live listings.")
-table([["Step", "What Aina does", "What Pip does"],
-       ["Brief", "Drops in a phone photo of her CV and how far she can travel. Leaves the role blank.",
-        "Reads the photo with OCR, lists each skill with its evidence, and picks the internship type where she already qualifies most: "
-        "“I picked Data analyst: you already qualify for 3 of 19 nearby Data analyst roles.”"],
-       ["Check", "Removes one skill Pip got wrong.", "The search tools stay locked in code until this click."],
-       ["Match", "Reads one screen.", "Fetches today's listings from Google Jobs, keeps those in her radius, and ranks them by fit, showing what each one is missing."],
-       ["Unlock", "Sees one recommended project.", "Counts which project opens the most extra roles: 3 qualified today, 15 after one project."],
-       ["Apply", "Reviews three ready applications and sends them herself.",
-        "Writes a tailored CV (DOCX and PDF) and a cover letter for each top match, then checks the CV the way hiring software reads it (ATS score 92 to 100)."],
-       ["Practise", "Answers mock interview questions.", "Already made an interview cheat sheet before she asked; scores each answer and coaches her."],
-       ["Offer", "Asks what happens next.", "Explains the offer letter, the university placement forms and, for international students, the work permit."]],
-      widths=[2.2, 5.5, 8.8])
+d.add_heading("3. Proposed solution: what JIA does", 1)
+p("Aina is a fictional student. This is her journey through the nine features, in order.")
+table([["#", "Feature", "What JIA does"],
+       ["1", "Reads any CV", "Reads a photo (OCR), PDF or Word CV, lists each skill with its evidence, and waits for Aina to confirm. Search stays locked in code until she does."],
+       ["2", "Live job matching", "Fetches today's listings (Google Jobs via JSearch), filters by country with search, and scores each job twice: skill fit, and real chance from posting age, apply route, openings and more. Each score shows its reasons."],
+       ["3", "Skill analysis", "A skill radar against each chosen job, the gaps that matter most, and a callback chance computed in code with official pay floors (MySIP) for context."],
+       ["4", "Skill check exam", "Optional but recommended: about four questions per claimed skill, graded in code, showing which CV claims hold up and her real level in each."],
+       ["5", "Class with AI classmates", "A counsellor teaches her gaps at her level (beginner, intermediate or advanced) while AI classmates ask questions aloud. Each module has a practice lab (a short work scenario with decisions) and a checkpoint, then a graphical report; the course ends with a roundtable debate where she argues a side and gets feedback, and a completion certificate."],
+       ["6", "Projects that unlock jobs", "Counts, on real listings, which single project makes her qualified for the most extra jobs, then writes a project handbook: wireframe, stack, open data sources, milestones, and a “make it yours” section."],
+       ["7", "ATS CV studio", "A CV tailored to each job that never invents a skill, an ATS X-ray of how hiring software reads it, and ATS-safe or designed templates, in PDF and Word."],
+       ["8", "Competitive panel interview", "A voiced panel for a real company against AI rival candidates from local universities, who hesitate and slip like real peers. Ranked on content (55%), delivery (30%) and composure (15%)."],
+       ["9", "Apply on your terms", "Ready answers, form auto-fill where a site allows it, a clear manual-fill guide where it doesn't, and an email draft for listings that ask for applications by email. Aina presses submit."]],
+      widths=[0.8, 3.6, 12.0])
 
 # ---------------------------------------------------------------- 4
 d.add_heading("4. What is new", 1)
 d.add_heading("The Unlock engine", 2)
-p("Pip does not just say “learn SQL”. It counts, on today's real listings near the student, how many more roles each portfolio "
-  "project would make them qualified for, and recommends the one that opens the most, with a plan to build it in a few weekends. "
-  "This is plain counting in code (a greedy set cover), not an AI guess, so every number can be checked.")
+p("JIA does not just say “learn SQL”. It counts, on today's real listings, how many more jobs each portfolio project would make the "
+  "student qualified for, and recommends the one that opens the most. This is plain counting in code (a greedy set cover), so every "
+  "number can be checked.")
+d.add_heading("A classroom and an interview room with AI peers", 2)
+p("Students learn with an AI counsellor and AI classmates, and rehearse against AI rival candidates whose performance is drawn in code: "
+  "strong, average or weak answers, fillers, pauses, even forgetting a figure. The student sees where they rank and why.")
 d.add_heading("It never invents", 2)
-p("Every line on a generated CV must trace back to evidence from the student's own CV, typed answers or GitHub. A guard in code "
-  "removes any line that claims an unproven skill, and cover letters may only mention a missing skill as something the student is learning.")
+p("Every line on a generated CV must trace back to the student's own CV, typed answers or GitHub. A guard in code removes any line that "
+  "claims an unproven skill. Chances, fits, unlock counts and grades are computed in code, never guessed by the AI.")
 d.add_heading("The student stays in control", 2)
-p("Pip cannot search until the student has confirmed the skills it found, and it can never submit an application. Job listings are "
-  "treated as untrusted text, so a listing that contains instructions aimed at the AI cannot change what Pip does.")
-d.add_heading("A coach, not a chatbot", 2)
-p("Pip does the next useful thing without waiting to be asked: it picks the role when the student is unsure, plans the project and "
-  "writes an interview cheat sheet while they read, and reacts when they send their applications. Answers arrive as one designed view "
-  "(timelines, checklists, score meters) instead of walls of text, and Pip speaks them in a natural voice.")
-d.add_heading("Live data", 2)
-p("Listings come from Google Jobs through the JSearch API, which gathers Hiredly, JobStreet, LinkedIn and other Malaysian boards. "
-  "When a student starts a search, Pip fetches that day's listings for their role in the background while they check their skills, "
-  "so it adds no waiting. If the live service is unavailable, Pip falls back to stored listings and says so on screen.")
+p("JIA cannot search until the student confirms the skills it found, and it can never submit an application or send an email. Job "
+  "listings are treated as untrusted text, so a listing with instructions aimed at the AI cannot change what JIA does.")
 
 # ---------------------------------------------------------------- 5
 d.add_heading("5. How it works", 1)
-p("Pip is split so that the AI does what it is good at and code does what must be exact:")
 table([["Done by code (exact, testable)", "Done by the AI model (language)"],
-       ["Reading the CV (PDF, Word, OCR of photos)", "Writing the tailored CV text and cover letters"],
-       ["Skill extraction with evidence", "Explaining results in a friendly, spoken summary"],
-       ["Commute radius, role matching and ranking", "Choosing tools for open questions"],
-       ["The Unlock engine", "Mock interview questions, scoring and coaching"],
-       ["The no-invention guard and the ATS readability check", "Project plans and interview cheat sheets"],
-       ["The confirmation lock, the spending cap and scam checks", "Building answer views from a fixed set of safe components"]],
+       ["Reading the CV (PDF, Word, OCR of photos)", "Tailored CV text, cover letters and email drafts"],
+       ["Skill extraction with evidence", "Course slides, narration and project handbooks"],
+       ["Skill fit, real chance and the Unlock engine", "Interview panel questions and rival answers"],
+       ["Grading quizzes, checkpoints and the skill exam", "Explaining results in a friendly voice"],
+       ["Interview scoring weights and rival performance draws", "Choosing tools for open questions"],
+       ["The no-invention guard, the confirmation lock and spend caps", "Building answer views from a fixed set of safe components"]],
       widths=[8.2, 8.2])
-p("Stack: Python, FastAPI and a single web page. Model: Gemini 3.8 Flash, with automatic fallback to Gemini 3.5 Flash-Lite and a "
-  "backup key when the service is busy. Switching to another provider (OpenAI, DeepSeek, OpenRouter) is one line of configuration. "
-  "Voice: Gemini text-to-speech with caching, falling back to the browser's own voice.")
 
 # ---------------------------------------------------------------- 6
-d.add_heading("6. How we tested it", 1)
-p("All test students are fictional. Results from the live evaluation (tests/eval_live.py) on 2 December 2026:")
-table([["Student", "Role", "Qualified today → after 1 project", "Skills invented on CV", "ATS score (lowest)", "Cost (US$)", "Time"],
-       ["Aina (two-column PDF CV)", "Data analyst", "3 → 15", "0", "100", "0.018", "24 s"],
-       ["Aina (phone photo of CV)", "Software / Backend", "2 → 6", "0", "100", "0.016", "18 s"],
-       ["Mei (no CV, typed skills)", "Marketing", "2 → 11", "0", "92", "0.012", "15 s"]],
-      widths=[3.6, 2.6, 2.8, 2.0, 1.9, 1.7, 1.4])
-bullets([("Browser tests: ", "an automated suite clicks through the real app in Microsoft Edge across six scenarios (sample student, typed skills, "
-          "blank role, follow-up questions, mock interview, errors). Every check passes."),
-         ("Offline checks: ", "skill extraction, scam rules, radius and role filters, ranking, the Unlock engine, the no-invention guard, "
-          "CV rendering and readability, OCR of a photographed CV, the live-refresh cache, and recovery after an AI service failure."),
-         ("Safety: ", "in every run the search stayed locked until the student confirmed, every number Pip said aloud matched the real results, "
-          "and no cover letter claimed a missing skill.")])
-placeholder("[Add: user test with __ XMUM students (usability score, quotes, what we changed).]")
+d.add_heading("6. Platform", 1)
+bullets([("Web app: ", "runs in any modern browser on a laptop or phone, in light or dark mode, with nothing to install."),
+         ("Architecture: ", "a Next.js 16 and React 19 front end talks to a Python 3.12 FastAPI agent server; CopilotKit and the AG-UI "
+          "protocol carry the agent's live steps to the page. Listings are stored in SQLite."),
+         ("Hosting: ", "served from the team laptop through Cloudflare Tunnel and locked with a passcode for judges. A Docker image runs "
+          "the same app on any server."),
+         ("Cost and safety: ", "AI spending is capped per session and in total, in code. All demo students are fictional.")])
 
 # ---------------------------------------------------------------- 7
-d.add_heading("7. Responsible AI and data", 1)
-bullets([("No personal data in this project: ", "all demo students are fictional; the sample CV is generated."),
-         ("Student data: ", "CVs are processed for the session only (PDPA 2010). LinkedIn is never scraped; students upload their own LinkedIn PDF."),
-         ("Public listings only, ", "with automatic scam checks (registration fees, WhatsApp-only contact, unrealistic pay)."),
-         ("Untrusted text: ", "listing and web page text is passed to the AI as data, never as instructions."),
-         ("Human in control: ", "the student confirms their skills before any search and submits every application."),
-         ("Cost control: ", "a hard spending cap per session and in total, enforced in code.")])
+d.add_heading("7. How we tested it", 1)
+bullets([("Offline test suites: ", "ten suites check CV reading and OCR, skill extraction, scam rules, both job scores and that they rank "
+          "differently, the Unlock engine, the no-invention guard, courses and levels, project handbooks, the skill exam's grading, "
+          "interview delivery scoring, auto-fill walls and email-apply detection. All pass."),
+         ("Browser tests: ", "Playwright clicks through the real app; the full journey was also run by hand with a fictional student."),
+         ("First prototype evaluation (2 Dec 2026): ", "three fictional students; 0 invented skills on any CV; lowest ATS score 92; "
+          "US$0.012 to 0.018 of AI per full mission.")])
+placeholder("[Add: user test with __ XMUM students (usability score, quotes, what we changed).]")
 
 # ---------------------------------------------------------------- 8
-d.add_heading("8. Impact and scale", 1)
-bullets([("Cost: ", "a full search, three applications and a spoken summary cost US$0.012 to 0.018 in AI fees, under 10 sen per student."),
-         ("For students: ", "from a CV photo to three ready applications and a placement plan in under a minute of their time."),
-         ("For the university: ", "the same engine can show a Career Centre which skills a whole cohort is missing for local internships."),
-         ("Scale: ", "works for any Malaysian university and any field the skill list covers: computing, data, design, marketing, finance.")])
-placeholder("[Add: XMUM Career Centre pilot in [semester], if agreed.]")
+d.add_heading("8. Responsible AI and data", 1)
+bullets([("No personal data in this project: ", "all demo students are fictional; sample CVs are generated."),
+         ("Student data: ", "CVs are processed for the session only (PDPA 2010). LinkedIn is never scraped; students upload their own PDF."),
+         ("Public listings only, ", "with automatic scam checks (registration fees, WhatsApp-only contact, unrealistic pay)."),
+         ("Untrusted text: ", "listing and web page text is passed to the AI as data, never as instructions."),
+         ("Human in control: ", "the student confirms their skills, submits every application and sends every email themself."),
+         ("Cost control: ", "a hard spending cap per session and in total, enforced in code.")])
 
 # ---------------------------------------------------------------- 9
-d.add_heading("9. What's next", 1)
-bullets(["Pilot with the XMUM Career Centre and one cohort of students.",
-         "Malay and Mandarin conversations (the model already supports both).",
-         "An application tracker with reminders to follow up when a company has not replied.",
-         "A cohort skills dashboard for the Career Centre."])
+d.add_heading("9. Impact and what's next", 1)
+bullets([("For students: ", "from a CV photo to ready applications, a learning plan and interview practice in one place."),
+         ("For the university: ", "the same engine can show a Career Centre which skills a whole cohort is missing for local jobs."),
+         ("Next: ", "a pilot with the XMUM Career Centre, Malay and Mandarin conversations, and an application tracker with follow-up reminders.")])
+placeholder("[Add: XMUM Career Centre pilot in [semester], if agreed.]")
 
 # ---------------------------------------------------------------- 10
 d.add_heading("10. Tools and platforms used", 1)
 table([["Purpose", "Tool"],
-       ["AI model", "Google Gemini 3.8 Flash and Gemini 3.5 Flash-Lite (Google AI Studio)"],
-       ["Voice", "Gemini text-to-speech; Web Speech API for voice input and fallback voice"],
-       ["Job listings", "JSearch by OpenWebNinja (Google Jobs); Greenhouse public job boards; GitHub public API"],
+       ["AI models", "OpenAI gpt-6-luna, with gpt-5.6-luna as fallback; gpt-4o-mini-tts voices; gpt-image-2 for illustrated avatars"],
+       ["Job listings and data", "JSearch by OpenWebNinja (Google Jobs); Greenhouse public job boards; GitHub public API; SQLite"],
        ["CV reading and writing", "Tesseract OCR, PyMuPDF, python-docx"],
-       ["App", "Python, FastAPI, SQLite, HTML/CSS/JavaScript"],
-       ["Testing", "Playwright (browser tests)"],
-       ["Development help", "Claude Code (Anthropic) was used as a coding assistant"]],
+       ["Agent and app", "Python 3.12, FastAPI; Next.js 16, React 19, CopilotKit and the AG-UI protocol; Web Speech API for voice input"],
+       ["Classroom", "Our own course engine: slides, AI classmates, practice labs and a debate, all generated and graded by our code on the OpenAI models above"],
+       ["Platform and hosting", "Web browser (desktop and mobile); Docker; Cloudflare Tunnel from the team laptop"],
+       ["Testing", "Playwright; our own offline test suites"],
+       ["Development", "Claude Code (Anthropic), running Claude Opus, was used to develop JIA: it helped write and test the code, the "
+        "slides and this proposal. The team designed the product, made every decision and reviewed each change."]],
       widths=[4.2, 12.2])
 
 d.save(sys.argv[1])

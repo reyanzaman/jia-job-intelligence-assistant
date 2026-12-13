@@ -146,14 +146,14 @@ def mission(id: str = Form(...), role: str = Form(""), location: str = Form(...)
         live.update(state="error" if r.get("error") else "done", summary=r.get("error") or
                     f"Found {', '.join(r['skills_found'][:6]) or 'no known skills'}")
     if not p["skills"]:
-        raise HTTPException(400, "Pip couldn't find any skills. Add a CV, or type a few skills you've used.")
+        raise HTTPException(400, "Jia couldn't find any skills. Add a CV, or type a few skills you've used.")
     picked = None
-    if not p["target_role"]:  # left blank: Pip picks the type where the student already qualifies most
+    if not p["target_role"]:  # left blank: Jia picks the type where the student already qualifies most
         picked = agent.pick_role(S)
         if not picked["role"]:
-            raise HTTPException(400, "Pip couldn't pick an internship type from your skills. Please choose one.")
+            raise HTTPException(400, "Jia couldn't pick an internship type from your skills. Please choose one.")
         p["target_role"] = picked["role"]
-    S.pop("fresh", None)  # fetch today's listings while the student checks the skills Pip found
+    S.pop("fresh", None)  # fetch today's listings while the student checks the skills Jia found
     S["refresher"] = threading.Thread(target=agent.refresh_live, args=(S,), daemon=True)
     S["refresher"].start()
     return {"skills": [{"skill": agent.nice(k), "key": k, "evidence": v} for k, v in sorted(p["skills"].items())],
@@ -183,7 +183,7 @@ def launch(l: Launch, x_passcode: str | None = Header(None)):
 
 @app.post("/api/followup")
 def followup(l: Launch, x_passcode: str | None = Header(None)):
-    """Step 3, unasked: right after the mission Pip prepares the project plan and an interview cheat sheet."""
+    """Step 3, unasked: right after the mission Jia prepares the project plan and an interview cheat sheet."""
     S = _session(l.id, x_passcode)
     if not S["profile"]["confirmed"] or not S.get("next"):
         return {"reply": "", "trace": [], "cards": [], "state": agent.state(S)}
@@ -250,7 +250,7 @@ def info():
 
 from . import v2  # noqa: E402  (after _session/_save_upload, which v2 imports lazily)
 app.include_router(v2.router)
-from . import agui  # noqa: E402  AG-UI endpoint for CopilotKit (Ask Pip chat)
+from . import agui  # noqa: E402  AG-UI endpoint for CopilotKit (Ask Jia chat)
 app.include_router(agui.router)
 from . import arena  # noqa: E402  competitive interview
 app.include_router(arena.router)
@@ -267,7 +267,7 @@ DEMO = Path(__file__).resolve().parent.parent / "demo"
 
 @app.get("/demo/{name}")
 def demo_file(name: str):
-    """The fictional sample CVs, so judges can try Pip without uploading anyone's real data."""
+    """The fictional sample CVs, so judges can try Jia without uploading anyone's real data."""
     f = DEMO / name
     if f.parent != DEMO or f.suffix.lower() not in {".pdf", ".png"} or not f.is_file():
         raise HTTPException(404)

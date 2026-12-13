@@ -1,4 +1,4 @@
-// Voice in (Web Speech API, Chrome/Edge) and out (Pip's /api/tts, falling back to the device voice).
+// Voice in (Web Speech API, Chrome/Edge) and out (Jia's /api/tts, falling back to the device voice).
 import { api } from "./api";
 
 type Rec = { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void;

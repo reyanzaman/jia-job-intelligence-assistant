@@ -1,5 +1,5 @@
 """Run: .venv\\Scripts\\python -m tests.test_xray   (plain asserts, offline: no network, no AI calls)
-The ATS X-ray: a two-column PDF scores lower than Pip's one-column render of the same content, and the route
+The ATS X-ray: a two-column PDF scores lower than Jia's one-column render of the same content, and the route
 handles a missing original, a typed-only profile and a photo."""
 import shutil
 import tempfile
@@ -15,7 +15,7 @@ DEMO = Path(__file__).resolve().parent.parent / "demo"
 TWO_COL = DEMO / "aina_demo_cv_two_column.pdf"
 SKILLS = {"python", "sql", "tableau"}
 
-# Pip's one-column CV with the same (fictional) content as the two-column demo
+# Jia's one-column CV with the same (fictional) content as the two-column demo
 R = validate({"basics": {"name": "Aina Rahman", "label": "Software Engineering student, Year 2", "email": "aina.demo@example.com",
                          "phone": "+60 12-000 0000", "location": {"city": "Sepang, Selangor"}},
               "education": [{"institution": "Xiamen University Malaysia", "studyType": "BSc (Hons)", "area": "Software Engineering",
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as d:
     after = xray_detail(Path(d) / files["pdf"], SKILLS)
 before = xray_detail(TWO_COL, SKILLS)
 
-# --- the two-column original reads garbled; Pip's CV reads clean
+# --- the two-column original reads garbled; Jia's CV reads clean
 assert before["layout"]["columns"] and before["order"] == "across" and before["layout"]["merged"] >= 5, before["layout"]
 assert any(l["mixed"] and l["seams"] for l in before["lines"])
 assert any(s[2] == "lost" for l in before["lines"] for s in l["spans"])               # a heading glued to the other column
@@ -64,7 +64,7 @@ S["v2"] = {"stage": "cv", "prefs": {}, "jobs": [], "selected": [jid] if jid else
            "projects": [], "applications": {}, "interview": {}, "course": {"status": "idle"}}
 sid = S["id"]
 try:
-    # no CV at all: Pip's side only, and the reason
+    # no CV at all: Jia's side only, and the reason
     x = c.get(f"/api/v2/resume/xray?id={sid}").json()
     assert x["before"] is None and "didn't upload" in x["before_reason"] and x["after"]["score"] > 0 and x["delta"] is None, x
     assert (x["job"] or {}).get("id", "") == jid

@@ -74,10 +74,10 @@ except ValueError:
 
 # --- evidence upgrades: a checkpoint replaces "you listed it" but never real CV/repo evidence
 S = {"profile": {"skills": {"sql": "you listed it", "python": "CV: Python scripts"}}}
-prove(S, "SQL", "Pip course checkpoint (score 80)")
-prove(S, "Python", "Pip course checkpoint (score 90)")
+prove(S, "SQL", "Jia course checkpoint (score 80)")
+prove(S, "Python", "Jia course checkpoint (score 90)")
 prove(S, "Power BI", "Published project https://github.com/aina/dash")
-assert S["profile"]["skills"] == {"sql": "Pip course checkpoint (score 80)", "python": "CV: Python scripts",
+assert S["profile"]["skills"] == {"sql": "Jia course checkpoint (score 80)", "python": "CV: Python scripts",
                                   "power bi": "Published project https://github.com/aina/dash"}
 
 # --- project starter: scaffolding only (README plan, folders, stubs with TODOs), never solution code
@@ -184,33 +184,12 @@ if sync_playwright:
             assert "Submit application" in logs[-1]
             b.close()
 
-# --- classroom: the OpenMAIC login works with a Secure access cookie over http (the live "Start my course" bug)
-import os  # noqa: E402
-
-import httpx  # noqa: E402
-
+# --- classroom: the cast; auto-fill's browser errors; projects
 from unlockd import classroom  # noqa: E402
 from unlockd.apply import FIX_BROWSER, fill_error  # noqa: E402
 from unlockd.skills import PROJECTS  # noqa: E402
 from unlockd.v2 import project_for  # noqa: E402
 
-seen = []
-
-
-def _om(req):
-    seen.append((req.url.path, req.headers.get("cookie")))
-    if req.url.path == "/api/access-code/verify":
-        return httpx.Response(200, json={"success": True},
-                              headers={"set-cookie": "openmaic_access=tok; Path=/; HttpOnly; Secure; SameSite=lax"})
-    return httpx.Response(200 if req.headers.get("cookie") == "openmaic_access=tok" else 401, json={"agents": []})
-
-
-os.environ["OPENMAIC_ACCESS_CODE"] = "test-code"
-with httpx.Client(base_url="http://localhost:3100", transport=httpx.MockTransport(_om)) as c:  # entered first, as _openmaic does
-    classroom._login(c)
-    ids = classroom._ensure_agents(c, {"maya": "Siti", "arif": "Wei Jie", "lin": "Priya", "sam": "Hafiz"})
-assert len(ids) == 4 and all(i.startswith("pip-c") for i in ids) and seen[-1][1] == "openmaic_access=tok", seen
-del os.environ["OPENMAIC_ACCESS_CODE"]
 S = {"v2": {"prefs": {"location": {"label": "Sepang, Selangor, Malaysia", "country": "Malaysia"}}}, "profile": {}}
 cast, ppl = classroom.pick_cast(S)  # more cast checks: tests/test_people.py
 assert set(cast) == {"maya", "arif", "lin", "sam"} and len(set(cast.values())) == 4 and all(ppl[k]["name"] == n for k, n in cast.items())

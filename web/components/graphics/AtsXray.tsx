@@ -108,7 +108,7 @@ function Pane({ side, title, after, play, step }: { side: XraySide; title: strin
       {side.note && <p className="tiny xr-note"><Icon name="info" size={13} />{side.note}</p>}
       {side.ocr && (
         <div className="xr-ocr">
-          <Button size="sm" variant="ghost" aria-expanded={ocr} onClick={() => setOcr((v) => !v)}><Icon name={ocr ? "up" : "down"} size={14} />{ocr ? "Hide" : "Show"} what Pip&apos;s OCR recovered</Button>
+          <Button size="sm" variant="ghost" aria-expanded={ocr} onClick={() => setOcr((v) => !v)}><Icon name={ocr ? "up" : "down"} size={14} />{ocr ? "Hide" : "Show"} what Jia&apos;s OCR recovered</Button>
           {ocr && <pre className="xr-ocr-text">{side.ocr}</pre>}
         </div>
       )}
@@ -116,7 +116,7 @@ function Pane({ side, title, after, play, step }: { side: XraySide; title: strin
   );
 }
 
-/** "How a hiring system reads your CV": the student's upload vs Pip's CV, parsed alike by Pip's code (no AI). */
+/** "How a hiring system reads your CV": the student's upload vs Jia's CV, parsed alike by Jia's code (no AI). */
 export function AtsXrayPanel({ jobs, job, refresh }: { jobs: { id: string; title: string; company: string }[]; job: string; refresh: number }) {
   const [x, setX] = useState<AtsXray | null>(null);
   const [err, setErr] = useState("");
@@ -138,7 +138,7 @@ export function AtsXrayPanel({ jobs, job, refresh }: { jobs: { id: string; title
       setBusy(true); setErr("");
       getXray(pick)
         .then((r) => { if (!live) return; setX(r); if (!pick && r.job) setPick(r.job.id); })
-        .catch((e) => { if (!live) return; if (e instanceof NotReadyError) setGone(true); else setErr(e instanceof ApiError ? e.message : "Pip's server didn't answer."); })
+        .catch((e) => { if (!live) return; if (e instanceof NotReadyError) setGone(true); else setErr(e instanceof ApiError ? e.message : "Jia's server didn't answer."); })
         .finally(() => { if (live) setBusy(false); });
     }, first.current !== pick ? 0 : 1200); // after edits, wait for the auto-save to settle; a new job answers at once
     first.current = pick;
@@ -163,7 +163,7 @@ export function AtsXrayPanel({ jobs, job, refresh }: { jobs: { id: string; title
       <div className="row spread xr-top">
         <div className="stack" style={{ gap: 2 }}>
           <h2 id="xr-h" className="card-title" style={{ margin: 0 }}><Icon name="sparkle" />How a hiring system reads your CV</h2>
-          <p className="small" style={{ margin: 0 }}>Pip parses both files the way an applicant tracking system (ATS) does. Every point is computed by code, not guessed by AI.</p>
+          <p className="small" style={{ margin: 0 }}>Jia parses both files the way an applicant tracking system (ATS) does. Every point is computed by code, not guessed by AI.</p>
         </div>
         <div className="row tight xr-tools">
           {jobs.length > 0 && (
@@ -194,13 +194,13 @@ export function AtsXrayPanel({ jobs, job, refresh }: { jobs: { id: string; title
                 </div>
               </>
             )}
-            <div className="xr-side"><Ring score={x.after.score} play={done} /><span className="small">Pip&apos;s CV</span></div>
+            <div className="xr-side"><Ring score={x.after.score} play={done} /><span className="small">Jia&apos;s CV</span></div>
             {!x.before && <p className="small xr-reason"><Icon name="info" size={14} />{x.before_reason}</p>}
           </div>
 
           <div className={`xr-panes${x.before ? "" : " solo"}`}>
             {x.before && <Pane side={x.before} title="Your original upload" play={play} step={step} />}
-            <Pane side={x.after} title="Pip's new CV" after play={play} step={step} />
+            <Pane side={x.after} title="Jia's new CV" after play={play} step={step} />
           </div>
 
           <ul className="xr-legend tiny" aria-label="Highlight key">

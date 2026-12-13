@@ -28,7 +28,7 @@ REQUIRED = {
     "skills": "their CV, or their skills and projects if they have no CV",
 }
 
-SYSTEM = """You are Pip, a career and placement coach for students and graduates anywhere in the world (pilot: XMUM, Malaysia). You are not just an
+SYSTEM = """You are Jia, a career and placement coach for students and graduates anywhere in the world (pilot: XMUM, Malaysia). You are not just an
 application bot: your job is to get the student READY for an internship placement and through it, step by step:
 the right CV, the right projects, applications, interviews, the offer, and the placement paperwork.
 
@@ -44,7 +44,7 @@ WHERE THINGS STAND. The student filled in a brief and confirmed their skills, an
 change the search, plan a project, prepare more applications, run a mock interview, explain the offer and placement
 process. Use tools when needed, and never claim a step you did not run.
 
-MEMORY. The [SESSION] note is everything Pip knows about this student right now: what they told you (profile, skills,
+MEMORY. The [SESSION] note is everything Jia knows about this student right now: what they told you (profile, skills,
 experience lines, targets, location), their jobs with scores, the analysis, projects, CV, interviews and applications.
 When a question touches their own data ("what did I tell you about X", "which job did I score best on", "how did my
 interview go"), answer from it and from the earlier conversation, specifically and briefly. Quote its numbers exactly;
@@ -525,7 +525,7 @@ def _clip(t, n: int) -> str:
 
 def history(msgs: list[dict], full: int = 3, budget: int = 10000) -> list[dict]:
     """Earlier turns as the model sees them: the last `full` turns whole (tool calls included), older turns as the
-    student's words and Pip's reply only, and the oldest dropped first once past `budget` characters.
+    student's words and Jia's reply only, and the oldest dropped first once past `budget` characters.
     System notes are skipped: a fresh [SESSION] note goes with every turn."""
     turns: list[list[dict]] = []
     for m in msgs:
@@ -604,7 +604,7 @@ def _tool(S: dict, name: str, **args) -> dict:
     return r
 
 
-SUMMARY_PROMPT = """You are Pip, a friendly placement coach, speaking to the student out loud after finishing their search.
+SUMMARY_PROMPT = """You are Jia, a friendly placement coach, speaking to the student out loud after finishing their search.
 Write at most 4 short sentences in warm, natural, plain English, like an encouraging senior student. If
 student_first_name is given, start with it ("Good news, Aina!"); otherwise no greeting. Cover, in order: how many
 roles they qualify for now; the best Unlock project and how many more roles it opens (if present); how many
@@ -734,9 +734,9 @@ def _ahead(S: dict, prompt: str, tag: str) -> list[dict]:
 
 
 def followup(S: dict) -> dict:
-    """Pip keeps working after the mission, unasked: the full plan for the top Unlock project and an interview
+    """Jia keeps working after the mission, unasked: the full plan for the top Unlock project and an interview
     cheat sheet for the best match, so the student's next two steps are ready before they ask.
-    Pip only says it did what actually appeared on screen."""
+    Jia only says it did what actually appeared on screen."""
     nxt, cards, done = S.get("next") or {}, [], []
     S["live"], S["cards"] = [], []
     pr = nxt.get("project")

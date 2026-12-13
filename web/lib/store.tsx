@@ -9,15 +9,15 @@ export type Mood = "idle" | "thinking" | "listening" | "speaking";
 export function friendly(e: unknown): string {
   if (e instanceof ApiError) {
     const m = e.message || "";
-    if (e.status === 401) return "Pip needs the demo passcode. Enter it to continue.";
+    if (e.status === 401) return "Jia needs the demo passcode. Enter it to continue.";
     if (e.status === 402) return /session/i.test(m) ? "This session hit its AI spending limit. Press Reset cost in the header, then retry."
       : "The demo's overall AI budget is used up, so AI features are paused.";
     if (e.status === 503 || e.status === 504 || e.status === 429) return "The AI is busy right now. Wait a few seconds and retry.";
-    if (e.status === 502) return m && !/bad gateway/i.test(m) ? m : "A service Pip relies on didn't answer. Please retry.";
-    if (e.status >= 500) return m && !/internal server error/i.test(m) ? m : "Something went wrong on Pip's side. Please retry.";
+    if (e.status === 502) return m && !/bad gateway/i.test(m) ? m : "A service Jia relies on didn't answer. Please retry.";
+    if (e.status >= 500) return m && !/internal server error/i.test(m) ? m : "Something went wrong on Jia's side. Please retry.";
     return m || "Please check the form and try again.";
   }
-  if (e instanceof TypeError) return "Can't reach Pip's server. Check your connection, then retry.";
+  if (e instanceof TypeError) return "Can't reach Jia's server. Check your connection, then retry.";
   return "Something unexpected happened. Please retry.";
 }
 
@@ -37,14 +37,14 @@ interface Ctx {
   setState: (s: PipState) => void;
   notReady: Set<string>;
   pending: boolean;
-  /** Ask Pip's chat to do something (set by the chat panel). */
+  /** Ask Jia's chat to do something (set by the chat panel). */
   ask: (text: string, opts?: { open?: boolean; voice?: boolean }) => void;
   setAsk: (fn: (text: string, opts?: { open?: boolean; voice?: boolean }) => void) => void;
   /** Start over: a brand-new session, an empty store and tab storage (passcode kept), back to the brief. */
   startOver: () => Promise<boolean>;
 }
 
-/** quiet: don't animate Pip. onError: show the message inline instead of the toast (the caller keeps the user's input). */
+/** quiet: don't animate Jia. onError: show the message inline instead of the toast (the caller keeps the user's input). */
 export type ActOpts = { quiet?: boolean; onError?: (msg: string) => void };
 
 const C = createContext<Ctx | null>(null);
@@ -106,7 +106,7 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
       return r;
     } catch (e) {
       if (e instanceof NotReadyError) setNotReady((p) => new Set(p).add(e.route));
-      else if (e instanceof SessionExpiredError) { sid.clear(); await boot(); setError("Your session expired, so Pip started a fresh one."); }
+      else if (e instanceof SessionExpiredError) { sid.clear(); await boot(); setError("Your session expired, so Jia started a fresh one."); }
       else {
         const msg = friendly(e);
         if (e instanceof Error) console.warn("[pip]", e);  // details for the console only, never the screen
@@ -122,9 +122,8 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
   const actRef = useRef(act);
   useEffect(() => { actRef.current = act; }, [act]);
 
-  // Poll while Pip works in the background (search, course, auto-fill).
+  // Poll while Jia works in the background (search, course, auto-fill).
   const live = !!state && (state.busy || state.course?.status === "running" || state.course?.status === "queued" ||
-    state.course?.deep?.status === "running" ||
     Object.values(state.applications ?? {}).some((a) => a.status === "filling"));
   useEffect(() => {
     if (!live) return;

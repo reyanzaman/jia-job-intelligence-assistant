@@ -1,4 +1,4 @@
-"""Pip v2 core: brief -> global search -> pick -> analysis -> apply-now-or-prepare plan.
+"""Jia v2 core: brief -> global search -> pick -> analysis -> apply-now-or-prepare plan.
 
 The session keeps v1's shape (agent.SESSIONS) and adds S["v2"]; every screen renders GET /api/v2/state.
 Routes for later stages (course, projects, resume, apply) live in prep.py and share the helpers here.
@@ -73,7 +73,7 @@ def note(S: dict, tool: str, label: str, summary: str, t0: float) -> None:
 # otherwise it becomes its own step, labelled from the function that made it. Behaviour of llm.chat is unchanged.
 AI_LABELS = {"prep.quiz": "Writing a checkpoint quiz", "prep.checkpoint": "Marking your checkpoint answers",
              "prep.fill_brief": "Writing the project brief", "apply.prepare_one": "Writing why you fit the job",
-             "classroom._builtin": "Writing the classroom slides", "classroom._openmaic": "Building the classroom",
+             "classroom._builtin": "Writing the classroom slides", "classroom.debate": "Counsellor feedback on your debate",
              "arena._rival_answers": "Writing the other candidates' answers", "arena.start": "Setting up the interview panel",
              "arena._challenge": "Interviewer follow-up question", "arena.ask": "The panel answers your question",
              "arena.reply": "Interviewer reply", "arena._judge": "Judging the interview",
@@ -328,7 +328,7 @@ def _check_brief(pr: dict, github: str, portfolio: str, skills: str, experience:
     if len(experience) > 4000:
         bad("Typed experience is too long (4,000 characters max).")
     if not (has_file or skills.strip() or experience.strip() or github.strip()):
-        bad("Add a CV, or type your skills or experience, so Pip knows what you can do.")
+        bad("Add a CV, or type your skills or experience, so Jia knows what you can do.")
 
 
 _SPAN = re.compile(r"(\d+(?:\.\d+)?)\s*(months?|mos?|years?|yrs?)\b", re.I)
@@ -375,7 +375,7 @@ def brief(id: str = Form(...), prefs: str = Form("{}"), github: str = Form(""), 
     if isinstance(loc, str):
         loc = {"label": loc}
     if not pr.get("anywhere") and not (loc.get("lat") or loc.get("label")):
-        raise HTTPException(400, "Tell Pip where you are, or choose 'Anywhere'")
+        raise HTTPException(400, "Tell Jia where you are, or choose 'Anywhere'")
     if loc.get("label") and not loc.get("lat"):
         g = jobsdb.geocode(loc["label"]) or {}
         here = locate(loc["label"])
@@ -422,7 +422,7 @@ def brief(id: str = Form(...), prefs: str = Form("{}"), github: str = Form(""), 
     e = step(S, "match", "Matching your skills")
     if not p["skills"]:
         e.update(state="error", summary="No skills recognised")
-        raise HTTPException(400, "Pip couldn't find any skills. Add a CV, or type a few skills or some experience.")
+        raise HTTPException(400, "Jia couldn't find any skills. Add a CV, or type a few skills or some experience.")
     e.update(state="done", summary=f"{len(p['skills'])} skills: {', '.join(nice(k) for k in sorted(p['skills'])[:6])}"
                                    f"{'…' if len(p['skills']) > 6 else ''}")
     e = step(S, "profile", "Building your profile")
@@ -578,7 +578,7 @@ def analyse(S: dict, ids: list[str]) -> dict:
     cv = S["profile"].get("cv") or {}
     v["analysis"] = {
         "radar": radar, "decisions": decisions,
-        # whole percents, like each job's estimate; days are Pip's estimate (chance.prep_days), for the longest single job
+        # whole percents, like each job's estimate; days are Jia's estimate (chance.prep_days), for the longest single job
         "summary": {"jobs": len(decisions), "avg_now": round(sum(nows) / len(nows)), "avg_prepared": round(sum(preps) / len(preps)),
                     "gaps": len(gaps), "prep_days": max((d["prep_days"] for d in decisions.values()), default=prep_days(0))},
         "gap_skills": [nice(s) for s in gaps],
@@ -685,7 +685,7 @@ def plan(b: Plan, x_passcode: str | None = Header(None)):
          + (f"; project: {v['projects'][-1]['title'][:70]}" if v["projects"] else ""), t0)
     if v.get("queue"):
         note(S, "plan", "Jobs still waiting", f"{len(v['queue'])} picked job{'s' if len(v['queue']) != 1 else ''} not analysed yet: "
-             f"Pip will offer the next {min(BATCH, len(v['queue']))}", time.time())
+             f"Jia will offer the next {min(BATCH, len(v['queue']))}", time.time())
     v["stage"] = "prepare" if prep else "cv"
     return state(S)
 
@@ -700,10 +700,10 @@ AI_TOOLS = {"build_cv", "application_pack", "mock_interview", "interview_turn", 
 
 @router.get("/api/v2/trace")
 def trace(id: str, x_passcode: str | None = Header(None)):
-    """'What Pip did': every step of this session, oldest first, with timing and whether code or AI did it."""
+    """'What Jia did': every step of this session, oldest first, with timing and whether code or AI did it."""
     S = session(id, x_passcode)
     log, now = S.setdefault("log", []), time.time()
-    for e in S.get("trace", []) + S["live"]:  # steps made by agent.step directly (Ask Pip, v1 tools): stamped when first seen
+    for e in S.get("trace", []) + S["live"]:  # steps made by agent.step directly (Ask Jia, v1 tools): stamped when first seen
         if not isinstance(e, _Step) and not e.get("_logged"):
             e.update(_logged=True, _open=e.get("state") == "running", t0=e.get("t0") or now)
             log.append(e)
@@ -761,14 +761,14 @@ class AddSkill(BaseModel):
 
 @router.post("/api/v2/skills")
 def add_skill(b: AddSkill, x_passcode: str | None = Header(None)):
-    """Add a skill on the skill-check screen. Only skills Pip can match to jobs are accepted."""
+    """Add a skill on the skill-check screen. Only skills Jia can match to jobs are accepted."""
     S = session(b.id, x_passcode)
     name = re.sub(r"\s+", " ", b.skill).strip()
     if not 1 <= len(name) <= 60:
         raise HTTPException(400, "Type a skill name (up to 60 characters).")
     k = canon(name)
     if not k:
-        raise HTTPException(400, f"Pip doesn't know “{name}” yet. Pick a skill from the list so it can be matched to jobs.")
+        raise HTTPException(400, f"Jia doesn't know “{name}” yet. Pick a skill from the list so it can be matched to jobs.")
     if k in S["profile"]["skills"]:
         raise HTTPException(400, f"{nice(k)} is already on your list.")
     with _lock:
@@ -890,7 +890,7 @@ def _echo(e: dict, cv: dict) -> bool:
 
 @router.get("/api/v2/brief/summary")
 def brief_summary(id: str, x_passcode: str | None = Header(None)):
-    """What Pip read from the brief: study, experience, projects, languages. Only facts already in the session."""
+    """What Jia read from the brief: study, experience, projects, languages. Only facts already in the session."""
     S = session(id, x_passcode)
     p, pr = S["profile"], S["v2"]["prefs"]
     cv = p.get("cv") or {}
@@ -917,7 +917,7 @@ class BriefMore(BaseModel):
 
 @router.post("/api/v2/brief/more")
 def brief_more(b: BriefMore, x_passcode: str | None = Header(None)):
-    """'Anything else Pip should know?': read through the same parser as the typed experience, added to what was typed."""
+    """'Anything else Jia should know?': read through the same parser as the typed experience, added to what was typed."""
     S = session(b.id, x_passcode)
     text = b.text.strip()
     if len(text) < 3:

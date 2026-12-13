@@ -1,4 +1,4 @@
-"""End-to-end browser tests for Pip (fictional students only).
+"""End-to-end browser tests for Jia (fictional students only).
 
 Needs the server running on :8000, and Playwright (dev only, not in requirements.txt):
     pip install playwright          # drives the installed Microsoft Edge, no browser download
@@ -31,7 +31,7 @@ def wait_idle(page, timeout=180):
 
 
 def wait_followup(page, timeout=240):
-    """Pip keeps working after the mission (project plan + interview cheat sheet): wait until that lands."""
+    """Jia keeps working after the mission (project plan + interview cheat sheet): wait until that lands."""
     page.wait_for_function("() => !busy && !(document.querySelector('.pipnote span')?.textContent || '').includes('preparing')",
                            timeout=timeout * 1000)
     page.wait_for_timeout(700)
@@ -91,10 +91,10 @@ def s1(browser):
     check("s1 placement plan has 5 steps", page.locator(".c-journey li[data-k]").count() == 5)
     check("s1 CV step done automatically", page.locator(".c-journey li[data-k=cv].done").count() == 1)
     wait_followup(page)
-    check("s1 Pip planned the project unasked", page.locator(".gen[data-tag=project] .gsteps li").count() >= 3)
-    check("s1 Pip made an interview cheat sheet unasked", page.locator(".gen[data-tag=cheatsheet]").count() == 1,
+    check("s1 Jia planned the project unasked", page.locator(".gen[data-tag=project] .gsteps li").count() >= 3)
+    check("s1 Jia made an interview cheat sheet unasked", page.locator(".gen[data-tag=cheatsheet]").count() == 1,
           page.locator(".gen[data-tag=cheatsheet]").first.inner_text()[:160] if page.locator(".gen[data-tag=cheatsheet]").count() else "")
-    check("s1 Pip says what it prepared", "went ahead" in page.locator(".pipnote").inner_text(), page.locator(".pipnote").inner_text())
+    check("s1 Jia says what it prepared", "went ahead" in page.locator(".pipnote").inner_text(), page.locator(".pipnote").inner_text())
     check("s1 plan points to the ready project plan", page.locator(".c-journey li[data-k=project] .btn").inner_text() == "See the plan")
     page.evaluate("scrollTo(0,0)")
     page.wait_for_timeout(1500)
@@ -117,7 +117,7 @@ def s1(browser):
         b.wait_for(state="attached"); page.wait_for_function("b => b.disabled", arg=b.element_handle(), timeout=15000)
     check("s1 'send applications' step ticks off", page.locator(".c-journey li[data-k=apps].done").count() == 1)
     cheer = page.locator("#feed > .row.agent .bubble").last.inner_text()
-    check("s1 Pip cheers and suggests what's next", "all 3 sent" in cheer and "this week" in cheer, cheer)
+    check("s1 Jia cheers and suggests what's next", "all 3 sent" in cheer and "this week" in cheer, cheer)
     page.locator(".c-pack").first.scroll_into_view_if_needed()
     page.evaluate("scrollBy(0,-100)")
     page.wait_for_timeout(400)
@@ -181,7 +181,7 @@ def s2(browser):
     wait_idle(page)
     reply = page.locator("#feed > .row.agent .bubble").last.inner_text()
     packs = page.locator(".c-pack").count()
-    check("s2 Pip asks 'all or specific' or prepares", packs >= 1 or ("all" in reply.lower() and "specific" in reply.lower()), f"{packs} packs | {reply}")
+    check("s2 Jia asks 'all or specific' or prepares", packs >= 1 or ("all" in reply.lower() and "specific" in reply.lower()), f"{packs} packs | {reply}")
     check("s2 no console errors", not errors, errors[:3])
     page.context.close()
 
@@ -191,7 +191,7 @@ def s3(browser):
     page = new_page(browser)
     page.click("#startBtn")
     err = page.locator("#err").inner_text()
-    check("s3 empty brief explains what's missing", "Pip needs" in err, err)
+    check("s3 empty brief explains what's missing", "Jia needs" in err, err)
     bad = Path(__file__).parent / "notes.txt"
     bad.write_text("not a cv")
     page.set_input_files("#cvFile", str(bad))
@@ -236,13 +236,13 @@ def s4(browser):
 
 
 def s6(browser):
-    """Role left blank: Pip picks the internship type and explains why."""
+    """Role left blank: Jia picks the internship type and explains why."""
     page = new_page(browser)
     page.set_input_files("#cvFile", str(APP / "demo/aina_demo_cv_two_column.pdf"))
     page.click("#startBtn")
     page.wait_for_selector("#checkPanel:not([hidden])", timeout=90000)
     pick = page.locator("#rolePick")
-    check("s6 Pip picks a role and says why", pick.is_visible() and "you already qualify for" in pick.inner_text(), pick.inner_text())
+    check("s6 Jia picks a role and says why", pick.is_visible() and "you already qualify for" in pick.inner_text(), pick.inner_text())
     page.click("#runBtn")
     page.wait_for_selector(".hero", timeout=240000)
     wait_idle(page)
@@ -256,7 +256,7 @@ def s5(browser):
     """Voice endpoint answers with audio or a quiet fallback, never an error."""
     page = new_page(browser)
     sid = page.evaluate("SID")
-    r = page.request.post(URL + "/api/tts", data=json.dumps({"id": sid, "text": "Hi, I'm Pip.", "voice": "Achird"}),
+    r = page.request.post(URL + "/api/tts", data=json.dumps({"id": sid, "text": "Hi, I'm Jia.", "voice": "Achird"}),
                           headers={"Content-Type": "application/json"})
     check("s5 voice returns audio or quiet fallback", r.status in (200, 204), r.status)
     page.context.close()

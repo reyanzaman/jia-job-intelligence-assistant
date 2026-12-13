@@ -173,7 +173,7 @@ export function Brief() {
   const validate = (): Errs => {
     const e: Errs = {};
     const now = ym(new Date());
-    if (!cv && !linkedin && !extra && !typedSkills.trim() && !experience.trim()) e.docs = "Add a CV, or type your skills or experience, so Pip knows what you can do.";
+    if (!cv && !linkedin && !extra && !typedSkills.trim() && !experience.trim()) e.docs = "Add a CV, or type your skills or experience, so Jia knows what you can do.";
     const gh = github.trim();
     if (gh && !GH.test(gh)) e.gh = "Use a GitHub username (like octocat) or a github.com link.";
     const pf = portfolio.trim();
@@ -294,7 +294,7 @@ export function Brief() {
     const r = await act(() => api.brief(prefs, { cv, linkedin, extra }, github.trim(), portfolio.trim(), typedSkills, experience.trim()), { onError: (m) => { msg = m; } });
     if (!alive.current) return;
     if (!r) {
-      setPhase("form"); setFormErr(msg || "Pip couldn't read your brief. Please retry.");
+      setPhase("form"); setFormErr(msg || "Jia couldn't read your brief. Please retry.");
       setTimeout(() => focusField("brief-go"), 50);
       return;
     }
@@ -329,7 +329,7 @@ export function Brief() {
       return { label: s.label, detail: hit?.summary || s.detail, state: st };
     });
     return (
-      <StepLoader full title={result ? "Got it. Here's what Pip found." : "Reading your brief"} steps={steps}
+      <StepLoader full title={result ? "Got it. Here's what Jia found." : "Reading your brief"} steps={steps}
         note={result ? undefined : "Skills are found in code from your own words and files. The AI only tidies the CV text."} />
     );
   }
@@ -341,7 +341,7 @@ export function Brief() {
       <header className="stage-head">
         <div className="stack" style={{ gap: 12 }}>
           <span className="eyebrow">Step 1 · Your brief</span>
-          <h1 className="display">Hi, I&apos;m Pip.</h1>
+          <h1 className="display">Hi, I&apos;m Jia.</h1>
           <p className="lead">Tell me what you can do and where you want to work. I&apos;ll find live jobs and estimate your chances, showing how each number is worked out.</p>
           <div className="row">
             <Button variant="primary" onClick={sample} disabled={!!filling}>
@@ -437,7 +437,7 @@ export function Brief() {
           </div>
           <div className={`field${filling === "mo" ? " filling" : ""}`}>
             <span className="label row tight" style={{ gap: 4 }}><label htmlFor="mo">Months of experience</label><Opt />
-              <InfoTip label="About months of experience">Total months of work experience, including internships, part-time and freelance work. Pip compares it with the years each job asks for.</InfoTip></span>
+              <InfoTip label="About months of experience">Total months of work experience, including internships, part-time and freelance work. Jia compares it with the years each job asks for.</InfoTip></span>
             <NumberField id="mo" label="Months of experience" value={months} onChange={setMonths} min={0} max={600} placeholder="0" suffix="mo" invalid={!!shown.mo} />
             <Err id="mo" msg={shown.mo} />
           </div>
@@ -462,7 +462,7 @@ export function Brief() {
             {mode === "here" && (
               <div className="stack" style={{ gap: 8 }}>
                 <Button id="here-btn" onClick={locate} {...desc("here", "here-btn")}><Icon name="locate" />{here ? "Update my location" : "Use my current location"}</Button>
-                <span className="small" aria-live="polite">{geoMsg || here?.label || "Your browser will ask first. Coordinates go only to Pip's server."}</span>
+                <span className="small" aria-live="polite">{geoMsg || here?.label || "Your browser will ask first. Coordinates go only to Jia's server."}</span>
                 <Err id="here-btn" msg={shown.here} />
               </div>
             )}
@@ -548,7 +548,7 @@ function CvPreview({ open, onClose, name }: { open: boolean; onClose: () => void
   return (
     <Sheet open={open} onClose={onClose} title={name ? `${name}'s CV` : "Sample CV"}>
       <div className="stack" style={{ gap: 12 }}>
-        <p className="small">A fictional student. The two-column design is on purpose: Pip&apos;s ATS check will flag it later.</p>
+        <p className="small">A fictional student. The two-column design is on purpose: Jia&apos;s ATS check will flag it later.</p>
         {url ? <img className="bf-cv-img" src={url} alt={`${name || "Sample"} CV, page 1: contact, skills and languages on the left; education, projects and experience on the right.`} />
           : err ? <p className="err" role="alert">{err}</p>
           : <div className="bf-cv-wait"><Working label="Rendering the CV…" /></div>}
@@ -666,7 +666,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
         <div className="stack" style={{ gap: 12 }}>
           <span className="eyebrow">Step 1 · Your profile</span>
           <h1 className="display">Is this you{firstName(p.name) ? `, ${firstName(p.name)}` : ""}?</h1>
-          <p className="lead">Here&apos;s what Pip read. Fix anything that&apos;s wrong, then search.</p>
+          <p className="lead">Here&apos;s what Jia read. Fix anything that&apos;s wrong, then search.</p>
         </div>
         <div className="art" aria-hidden style={{ display: "grid", placeItems: "center" }}><CvScan done size={110} /></div>
       </header>
@@ -752,7 +752,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
         <div>
           <div className="bf-h"><h3>Looking for</h3></div>
           <dl className="bf-look">
-            <dt>Roles</dt><dd>{(p.roles ?? []).join(", ") || "Pip will pick"}</dd>
+            <dt>Roles</dt><dd>{(p.roles ?? []).join(", ") || "Jia will pick"}</dd>
             <dt>Type</dt><dd>{JOB_TYPES[p.job_type ?? "internship"]}, from {monthName(p.start_date)}</dd>
             <dt>Where</dt><dd>{p.anywhere ? "Anywhere" : `${p.location?.label ?? ""}, within ${p.radius_km ?? 50} km`}{p.remote_ok ? " · remote OK" : ""}</dd>
             <dt>Countries</dt><dd>{(p.countries ?? []).join(", ")}{p.work_rights?.length ? ` · can work in ${p.work_rights.join(", ")}` : ""}</dd>
@@ -762,12 +762,12 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
       </section>
 
       <section className="card pad-lg bf-more" aria-labelledby="more-l">
-        <label htmlFor="more" id="more-l" className="h4" style={{ fontSize: "var(--t-17)" }}>Anything else Pip should know?<Opt /></label>
+        <label htmlFor="more" id="more-l" className="h4" style={{ fontSize: "var(--t-17)" }}>Anything else Jia should know?<Opt /></label>
         <textarea id="more" className={`textarea${moreErr ? " invalid" : ""}`} rows={3} maxLength={2000} value={more}
           onChange={(e) => { setMore(e.target.value); setMoreErr(""); }} aria-invalid={!!moreErr || undefined} aria-describedby="more-h"
           placeholder={"Clubs, languages, side projects, a hackathon…\nOne per line, e.g. Hackathon (2 days): built a Power BI dashboard"} />
         <div className="row">
-          <span className="hint" id="more-h">Read the same way as your experience. Pip only adds skills it finds.</span>
+          <span className="hint" id="more-h">Read the same way as your experience. Jia only adds skills it finds.</span>
           <Button onClick={sendMore} disabled={sending || !more.trim()}>{sending ? <Working label="Reading it…" /> : <><Icon name="plus" />Add to my profile</>}</Button>
         </div>
         {moreErr && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{moreErr}</p>}
@@ -776,7 +776,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
 
       {briefSteps.length > 0 && (
         <details className="sec">
-          <summary>How Pip read this <span className="small" style={{ marginLeft: "auto", marginRight: 12, fontWeight: 400 }}>{briefSteps.length} steps, skills found in code</span></summary>
+          <summary>How Jia read this <span className="small" style={{ marginLeft: "auto", marginRight: 12, fontWeight: 400 }}>{briefSteps.length} steps, skills found in code</span></summary>
           <div className="stack"><StepList steps={briefSteps} /></div>
         </details>
       )}

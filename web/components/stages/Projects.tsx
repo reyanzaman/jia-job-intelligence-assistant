@@ -17,7 +17,7 @@ import { Switch } from "../ui/Switch";
 
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "pip-project";
 
-/** What a starter holds: the plan and empty files. Pip never writes the solution. */
+/** What a starter holds: the plan and empty files. Jia never writes the solution. */
 const TREE: [string, string][] = [
   ["README.md", "your brief, milestones to tick, “make it yours” ideas"],
   ["data/", "where to get the dataset or API"],
@@ -73,7 +73,7 @@ function StarterSheet({ p, open, onClose, onDone }: { p: Project; open: boolean;
               <span id="tok-note" className="hint"><Icon name="lock" size={12} /> Used once for this request. Never stored.</span>
             </div>
             <div className="field"><label htmlFor="repo">Repository name</label><input id="repo" className="input" value={repo} onChange={(e) => setRepo(slug(e.target.value))} required /></div>
-            <Switch checked={priv} onChange={setPriv} label="Private repository" hint="Make it public when you want Pip to check it" />
+            <Switch checked={priv} onChange={setPriv} label="Private repository" hint="Make it public when you want Jia to check it" />
             {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
             <div className="row">{busy === "repo" ? <Working label={label} /> : <><Button type="submit" disabled={!token || !!busy}><Icon name="github" />{err ? "Try again" : "Create starter repo"}</Button><Button variant="ghost" onClick={close}>Cancel</Button></>}</div>
           </form>
@@ -101,7 +101,7 @@ function DoneSheet({ p, open, onClose }: { p: Project; open: boolean; onClose: (
     <Sheet open={open} onClose={onClose} title="Check my repo">
       {notReady.has("/api/v2/projects/done") ? <ComingOnline what="Repo review" /> : (
         <form className="stack" onSubmit={submit}>
-          <p className="small">Pip reads your public repo, looks for {p.skills.join(", ")}, and rescores your jobs.</p>
+          <p className="small">Jia reads your public repo, looks for {p.skills.join(", ")}, and rescores your jobs.</p>
           <div className="field"><label htmlFor="rurl">Repository URL</label><input id="rurl" className="input" type="url" placeholder="https://github.com/you/project" value={url} onChange={(e) => setUrl(e.target.value)} required /></div>
           {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
           <div className="row">{busy ? <Working label={label} /> : <><Button type="submit" variant="primary" disabled={!/^https?:\/\/github\.com\//.test(url.trim())}>{err ? "Try again" : "Review it"}</Button><Button variant="ghost" onClick={onClose}>Cancel</Button></>}</div>
@@ -246,10 +246,10 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
     case "steps": {
       const last = p.steps[p.steps.length - 1];
       return (<>
-        <div className="hb-time" role="img" aria-label={`About ${h.hours} hours in total across ${h.milestones.length} milestones (Pip's estimate)`}>
+        <div className="hb-time" role="img" aria-label={`About ${h.hours} hours in total across ${h.milestones.length} milestones (Jia's estimate)`}>
           {h.milestones.map((m, i) => <i key={i} style={{ flexGrow: m.hours }}><span>{i + 1}</span></i>)}
         </div>
-        <p className="tiny">About {h.hours} hours in total, Pip&apos;s estimate. Go at your own pace.</p>
+        <p className="tiny">About {h.hours} hours in total, Jia&apos;s estimate. Go at your own pace.</p>
         <ol className="hb-ms">
           {h.milestones.map((m, i) => (
             <li key={m.title + i}>
@@ -278,7 +278,7 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
     case "present":
       return (<>
         {h.cv_tips.length > 0 && <><h4 className="hb-h">On your CV</h4><ul className="hb-ticks">{h.cv_tips.map((t) => <li key={t}><Icon name="file" size={14} />{t}</li>)}</ul></>}
-        <p className="small">When Pip has checked your repo, the project goes onto your CV on the CV step.</p>
+        <p className="small">When Jia has checked your repo, the project goes onto your CV on the CV step.</p>
         {h.interview.length > 0 && <><h4 className="hb-h">In the interview</h4>
           <ul className="hb-qa">{h.interview.map((x) => <li key={x.q}><p className="hb-q"><Icon name="chat" size={14} />“{x.q}”</p>{x.hint && <p className="small">{x.hint}</p>}</li>)}</ul></>}
       </>);
@@ -372,7 +372,7 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
               <li><b className="num">~{h.hours}</b><span>hours (estimate)</span></li>
               <li><b className="num">{h.sources.length}</b><span>data source{h.sources.length === 1 ? "" : "s"}</span></li>
             </ul>
-          </>) : writing ? <Working label="Pip is writing your project handbook…" /> : (
+          </>) : writing ? <Working label="Jia is writing your project handbook…" /> : (
             <div className="row" role={problem ? "alert" : undefined}>
               {problem && <span className="small" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {problem}</span>}
               <Button size="sm" onClick={rewrite}>{problem ? "Try again" : "Write the handbook"}</Button>
@@ -410,7 +410,7 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
 
 export function Projects() {
   const { state, go, act } = usePip();
-  // Ask the server to write missing handbooks (in the background; the store polls while busy). Asks again once Pip is
+  // Ask the server to write missing handbooks (in the background; the store polls while busy). Asks again once Jia is
   // free, so a handbook skipped while another job ran never waits forever; a failed one shows its own retry instead.
   const missing = !!state?.projects.some((p) => (!p.handbook || !p.steps.length) && !p.error && !p.writing);
   const busy = !!state?.busy;
@@ -419,12 +419,12 @@ export function Projects() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 5 · Projects" title="Prove it with a project"
-        lead="One small project you build yourself covers your biggest gaps. Pip counts, in code, how many listings it opens up."
+        lead="One small project you build yourself covers your biggest gaps. Jia counts, in code, how many listings it opens up."
         art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PublishTick size={130} /></div>} />
       {state.projects.length ? (
         <div className="stack-lg">{state.projects.map((p, i) => <ProjectCard key={p.id} p={p} i={i} />)}</div>
       ) : (
-        <div className="soon"><p className="h4">No project yet</p><p className="small">Choose your jobs and plan on the Analysis step, and Pip will suggest a portfolio project for them.</p>
+        <div className="soon"><p className="h4">No project yet</p><p className="small">Choose your jobs and plan on the Analysis step, and Jia will suggest a portfolio project for them.</p>
           <Button onClick={() => go("analysis")}>Go to Analysis</Button></div>
       )}
       <div className="row"><Button variant="primary" size="lg" onClick={() => go("cv")}>Next: your CV<Icon name="arrow" /></Button></div>

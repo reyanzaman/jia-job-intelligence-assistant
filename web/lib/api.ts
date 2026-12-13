@@ -1,4 +1,4 @@
-// Typed client for the Pip v2 API (docs/specs/api-v2.md). Every call carries X-Passcode;
+// Typed client for the Jia v2 API (docs/specs/api-v2.md). Every call carries X-Passcode;
 // a 401 opens the passcode sheet and retries once the user enters it.
 import type { Application, Arena, CheckpointResult, Choice, CvRating, ModuleResult, PipState, Prefs, QuizQuestion, RenderResult, Resume, SamplePersona, Stage } from "./types";
 
@@ -98,8 +98,9 @@ export const api = {
     try { return await j<PipState>("/api/v2/course", { json: { id: id(), job_id } }); }
     catch (e) { if (e instanceof ApiError && e.status === 409) throw new ApiError("Your course is already building.", 409); throw e; }
   },
-  /** demo: open an interactive class built earlier (instant) instead of building one (10 to 15 minutes). */
-  courseDeep: (job_id: string, demo = false) => j<PipState>("/api/v2/course/deep", { json: { id: id(), job_id, demo } }),
+  /** The counsellor's feedback on the student's side and argument in the course's closing debate. */
+  courseDebate: (side: "arif" | "lin" | "both", text: string) =>
+    j<{ feedback: string; ai: boolean }>("/api/v2/course/debate", { json: { id: id(), side, text } }),
   quiz: (skill: string) => j<PipState & { questions: QuizQuestion[] }>("/api/v2/quiz", { json: { id: id(), skill } }),
   checkpoint: (skill: string, answers: { q: string; a: string }[]) =>
     j<PipState & { result: CheckpointResult }>("/api/v2/checkpoint", { json: { id: id(), skill, answers } }),
@@ -169,15 +170,15 @@ export function asState(x: unknown): PipState | null {
   return null;
 }
 
-/** ATS X-ray: the original upload vs Pip's CV, both parsed the way a hiring system does (computed in code, cached). */
+/** ATS X-ray: the original upload vs Jia's CV, both parsed the way a hiring system does (computed in code, cached). */
 export const getXray = (job_id = "") => j<import("./types").AtsXray>(`${q("/api/v2/resume/xray")}&job_id=${encodeURIComponent(job_id)}`);
 
-/** "What Pip did": the session's activity log. */
+/** "What Jia did": the session's activity log. */
 export const getTrace = () => j<import("./types").Trace>(q("/api/v2/trace"));
 
-/** The skill check's profile summary: what Pip read from the brief (no AI call). */
+/** The skill check's profile summary: what Jia read from the brief (no AI call). */
 export const getBriefSummary = () => j<import("./types").BriefSummary>(q("/api/v2/brief/summary"));
-/** "Anything else Pip should know?": parsed like the typed experience, then the state comes back. */
+/** "Anything else Jia should know?": parsed like the typed experience, then the state comes back. */
 export const briefMore = (text: string) => j<PipState>("/api/v2/brief/more", { json: { id: sid.get(), text } });
 /** The loaded sample student's CV page as an object URL (the image needs X-Passcode, so it's fetched, not linked). */
 export const sampleCvPage = async (page = 0) => URL.createObjectURL(await (await raw(`${q("/api/v2/sample/preview")}&page=${page}`)).blob());

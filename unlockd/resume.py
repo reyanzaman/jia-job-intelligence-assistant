@@ -419,7 +419,7 @@ def pdf_bytes(r: dict) -> bytes:
             except Exception:  # noqa: BLE001  a bigger file is fine; a failed render is not
                 pass
             _fix_text_layer(doc)
-        doc.set_metadata({"title": f"{r['basics']['name'] or 'Resume'} – Resume", "author": r["basics"]["name"], "creator": "Pip"})
+        doc.set_metadata({"title": f"{r['basics']['name'] or 'Resume'} – Resume", "author": r["basics"]["name"], "creator": "Jia"})
         return doc.tobytes(garbage=3, deflate=True)
 
 
@@ -738,23 +738,23 @@ def measure(r: dict, ats_text: str, pages: int, ats: int, job_skills: set[str], 
         "No peer data. In a simulated study recruiters preferred two-page entry-level resumes 1.4x; one full page is fine for a student.",
         "Trim to two pages at most." if pages > 2 else "", you=min(pages, 3) / 3, mark=2 / 3, mark_label="2 pages preferred")
     add("ats", "Hiring-software read", f"{ats}/100", "met" if ats >= 85 else "below", "js",
-        "No peer data. Pip parses your PDF the way an ATS does; 85 is Pip's own pass mark.",
-        "" if ats >= 85 else "Fix the ATS notes under the preview (headings, contact details).", you=ats / 100, mark=0.85, mark_label="Pip pass mark 85")
+        "No peer data. Jia parses your PDF the way an ATS does; 85 is Jia's own pass mark.",
+        "" if ats >= 85 else "Fix the ATS notes under the preview (headings, contact details).", you=ats / 100, mark=0.85, mark_label="Jia pass mark 85")
     if job_skills:
         hit = scan(ats_text) & job_skills
         pct = round(100 * len(hit) / len(job_skills))
         miss = sorted(job_skills - hit)
         add("keywords", "Keywords from your jobs", f"{pct}% ({len(hit)} of {len(job_skills)})", "met" if pct >= 70 else "below", "js",
-            "No peer data. Coverage of the skills your selected live listings ask for; 70% is Pip's own target.",
+            "No peer data. Coverage of the skills your selected live listings ask for; 70% is Jia's own target.",
             "" if pct >= 70 else f"If you really have them, mention {', '.join(nice(m) for m in miss[:4])} in a bullet.", you=pct / 100, mark=0.7,
-            mark_label="Pip target 70%")
+            mark_label="Jia target 70%")
     shown = [k for k, ok in nace.items() if ok]
     add("nace", "What employers look for", f"{len(shown)} of 4 shown", "met" if len(shown) >= 3 else "below", "nace",
         "Employers seek on resumes: problem solving 88.3%, teamwork 81.0%, written communication 77.1%, initiative 73.7%.",
         "" if len(shown) >= 3 else "Show " + " and ".join(k.lower() for k in NACE if k not in shown)[:120] + " with a real example.",
         you=len(shown) / 4, mark=0.75, mark_label="3 of 4")
     add("typos", "Typo flags", "None found" if not flags else f"{len(flags)} found", "met" if not flags else "below", "cb",
-        "77% of hiring managers call typos an instant deal breaker. Pip checks only common slips, not full spelling.",
+        "77% of hiring managers call typos an instant deal breaker. Jia checks only common slips, not full spelling.",
         "" if not flags else "Fix: " + "; ".join(flags[:3]) + ".")
     add("scan", "First-glance summary", f"{summ} words", "met" if 0 < summ <= 50 else "below", "ld",
         "Recruiters' first look lasted about 7.4 seconds: a short summary up top gets read.",
@@ -899,7 +899,7 @@ def resume_rating(id: str, x_passcode: str | None = Header(None)):
     return {"rating": rating(session(id, x_passcode))}
 
 
-# ---------------------------------------------------------------- ATS X-ray: the original upload vs Pip's CV, parsed alike
+# ---------------------------------------------------------------- ATS X-ray: the original upload vs Jia's CV, parsed alike
 _XRAY: dict[str, dict] = {}  # content hash -> xray_detail; shared by sessions (the sample CV is the same file for everyone)
 
 
@@ -912,7 +912,7 @@ def _xray_cached(key: str, make) -> dict:
 
 
 def xray_compare(S: dict, job_id: str = "") -> dict:
-    """Both sides computed in code (no AI): the student's original file and the PDF Pip makes now, each parsed by
+    """Both sides computed in code (no AI): the student's original file and the PDF Jia makes now, each parsed by
     cv.xray_detail with the same job's keywords. Cached per content hash, so re-opening the panel costs nothing."""
     v, r = S["v2"], get_resume(S)
     jid = job_id or r["meta"].get("job_id") or next(iter(v.get("selected") or []), "")
@@ -927,11 +927,11 @@ def xray_compare(S: dict, job_id: str = "") -> dict:
         with agent._files_lock:  # PyMuPDF is not thread-safe
             before = _xray_cached(key, lambda: cvmod.xray_detail(path, skills))
     elif path:
-        reason = "Your original file is no longer on the server (uploads are cleared when Pip restarts), so only Pip's CV is shown."
+        reason = "Your original file is no longer on the server (uploads are cleared when Jia restarts), so only Jia's CV is shown."
     elif any(e.get("typed") for e in (S["profile"].get("cv") or {}).get("experience", [])):
-        reason = "You typed your experience instead of uploading a CV, so there's no original file to read. Here's how a hiring system reads the CV Pip built from your answers."
+        reason = "You typed your experience instead of uploading a CV, so there's no original file to read. Here's how a hiring system reads the CV Jia built from your answers."
     else:
-        reason = "You didn't upload a CV, so there's no original file to read. Here's how a hiring system reads the CV Pip built for you."
+        reason = "You didn't upload a CV, so there's no original file to read. Here's how a hiring system reads the CV Jia built for you."
     keep = {k: x for k, x in r.items() if k != "meta"}
     m = r["meta"]
     key = "p:" + hashlib.sha1(json.dumps([keep, [m.get(k) for k in ("template", "font", "size", "spacing", "sections")], sk],
@@ -941,7 +941,7 @@ def xray_compare(S: dict, job_id: str = "") -> dict:
         d = agent.OUT / S["id"]
         d.mkdir(parents=True, exist_ok=True)
         f = render(r, d / "_xray")
-        return {**cvmod.xray_detail(d / f["pdf"], skills), "file": f"Pip's CV ({m['template'].title()} design)"}
+        return {**cvmod.xray_detail(d / f["pdf"], skills), "file": f"Jia's CV ({m['template'].title()} design)"}
 
     with agent._files_lock:
         after = _xray_cached(key, pip_side)

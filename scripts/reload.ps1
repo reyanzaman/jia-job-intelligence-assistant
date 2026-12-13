@@ -1,5 +1,5 @@
 # Reload the live demo after a code change, without changing the public links.
-# Restarts only the API (port 8000) and the website (port 3000); the Cloudflare tunnels and the classroom keep running.
+# Restarts only the API (port 8000) and the website (port 3000); the Cloudflare tunnel keeps running.
 # Run it while demo-up.ps1 is running:  powershell -ExecutionPolicy Bypass -File scripts\reload.ps1
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
@@ -10,11 +10,6 @@ Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
 if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env first: the public link must be locked." }
 $env:PIP_PUBLIC = "1"; $env:PIP_ALLOW_AUTOFILL = "1"
-$classroom = Select-String -Path (Join-Path $Logs "tunnel-classroom.log") -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($classroom) {
-    $env:OPENMAIC_URL = "http://localhost:3100"; $env:OPENMAIC_PUBLIC_URL = $classroom.Matches[0].Value
-    $env:OPENMAIC_ACCESS_CODE = $env:DEMO_PASSCODE; $env:ACCESS_CODE = $env:DEMO_PASSCODE
-}
 
 function Stop-Port([int]$Port) {
     Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | ForEach-Object { taskkill /PID $_.OwningProcess /T /F | Out-Null }

@@ -28,7 +28,7 @@ except ImportError:
 def run(urls: list[str]) -> dict:
     S = {"id": "walls", "files": set(), "v2": {"applications": {"j": {"log": [], "screens": [], "status": "filling"}}}}
     f = ap.Filler(S, "j", urls, {"first": "Aina", "email": "aina@example.com"})
-    f.q.put(("close", threading.Event()))  # if Pip reaches "awaiting approval", let it close straight away
+    f.q.put(("close", threading.Event()))  # if Jia reaches "awaiting approval", let it close straight away
     f.run()  # same thread is fine: the test only needs the result
     return S
 
@@ -42,7 +42,7 @@ if sync_playwright:
             pages[name].write_text(html, encoding="utf-8")
         uri = {k: v.as_uri() for k, v in pages.items()}
 
-        # 1. only a bot wall: Pip stops honestly, says so, and the last frame stays visible
+        # 1. only a bot wall: Jia stops honestly, says so, and the last frame stays visible
         S = run([uri["bot"]])
         app = S["v2"]["applications"]["j"]
         assert app["status"] == "manual" and app["stop"] == "bot", app
@@ -50,14 +50,14 @@ if sync_playwright:
         assert app["screens"] and (agent.OUT / "walls" / app["screens"][-1]).exists()
         assert len(app["screens"]) <= ap.KEEP_SHOTS and app["phase"] == ""
 
-        # 2. bot wall first, then the employer's form: Pip moves on and stops before submit
+        # 2. bot wall first, then the employer's form: Jia moves on and stops before submit
         S = run([uri["bot"], uri["form"]])
         app = S["v2"]["applications"]["j"]
         assert app["tried"][0]["result"] == "bot", app
         assert app["status"] == "awaiting_approval" and app["apply_url"] == uri["form"], app["log"]
         assert any("Trying the next link" in l for l in app["log"])
 
-        # 3. a CAPTCHA widget inside a real form is not a wall: Pip fills, then hands the CAPTCHA to the student
+        # 3. a CAPTCHA widget inside a real form is not a wall: Jia fills, then hands the CAPTCHA to the student
         pages["form"].write_text(FORM.replace("<button", "<div class=cf-turnstile></div><button"), encoding="utf-8")
         S = run([uri["form"]])
         app = S["v2"]["applications"]["j"]

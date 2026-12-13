@@ -14,12 +14,12 @@ import { CountUp } from "../ui/CountUp";
 import { Icon } from "../ui/Icon";
 import { CoursePlayer } from "./CoursePlayer";
 
-/** The real phases of a course build, as a checklist (OpenMAIC: connect → outline → scenes; fallback: slides). */
+/** The real phases of a course build, as a checklist. */
 function courseSteps(c: Course, names?: CastNames): LoadStep[] {
   const done = c.status === "succeeded";
   return [
     { label: "Picking the skills to teach", detail: "From this job's listing and your gaps", state: "done" },
-    { label: `${castName("maya", names)} writes your modules`, detail: "Slides, diagrams and examples", state: done ? "done" : "doing" },
+    { label: `${castName("maya", names)} writes your modules`, detail: "Slides, classmates' questions and a practice lab", state: done ? "done" : "doing" },
     { label: "A checkpoint after each module", state: done ? "done" : "todo" },
   ];
 }
@@ -69,7 +69,7 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
             <FitRing value={result.score / 100} size={72} label={`Checkpoint score ${result.score}`} />
             <div className="stack" style={{ gap: 4, flex: 1, minWidth: 160 }}>
               <b className="h3"><CountUp to={result.score} />/100</b>
-              <span className="small">{result.score >= 70 ? "70+ means Pip counts this skill as proven." : "Score 70+ to count it as proven."}</span>
+              <span className="small">{result.score >= 70 ? "70+ means Jia counts this skill as proven." : "Score 70+ to count it as proven."}</span>
             </div>
             {result.feedback && result.feedback.length > 0 && (
               <ul className="stack" style={{ gap: 4, margin: 0, padding: 0, listStyle: "none", width: "100%" }}>
@@ -135,7 +135,6 @@ export function Prepare() {
   const needCast = !names && !!state?.plan;  // always draw real local people (free, no AI), even with nothing to prepare
   // Draw this user's local cast once, so the page shows the people who will teach the course.
   useEffect(() => { if (needCast) void act(() => api.courseCast(), { quiet: true, onError: () => {} }); }, [needCast, act]);
-  const isLocal = typeof window !== "undefined" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname);
   const live = course?.status === "running" || course?.status === "queued" || course?.status === "succeeded";
   useEffect(() => {
     if (!live || course?.modules?.length) { setSpeaker(null); return; }
@@ -189,7 +188,7 @@ export function Prepare() {
       </div>
 
       {!courseJobs.length && (
-        <div className="soon"><p className="h4">No job analysed yet</p><p className="small">Pick jobs and run the analysis first; Pip then builds a course for them.</p>
+        <div className="soon"><p className="h4">No job analysed yet</p><p className="small">Pick jobs and run the analysis first; Jia then builds a course for them.</p>
           <Button onClick={() => go("analysis")}>Go to Analysis<Icon name="arrow" /></Button></div>
       )}
 
@@ -213,10 +212,10 @@ export function Prepare() {
                 <p className="small">{course.message}</p>
                 {course.notice && <p className="tiny row" style={{ gap: 6 }}><Icon name="info" size={14} /> {course.notice}</p>}
               </div>
-              <CoursePlayer key={course.job_id} modules={course.modules} checkpoints={course.checkpoints ?? {}} counsellor={course.people?.maya}
-                counsellorName={castName("maya", names)} onSpeaker={setTalker} onProven={after} onFinish={() => go("projects")}
+              <CoursePlayer key={course.job_id} modules={course.modules} checkpoints={course.checkpoints ?? {}} people={course.people ?? {}}
+                names={names} debate={course.debate} onSpeaker={setTalker} onProven={after} onFinish={() => go("projects")}
                 level={course.level} job={[course.job_title, course.company].filter(Boolean).join(" at ")} courseKey={`${course.job_id}-${course.level ?? ""}`} />
-              <DeepDive deep={course.deep} isLocal={isLocal} onStart={(demo) => act(() => api.courseDeep(course.job_id ?? jobId, demo))} />
+              <p className="tiny row" style={{ gap: 6 }}><Icon name="chat" size={14} /> This class includes your classmates&apos; questions, a practice lab in every module{course.debate ? " and a closing debate" : ""}.</p>
             </div>
           ) : course && (course.status === "running" || course.status === "queued") ? (
             <StepLoader title={`Building your ${byId[course.job_id ?? ""]?.company ?? ""} course`.replace("  ", " ")} steps={courseSteps(course, names)}
@@ -261,43 +260,6 @@ export function Prepare() {
       )}
 
       <div className="row"><Button variant="primary" size="lg" onClick={() => go("projects")}>Next: projects<Icon name="arrow" /></Button></div>
-    </div>
-  );
-}
-
-
-/** Optional: a longer interactive class built by the open-source OpenMAIC engine, beside Pip's own course. */
-function DeepDive({ deep, isLocal, onStart }: { deep?: Course["deep"]; isLocal: boolean; onStart: (demo: boolean) => unknown }) {
-  const [asked, setAsked] = useState<"" | "build" | "demo">("");
-  const ask = (demo: boolean) => async () => { setAsked(demo ? "demo" : "build"); await onStart(demo); setAsked(""); };
-  const demoBtn = (
-    <Button variant="ghost" disabled={!!asked} onClick={ask(true)} title="Opens a sample interactive class built earlier, not one built for this job">
-      <Icon name="sparkle" />Quick demo (instant)</Button>
-  );
-  if (deep?.status === "succeeded" && deep.url) return (
-    <div className="stack">
-      <div className="row">
-        <a className="btn" href={deep.url} target="_blank" rel="noreferrer"><Icon name="ext" />Open the interactive class</a>
-        <span className="small">{deep.demo ? "A sample interactive class built earlier (not made for this job). " : ""}Longer lessons, a simulation and a debate. Opens in a new tab.</span>
-      </div>
-      {/* The classroom's access cookie is SameSite=Lax, so embedding only works when Pip runs on localhost. */}
-      {isLocal && deep.embed_url && <iframe className="frame" src={deep.embed_url} title="Interactive class" style={{ height: "min(70vh, 640px)" }} allow="autoplay; microphone; fullscreen" />}
-    </div>
-  );
-  // While a class builds it keeps going on the server, even if the student leaves this step; the global poll updates it.
-  if (deep?.status === "running") return (
-    <div className="row spread">
-      <p className="small row" style={{ gap: 6 }}><Working label={`Building the interactive class${deep.total ? `: scene ${deep.scenes ?? 0} of ${deep.total}` : ""}. Usually 10 to 15 minutes; it keeps building while you use other steps.`} /></p>
-      {demoBtn}
-    </div>
-  );
-  return (
-    <div className="row spread">
-      <p className="small" style={{ maxWidth: 520 }}>{deep?.status === "failed" ? `${deep.message || "The interactive class couldn't be built"}. Your course above is complete.` : "Want more? Pip can also build a longer interactive class with a simulation and a debate (about 10 to 15 minutes). The quick demo opens a sample interactive class built earlier."}</p>
-      <div className="row tight">
-        {demoBtn}
-        <Button disabled={!!asked} onClick={ask(false)}><Icon name="play" />{deep?.status === "failed" ? "Try again" : "Build the interactive class"}</Button>
-      </div>
     </div>
   );
 }

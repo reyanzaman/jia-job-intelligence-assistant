@@ -18,7 +18,7 @@ The flow:
 2. **Search:** live search across job boards worldwide (Google Jobs per country, Adzuna, Remotive, Arbeitnow).
 3. **Pick:** the user picks jobs.
 4. **Analysis:** a skill-gap analysis, plus an **apply-now vs after-preparing chance** for each job (`unlockd/chance.py`).
-5. **Prepare:** Pip's own classroom, built in under a minute. A locally drawn counsellor teaches one narrated module per gap, with slides, diagrams and examples, and a code-graded checkpoint after each module proves the skill and lifts the chance. As an opt-in extra, the student can also have the open-source OpenMAIC engine build a longer interactive class (simulation, debate) for the same job.
+5. **Prepare:** Pip's own classroom, built in under a minute. A locally drawn counsellor teaches one narrated module per gap, with slides, diagrams and examples, and a code-graded checkpoint after each module proves the skill and lifts the chance. The class is interactive: AI classmates ask questions the counsellor answers aloud, each module has a practice lab (a short work scenario with decisions), and the course ends with a roundtable debate where the student argues a side and gets feedback.
 6. **Projects:** projects published to GitHub (repo + Pages).
 7. **CV:** a JSON Resume editor with 4 ATS-safe templates, PDF/DOCX output, and an export for Reactive Resume.
 8. **Interview:** a regular mock interview, or a **competitive interview** against three AI rivals judged by a blind panel.
@@ -30,13 +30,12 @@ Design and API: [docs/specs/2026-12-11-pip-v2-design.md](docs/specs/2026-12-11-p
 |---|---|---|
 | Web app (Next.js + CopilotKit/A2UI + Motion) | `web/` | 3000 |
 | Pip API (FastAPI) | `unlockd/` | 8000 |
-| Classroom (OpenMAIC 1.6, MIT) | `vendor/openmaic` (git clone, not committed) + Docker Postgres on 5434 | 3100 |
 
 **Run it for the judges from this laptop.** This publishes it through Cloudflare quick tunnels; `DEMO_PASSCODE` must be set in `.env`:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1
 ```
-The script prints the public link. Open it on any laptop and enter the passcode. Keep this laptop on power and Wi-Fi. New links take about a minute to start answering. `-NoClassroom` skips OpenMAIC: Pip's own classroom still works, and only the optional interactive class is hidden.
+The script prints the public link. Open it on any laptop and enter the passcode. Keep this laptop on power and Wi-Fi. New links take about a minute to start answering.
 
 Checks: `python -m tests.test_core`, `python -m tests.test_prep` (offline), `python tests\arena_live.py` (live, about 2 US cents).
 
@@ -130,11 +129,11 @@ LinkedIn profiles are never scraped. Students upload their own LinkedIn PDF.
 
 **Tools disclosed:**
 - OpenAI gpt-6-luna (gpt-5.6-luna fallback), gpt-4o-mini-tts voices, gpt-image-2 (illustrated avatars)
-- OpenMAIC (open-source AI classroom, MIT), optional: builds the longer interactive class only when the student asks. Pip's classroom, checkpoints and scoring are our own code; run locally on the same OpenAI key
 - JSearch by OpenWebNinja (Google Jobs)
 - Greenhouse public boards, GitHub public API
 - Tesseract OCR, PyMuPDF, python-docx
 - FastAPI
 - Web Speech API (voice input)
-- Playwright (browser tests), Docker
-- Claude Code (Anthropic) as a coding assistant
+- Playwright (browser tests), Docker (optional image for the API)
+- Cloudflare Tunnel (hosting from the team laptop)
+- Claude Code (Anthropic), running Claude Opus, used to develop the project

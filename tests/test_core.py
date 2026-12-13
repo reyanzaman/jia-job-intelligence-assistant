@@ -84,7 +84,7 @@ pdf_skills = scan(read_text(tmp / files["pdf"])[0])
 assert method.startswith("OCR") and len(scan(ocr_text) & pdf_skills) >= 0.9 * len(pdf_skills), (scan(ocr_text), pdf_skills)
 assert xray(tmp / "photo.png")["ats_score"] < 10   # an image CV is invisible to an ATS
 
-# --- best_role: with the role left blank, Pip picks the type where the student already qualifies most
+# --- best_role: with the role left blank, Jia picks the type where the student already qualifies most
 from unlockd.engine import best_role
 pool = [{"title": "Data Analyst Intern", "skills": {"sql", "excel"}}, {"title": "Business Intelligence Intern", "skills": {"sql", "power bi"}},
         {"title": "Backend Developer Intern", "skills": {"java", "spring", "docker"}}, {"title": "Marketing Intern", "skills": {"seo"}}]
@@ -151,7 +151,7 @@ assert r["band"] == "Skip" and r["stops"], r
 # radar level is evidence-based and monotonic: listed < described < used < GitHub < checkpoint; months only nudge it
 from unlockd.chance import overqualified, requirements, skill_level
 lv = [skill_level(e) for e in ("Told Unlockd: you listed it", "CV: Listed in skills: Python", "CV: built a shuttle tracker in Python and Flask for 40 students",
-                               "Experience: tutor using Excel", "GitHub repo a/b", "Pip course checkpoint (score 90)")]
+                               "Experience: tutor using Excel", "GitHub repo a/b", "Jia course checkpoint (score 90)")]
 assert lv == sorted(lv) and lv[0] < 0.45 and lv[-1] < 0.9, lv
 assert skill_level("CV: Python", 6) < skill_level("CV: Python", 48) <= skill_level("CV: Python") + 0.1 and skill_level(None) == 0
 # never "nothing to gain": always a next step; overqualified only with lots of experience AND proven core skills
@@ -235,7 +235,7 @@ _check_quota_fallback()
 
 
 def _check_memory_and_rating():
-    """Ask Pip's session note, history trimming, the CV rating and the sample student. No API calls."""
+    """Ask Jia's session note, history trimming, the CV rating and the sample student. No API calls."""
     import random
     from unlockd import agent, resume, v2
     from unlockd.agui import _context
@@ -401,7 +401,7 @@ _check_batch_queue()
 
 
 def _check_brief_summary_and_preview():
-    """The skill check's summary, 'Anything else Pip should know?' and the sample CV preview. No API calls."""
+    """The skill check's summary, 'Anything else Jia should know?' and the sample CV preview. No API calls."""
     from fastapi.testclient import TestClient
     from unlockd import agent, server
     server.PASSCODE = ""

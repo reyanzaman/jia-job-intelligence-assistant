@@ -19,7 +19,7 @@ import "@/app/styles/jobs.css";
 
 const IMP = { critical: "warn", high: "miss", preferred: "neutral" } as const;
 const TIER = ["", "preferred", "high", "critical"];
-/** Pip's call per job, computed in chance.py (older sessions: prepare when it adds 5+ points). */
+/** Jia's call per job, computed in chance.py (older sessions: prepare when it adds 5+ points). */
 const rec = (d: Decision): Choice => d.verdict ?? (d.gain >= 5 && !d.overqualified ? "prepare" : "apply");
 const times = (a: number, b: number) => (a >= 0.5 && b / a >= 1.15 ? ` (×${(b / a).toFixed(1)})` : "");
 
@@ -41,10 +41,10 @@ function DecisionCard({ job, d, choice, onChoice, i, fresh }: { job: JobCard | u
         <ChanceDial value={d.prepared.chance} range={d.prepared.range} label="After preparing" tone="mint" />
       </div>
       <p className="small" style={{ textAlign: "center" }}>
-        {d.gain > 0 && <>Preparing adds about <b className="num" style={{ color: "var(--mint-ink)" }}>+<CountUp to={d.gain} /> points{times(d.now.chance, d.prepared.chance)}</b> in roughly {d.prep_days} days (Pip&apos;s estimate). </>}
+        {d.gain > 0 && <>Preparing adds about <b className="num" style={{ color: "var(--mint-ink)" }}>+<CountUp to={d.gain} /> points{times(d.now.chance, d.prepared.chance)}</b> in roughly {d.prep_days} days (Jia&apos;s estimate). </>}
       </p>
       {d.overqualified ? (
-        <div className="note-box over" role="note"><Icon name="up" size={16} /><span><b>You look overqualified for this role.</b> Consider applying for more senior positions; Pip can search for them from your brief.</span></div>
+        <div className="note-box over" role="note"><Icon name="up" size={16} /><span><b>You look overqualified for this role.</b> Consider applying for more senior positions; Jia can search for them from your brief.</span></div>
       ) : d.next_step ? (
         <div className="note-box" role="note"><Icon name="sparkle" size={16} /><span><b>Next step:</b> {d.next_step}</span></div>
       ) : null}
@@ -70,7 +70,7 @@ function DecisionCard({ job, d, choice, onChoice, i, fresh }: { job: JobCard | u
         </div>
       )}
       <div className="row spread" style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
-        <span className="suggest">Pip suggests <b>{rec(d) === "prepare" ? "Prepare first" : "Apply now"}</b></span>
+        <span className="suggest">Jia suggests <b>{rec(d) === "prepare" ? "Prepare first" : "Apply now"}</b></span>
         <Segmented<Choice> label={`Plan for ${job?.title ?? "job"}`} value={choice} onChange={onChoice} options={[{ value: "apply", label: "Apply now" }, { value: "prepare", label: "Prepare first" }]} />
       </div>
     </motion.article>
@@ -111,7 +111,7 @@ function Report({ v, skills }: { v: Record<string, Verified>; skills: Skill[] })
   );
 }
 
-/** Optional skill check: Pip writes the questions, the server keeps the keys and grades in code. */
+/** Optional skill check: Jia writes the questions, the server keeps the keys and grades in code. */
 function SkillCheck({ skills }: { skills: Skill[] }) {
   const { act } = usePip();
   const [verified, setVerified] = useState<Record<string, Verified>>({});
@@ -160,12 +160,12 @@ function SkillCheck({ skills }: { skills: Skill[] }) {
         </h2>
         <div className="row tight">
           {qs.length > 0 ? <Button variant="primary" onClick={() => { setDone(false); setOpen(true); }}>Resume the check<Icon name="arrow" /></Button>
-            : <Button variant={has ? "default" : "primary"} onClick={start} loading={busy === "start"} loadingLabel="Pip is writing your questions…">{has ? "Check again" : "Check my skills"}</Button>}
+            : <Button variant={has ? "default" : "primary"} onClick={start} loading={busy === "start"} loadingLabel="Jia is writing your questions…">{has ? "Check again" : "Check my skills"}</Button>}
           {!has && !qs.length && <Button variant="ghost" onClick={skip} disabled={!!busy}>Skip</Button>}
         </div>
       </div>
       {has ? <Report v={verified} skills={skills} />
-        : <p className="small">About 4 questions on each of up to 5 skills from your CV, picked for your chosen jobs. Pip then shows how much of each claim holds up and your level. Every answer is graded in code.</p>}
+        : <p className="small">About 4 questions on each of up to 5 skills from your CV, picked for your chosen jobs. Jia then shows how much of each claim holds up and your level. Every answer is graded in code.</p>}
       {err && !open && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{err}</p>}
 
       <Sheet open={open} onClose={() => setOpen(false)} title={done ? "Your skill check" : "Skill check"}>
@@ -219,7 +219,7 @@ function SkillCheck({ skills }: { skills: Skill[] }) {
 export function AnalysisStage() {
   const { state, act, pending } = usePip();
   const a = state?.analysis;
-  // Only the student's own picks live here; the rest come from the saved plan, then Pip's suggestion. A new batch merges in.
+  // Only the student's own picks live here; the rest come from the saved plan, then Jia's suggestion. A new batch merges in.
   const [picked, setPicked] = useState<Record<string, Choice>>({});
   const [saving, setSaving] = useState(false);
   if (!state || !a) {
@@ -242,7 +242,7 @@ export function AnalysisStage() {
       <header className="stack" style={{ gap: 12 }}>
         <span className="eyebrow">Step 3 · Analysis</span>
         <h1 className="display">Where you stand{firstName(state.profile.name) ? `, ${firstName(state.profile.name)}` : ""}</h1>
-        <p className="lead" style={{ maxWidth: 680 }}>Your skills and evidence against {a.summary.jobs} job{a.summary.jobs === 1 ? "" : "s"}. Chances are Pip&apos;s <b>estimate of an interview callback</b>, computed in code. A guide, not a promise.</p>
+        <p className="lead" style={{ maxWidth: 680 }}>Your skills and evidence against {a.summary.jobs} job{a.summary.jobs === 1 ? "" : "s"}. Chances are Jia&apos;s <b>estimate of an interview callback</b>, computed in code. A guide, not a promise.</p>
       </header>
       {b && b.of > 1 && (b.unplanned > 0 || !b.left ? <BatchStrip b={b} /> : <NextBatch inline />)}
 
@@ -251,7 +251,7 @@ export function AnalysisStage() {
         <div className="kpi"><b style={{ color: "var(--mint-ink)" }}><CountUp to={a.summary.avg_prepared} suffix="%" /></b><span>After preparing</span>
           {lift >= 0.5 && <span className="pill have num jump">▲ +{Math.round(lift)} pts{times(a.summary.avg_now, a.summary.avg_prepared)}</span>}</div>
         <div className="kpi"><b><CountUp to={a.summary.gaps} /></b><span>Missing skills</span></div>
-        <div className="kpi"><b><CountUp to={a.summary.prep_days} /></b><span>Days to prepare, per job (Pip&apos;s estimate)</span></div>
+        <div className="kpi"><b><CountUp to={a.summary.prep_days} /></b><span>Days to prepare, per job (Jia&apos;s estimate)</span></div>
       </div>
       <SkillCheck skills={state.profile.skills} />
 
@@ -261,7 +261,7 @@ export function AnalysisStage() {
           <div style={{ display: "grid", placeItems: "center" }}><Radar data={a.radar} /></div>
           <div className="row small" style={{ justifyContent: "center" }}>
             <span className="row tight"><i className="key you" />You
-              <InfoTip label="What moves “You”">Your level comes from evidence, computed in code: listed on a CV or typed ≈ 35–45%, used in a described role or project ≈ 55–60%, a public GitHub project ≈ 70%, a passed Pip checkpoint ≈ 80%, plus up to 10% for months of experience. Only strong proof reaches what a job needs.</InfoTip></span>
+              <InfoTip label="What moves “You”">Your level comes from evidence, computed in code: listed on a CV or typed ≈ 35–45%, used in a described role or project ≈ 55–60%, a public GitHub project ≈ 70%, a passed Jia checkpoint ≈ 80%, plus up to 10% for months of experience. Only strong proof reaches what a job needs.</InfoTip></span>
             <span className="row tight"><i className="key need" />Jobs need
               <InfoTip label="What sets “Jobs need”">How important the skill is in the listings you picked (critical, high or preferred), scaled by how many of them ask for it.</InfoTip></span>
           </div>
@@ -304,7 +304,7 @@ export function AnalysisStage() {
             <Button size="sm" variant={every("apply") && !every("rec") ? "primary" : "default"} aria-pressed={every("apply")} onClick={() => allAs("apply")}>Apply to all</Button>
           </div>
         </div>
-        <p className="small">Pip suggests preparing when a high or critical skill is missing, your chance now is under 25%, and preparing adds 5+ points. Days are Pip&apos;s estimate: about a week of evenings per skill, for up to 3 skills. When you apply, send about 3 at a time, each one tailored.</p>
+        <p className="small">Jia suggests preparing when a high or critical skill is missing, your chance now is under 25%, and preparing adds 5+ points. Days are Jia&apos;s estimate: about a week of evenings per skill, for up to 3 skills. When you apply, send about 3 at a time, each one tailored.</p>
         <div className="grid-2">
           {ids.map((id, i) => (
             <DecisionCard key={id} job={byId[id]} d={a.decisions[id]} i={i} choice={choices[id]} fresh={!!b && b.n > 1 && !(id in planned)}
@@ -317,7 +317,7 @@ export function AnalysisStage() {
         <motion.div className="footer-bar" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
           <span className="jb-bar-text">
             <span className="small">{prep ? `${prep} to prepare, ${ids.length - prep} to apply now` : "Apply to all now"}</span>
-            {b && b.left > 0 && <span className="hint">Batch {b.n} of {b.of}. Pip offers the next {Math.min(b.size, b.left)} after this.</span>}
+            {b && b.left > 0 && <span className="hint">Batch {b.n} of {b.of}. Jia offers the next {Math.min(b.size, b.left)} after this.</span>}
           </span>
           <Button variant="primary" disabled={pending} loading={saving} loadingLabel={prep ? "Planning your preparation…" : "Getting your applications ready…"}
             onClick={async () => { setSaving(true); await act(() => api.plan(choices)); setSaving(false); }}>

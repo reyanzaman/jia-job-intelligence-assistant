@@ -69,7 +69,7 @@ ROLE_CHOICES = ["Software / Backend", "Data analyst", "AI / Machine learning", "
 
 def best_role(have: set[str], jobs: list[dict]) -> dict:
     """For a student who left the role blank: the internship type where they already qualify for the most nearby
-    roles (ties: the better average fit). Plain counting, so Pip can explain its choice exactly."""
+    roles (ties: the better average fit). Plain counting, so Jia can explain its choice exactly."""
     best = None
     for role in ROLE_CHOICES:
         pool = [j for j in matches(jobs, role) if j["skills"]]

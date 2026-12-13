@@ -108,7 +108,7 @@ export function CvRatingPanel({ rating, loading, error, onRetry }: { rating: CvR
           ))}
         </ul>
       )}
-      <p className="tiny">Measured by Pip&apos;s code on the PDF this CV makes; no AI guesses. Where no peer data exists, Pip compares with the benchmark instead of inventing a percentile. Vendor studies are labelled as such.</p>
+      <p className="tiny">Measured by Jia&apos;s code on the PDF this CV makes; no AI guesses. Where no peer data exists, Jia compares with the benchmark instead of inventing a percentile. Vendor studies are labelled as such.</p>
     </section>
   );
 }

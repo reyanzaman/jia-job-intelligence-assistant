@@ -14,7 +14,7 @@ import { Working } from "../ui/Controls";
 
 export function StepList({ steps }: { steps: Step[] }) {
   return (
-    <ol className="steps" aria-label="What Pip did">
+    <ol className="steps" aria-label="What Jia did">
       <AnimatePresence initial={false}>
         {steps.map((s, i) => (
           <motion.li key={`${i}-${s.tool}`} layout initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={spring}>
@@ -52,7 +52,7 @@ function planned(p: Profile): string[] {
 const SRC = /^Searching (.+?) for “(.+)”$/;
 const where = (src: string) => src.replace(" · ", " in ");
 
-/** One plain sentence about a real step: what Pip is doing, or what it just found. */
+/** One plain sentence about a real step: what Jia is doing, or what it just found. */
 function say(s: Step, skills: number, n: number): string {
   const m = s.label.match(SRC);
   if (m) {
@@ -62,7 +62,7 @@ function say(s: Step, skills: number, n: number): string {
       const k = s.summary.match(/\d+/)?.[0] ?? "0";
       return /^up to date/i.test(s.summary) ? `${where(src)}: ${k} listings, already fresh` : `Found ${k} listings on ${where(src)}`;
     }
-    return `${where(src)} didn't answer, so Pip uses its saved listings`;
+    return `${where(src)} didn't answer, so Jia uses its saved listings`;
   }
   if (s.tool === "match") {
     return s.state === "running" ? `Checking distance and scoring ${n} listings against your ${skills} skills…` : `Done: ${s.summary}`;
@@ -87,7 +87,7 @@ function useNarration(lines: { key: string; text: string }[], ms = 1400) {
 
 type Row = { key: string; src: string; role?: string; state: "todo" | "doing" | "done" | "error"; res: string };
 
-/** Step 2: one screen. The globe fills with pins, a live line says what Pip is doing, and the list shows every source. */
+/** Step 2: one screen. The globe fills with pins, a live line says what Jia is doing, and the list shows every source. */
 export function Search() {
   const { state, act, go, pending } = usePip();
   const reduce = useReducedMotion();
@@ -188,7 +188,7 @@ export function Search() {
           <small><span>{done} of {rows.length} steps</span><span>{place ? `Around ${place}` : ""}{p.remote_ok ? " · remote too" : ""}</span></small>
         </div>
 
-        <ol className="srch-steps" ref={list} aria-label="Sources Pip checks">
+        <ol className="srch-steps" ref={list} aria-label="Sources Jia checks">
           {rows.map((r) => (
             <li key={r.key} className={r.state}>
               <span className="dot" aria-hidden>

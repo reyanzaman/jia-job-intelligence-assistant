@@ -29,7 +29,7 @@ export function PassSheet() {
           <input id="pass" className="input" type="password" autoComplete="off" value={val} onChange={(e) => setVal(e.target.value)} aria-describedby={wrong ? "pass-err" : undefined} />
           {wrong && <span id="pass-err" className="err" role="alert">That passcode didn&apos;t work. Try again.</span>}
         </div>
-        <Button type="submit" variant="primary" size="lg">Unlock Pip</Button>
+        <Button type="submit" variant="primary" size="lg">Unlock Jia</Button>
       </form>
     </Sheet>
   );

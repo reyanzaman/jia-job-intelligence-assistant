@@ -32,8 +32,8 @@ export function Header() {
       <div className="brand">
         <PipAvatar mood={mood} size={40} badge />
         <div style={{ minWidth: 0 }}>
-          <b>Pip</b>
-          <small aria-live="polite">{label} · your AI career agent</small>
+          <b>Jia</b>
+          <small aria-live="polite">{label} · Job Intelligence Assistant</small>
         </div>
       </div>
       <div className="meta">
@@ -55,7 +55,7 @@ export function Header() {
       <Sheet open={asking} onClose={restarting ? undefined : () => setAsking(false)} title="Start over?">
         <div className="stack">
           <p className="small">
-            {started ? "Pip forgets this student: the brief, jobs, analysis, CV edits, interview results and chat. " : "Pip starts a fresh, empty session. "}
+            {started ? "Jia forgets this student: the brief, jobs, analysis, CV edits, interview results and chat. " : "Jia starts a fresh, empty session. "}
             You go back to step 1 with a new session. Your passcode stays, and files you downloaded stay on your device.
           </p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
