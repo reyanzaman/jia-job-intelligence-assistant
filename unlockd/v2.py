@@ -784,9 +784,9 @@ def add_skill(b: AddSkill, x_passcode: str | None = Header(None)):
 
 # ---------------------------------------------------------------- "Try with a sample student": a random FICTIONAL persona
 SAMPLE_PLACES = {  # country -> (city as typed in the brief, university). Fictional students at real, public universities.
+    # Malaysia: Klang Valley campuses only, so the demo's auto-fillable listings (KL, Subang Jaya) sit inside the radius
     "malaysia": [("Sepang, Malaysia", "Xiamen University Malaysia"), ("Kuala Lumpur, Malaysia", "Universiti Malaya"),
-                 ("Penang, Malaysia", "Universiti Sains Malaysia"), ("Johor Bahru, Malaysia", "Universiti Teknologi Malaysia"),
-                 ("Cyberjaya, Malaysia", "Multimedia University")],
+                 ("Bandar Sunway, Malaysia", "Sunway University"), ("Cyberjaya, Malaysia", "Multimedia University")],
     "singapore": [("Singapore", "National University of Singapore"), ("Singapore", "Nanyang Technological University")],
     "indonesia": [("Jakarta, Indonesia", "Universitas Indonesia"), ("Bandung, Indonesia", "Institut Teknologi Bandung")],
     "thailand": [("Bangkok, Thailand", "Chulalongkorn University")], "vietnam": [("Ho Chi Minh City, Vietnam", "Vietnam National University")],
@@ -826,32 +826,65 @@ def sample_persona(country: str, rng=None) -> dict:
     langs += [extra] if extra and extra not in langs else []
     centre = "Bright Minds Tuition Centre" if c in ("malaysia", "singapore", "india", "pakistan", "bangladesh") else "Bright Minds Learning Centre"
     short = "".join(w[0] for w in uni.split() if w[0].isupper())[:5]
+    town = city.split(",")[0]
     return {"name": who["name"], "country": c.title() if c != "united arab emirates" else "United Arab Emirates", "city": city, "university": uni,
+            "town": town, "centre": centre, "short": short,
             "email": "".join(re.findall(r"[a-z]+", who["name"].lower())[:2])[:14] + ".demo@example.com",
             "phone": "+60 12-000 0000" if c == "malaysia" else "+00 000 000 0000", "languages": langs, "salary": SAMPLE_PAY.get(c, 0),
-            "experience": f"Part-time tutor, {centre} (6 months, 2025): taught maths and Excel to 12 students a week.\n"
-                          "Campus Shuttle Tracker (3 months): built a Flask web app in Python with SQL, used by 40 students.\n"
-                          f"Cleaned and charted survey data in Excel for the {short} Computing Society."}
+            "experience": "Data & operations assistant, part-time, Corner Bean Café (6 months, 2025): built a Google Sheets sales "
+                          "tracker for 3 outlets and used pivot tables to cut weekly stock waste by about 12%.\n"
+                          f"Part-time tutor, {centre} (6 months, 2025): taught maths and Excel to 12 students a week.\n"
+                          "Treasurer, campus Data Science Society: kept the society's budget and event sign-ups in Google Sheets."}
 
 
 def sample_cv(pp: dict) -> bytes:
-    """The persona's CV in a 'designer' two-column layout (the ATS check flags it, which is the point of the demo)."""
+    """The persona's CV in a 'designer' two-column layout (the ATS check flags it, which is the point of the demo).
+    A believable Year 3 data student aimed at data-analyst internships, whose listings Jia can auto-fill most often."""
+    from html import escape as html_escape
     import pymupdf
-    left = (f"CONTACT\n{pp['email']}\n{pp['phone']}\n{pp['city']}\n\nSKILLS\nPython\nSQL\nFlask\nHTML / CSS\nGit\nExcel\n\n"
+    left = (f"CONTACT\n{pp['email']}\n{pp['phone']}\n{pp['city']}\n\n"
+            "SKILLS\nSQL (PostgreSQL)\nExcel (pivot tables, XLOOKUP)\nGoogle Sheets\nPython (Pandas)\nPower BI\nLooker Studio\n"
+            "Statistics\nData cleaning\nGit\n\n"
+            "CERTIFICATES\nGoogle Data Analytics\nProfessional Certificate\n(Coursera, 2025)\n\nSQL (Intermediate)\n(HackerRank, 2025)\n\n"
             f"LANGUAGES\n{', '.join(pp['languages'])}")
-    right = (f"{pp['name'].upper()}  (fictional demo persona)\nSoftware Engineering student, Year 2\n\n"
-             f"EDUCATION\nBSc (Hons) Software Engineering, {pp['university']}, 2024 - 2028\nCGPA 3.52. Coursework: Databases, Web Development, Data Structures\n\n"
-             "PROJECTS\nCampus Shuttle Tracker - Flask web app showing live shuttle times for students,\nbuilt with Python, Flask and SQLite, used by a class of 40 students\n"
-             "Library Seat Finder - HTML/CSS/JavaScript page that shows free study seats\n\n"
-             "EXPERIENCE\nPart-time Tutor, " + pp["experience"].split(", ", 1)[1].split(" (")[0] + ", 2025\nTaught maths and basic Excel to 12 students each week\n\n"
-             "ACTIVITIES\nMember, campus Computing Society. Volunteer, campus open day 2025")
+    right = (f"{pp['name'].upper()}  (fictional demo persona)\nData Science student, Year 3\n"
+             "Looking for a 3 to 6 month data analytics internship\n\n"
+             "PROFILE\nThird-year Data Science student who turns messy spreadsheets into clear weekly reports. Comfortable "
+             "with SQL, Excel and Power BI, and has cleaned and analysed more than 20,000 rows of real sales and survey data.\n\n"
+             f"EDUCATION\nBSc (Hons) Data Science, {pp['university']}, 2023 - 2027 (expected)\n"
+             "CGPA 3.61 / 4.00. Dean's List, 2 semesters\n"
+             "Coursework: Database Systems, Statistical Inference, Data Visualisation, Business Intelligence, Machine Learning\n\n"
+             "EXPERIENCE\nData & Operations Assistant (part-time), Corner Bean Café, Jun - Dec 2025\n"
+             "- Built a Google Sheets sales tracker for 3 outlets, replacing paper logs\n"
+             "- Used pivot tables to find slow-selling items; weekly stock waste fell by about 12%\n"
+             f"Part-time Tutor, {pp['centre']}, Jan - Jun 2025\n"
+             "- Taught Form 4 maths and Excel basics to 12 students a week\n\n"
+             "PROJECTS\n"
+             f"{pp['town']} Rental Price Dashboard (Python, Pandas, Power BI), 2025\n"
+             "- Cleaned 8,400 public rental listings and built a dashboard comparing rent per sq ft across 12 areas\n"
+             "Campus Café Sales Analysis (SQL, PostgreSQL), 2025\n"
+             "- Loaded 14 months of anonymised till data (21,000 rows) and wrote queries for peak hours and top items\n"
+             "- Presented 3 recommendations to the café manager; 2 were adopted\n"
+             "Student Survey Insights (Excel, Statistics), 2024\n"
+             "- Analysed 310 survey responses with chi-square tests to plan next year's workshops\n\n"
+             "LEADERSHIP\n"
+             "Treasurer, Data Science Society, 2025 - present\n"
+             "- Keeps the society's budget and event sign-ups in Google Sheets\n"
+             "Volunteer, campus open day 2025")
     with agent._files_lock, pymupdf.open() as doc:
         page = doc.new_page()
         page.draw_rect(pymupdf.Rect(0, 0, 200, 842), color=None, fill=(0.17, 0.2, 0.36))
-        for y in (60, 260, 430):  # decorative 'icons' that ATS software can't read
+        for y in (60, 250, 470):  # decorative 'icons' that ATS software can't read
             page.draw_circle((40, y), 9, color=None, fill=(0.98, 0.75, 0.2))
-        page.insert_textbox(pymupdf.Rect(58, 50, 198, 820), left, fontsize=9, color=(1, 1, 1), lineheight=1.5)
-        page.insert_textbox(pymupdf.Rect(220, 50, 570, 820), right, fontsize=10.5, lineheight=1.45)
+        for rect, text, css in ((pymupdf.Rect(58, 50, 198, 820), left, "color:#fff;font-size:9px;line-height:1.5"),
+                                (pymupdf.Rect(220, 46, 570, 820), right, "font-size:9.5px;line-height:1.4")):
+            html = "".join(  # ALL-CAPS lines are headings, the first line of the right column is the name
+                f'<p style="font-size:17px;font-weight:bold;margin:0">{l}</p>' if text is right and i == 0 else
+                f'<p style="font-weight:bold;letter-spacing:1px;margin:10px 0 2px 0">{l}</p>' if l.isupper() else
+                f'<p style="margin:0{";font-size:7.5px" if "@" in l else ""}">{l or "&nbsp;"}</p>' if not l.startswith("- ") else f'<p style="margin:0 0 0 10px">&bull; {l[2:]}</p>'
+                for i, l in enumerate(html_escape(x) for x in text.split("\n")) if l or text is left)
+            spare, _ = page.insert_htmlbox(rect, f'<div style="font-family:sans-serif;{css}">{html}</div>', scale_low=1)
+            assert spare >= 0, "sample CV text doesn't fit the page"  # nothing silently cut off
         return doc.tobytes()
 
 

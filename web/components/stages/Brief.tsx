@@ -82,8 +82,8 @@ function FileRow({ id, label, hint, file, accept, onFile, err }: { id: string; l
 const SAMPLE = {
   github: "octocat", // GitHub's own demo account: public and not a real person
   portfolio: "https://example.com",  // reserved demo domain: loads, but holds no real person's data
-  skills: "Pandas, Power BI, Statistics",
-  roles: ["Data analyst", "Software / Backend"], radius: 40, months: 6,
+  skills: "Looker Studio, Google Sheets, Statistics",
+  roles: ["Data analyst"], radius: 50, months: 6,  // data-analyst listings reach fillable forms most often
 };
 
 export function Brief() {
