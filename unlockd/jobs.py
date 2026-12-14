@@ -62,11 +62,19 @@ def save(rows: list[dict]) -> int:
     return len(rows)
 
 
-def fetch_jsearch(query: str, pages: int = 2, country: str = "my") -> list[dict]:
+def fetch_indeed(query: str, country: str = "my") -> list[dict]:
+    """Indeed via OpenWebNinja's Real-Time Indeed Data API: same key and job format as JSearch, but the account
+    must also subscribe to that API (free tier) at https://app.openwebninja.com/api/realtime-indeed-data."""
+    return fetch_jsearch(query, 1, country, url="https://api.openwebninja.com/realtime-indeed-data/search", via="Indeed")
+
+
+def fetch_jsearch(query: str, pages: int = 2, country: str = "my", url: str = "", via: str = "Google Jobs via JSearch") -> list[dict]:
     """Google Jobs via JSearch (OpenWebNinja key 'ak_…', or a RapidAPI key). Free tiers cover a few hundred listings."""
     key = os.getenv("JSEARCH_KEY") or os.environ["RAPIDAPI_KEY"]
     rapid = not key.startswith("ak_")
-    url = "https://jsearch.p.rapidapi.com/search" if rapid else "https://api.openwebninja.com/jsearch/search"
+    if url and rapid:
+        raise RuntimeError(f"{via} needs an OpenWebNinja key (ak_…)")
+    url = url or ("https://jsearch.p.rapidapi.com/search" if rapid else "https://api.openwebninja.com/jsearch/search")
     headers = {"x-rapidapi-key": key, "x-rapidapi-host": "jsearch.p.rapidapi.com"} if rapid else {"x-api-key": key}
     r = httpx.get(url, timeout=60, headers=headers,
                   params={"query": query, "country": country, "page": 1, "num_pages": pages, "date_posted": "month"})
@@ -82,8 +90,7 @@ def fetch_jsearch(query: str, pages: int = 2, country: str = "my") -> list[dict]
                     "location": ", ".join(x for x in [j.get("job_city"), j.get("job_state")] if x) or "Malaysia",
                     "remote": bool(j.get("job_is_remote")),
                     "description": "\n\n".join([j.get("job_description", "")] + extra),
-                    "url": j.get("job_apply_link") or j.get("job_google_link", ""), "source": "Google Jobs via JSearch ("
-                    + (j.get("job_publisher") or "?") + ")", "posted": j.get("job_posted_at_datetime_utc", ""),
+                    "url": j.get("job_apply_link") or j.get("job_google_link", ""), "source": via if via == "Indeed" else f"{via} ({j.get('job_publisher') or '?'})", "posted": j.get("job_posted_at_datetime_utc", ""),
                     "salary": j.get("job_salary_string") or (f"{lo}-{hi}/{j.get('job_salary_period', '')}" if lo else ""),
                     "lat": j.get("job_latitude"), "lon": j.get("job_longitude"), "logo": j.get("employer_logo"),
                     "country": COUNTRY_NAME.get((j.get("job_country") or country).lower(), j.get("job_country") or ""),

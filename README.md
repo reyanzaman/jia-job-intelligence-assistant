@@ -1,141 +1,96 @@
 # Meet Jia, your internship agent
 
-Students give Jia a one-minute brief: their CV (PDF, Word or a phone photo), the role they want, where they live and how far they can travel. Jia then runs the search on its own:
-- reads the CV
-- searches live Malaysian internship listings in the commute radius
-- ranks the matches, with an explanation for each
-- shows which portfolio project would open up the most extra roles (the **Unlock engine**)
-- writes an ATS-friendly CV and cover letter for each top match
+**Jia** (Job Intelligence Assistant) is an AI career agent for students and job seekers. Give it your CV (PDF, Word or a phone photo) and what you're looking for, and it:
+- reads your CV and lists the skills it found, with the evidence for each, so you can fix anything wrong
+- searches live job listings near you or anywhere (Google Jobs, Indeed, Adzuna, Remotive, Arbeitnow)
+- ranks the matches and shows your chance of getting each job now, and after preparing
+- teaches the skills you're missing in a short interactive class
+- suggests portfolio projects that open up the most extra jobs
+- writes an ATS-friendly CV and cover letter for each job
+- runs mock interviews, with voice
+- prepares your applications. **You check and submit every one yourself.**
 
-**The student checks the skills Jia found before it runs, and presses Submit on every application themselves.**
+**Get started:** [SETUP.md](SETUP.md). Install Python and Node.js, add two keys, then run one script.
 
-**Run it on your own computer:** [SETUP.md](SETUP.md) (install Python and Node.js, add two keys, run one script).
+## How it works
 
-Plan and competition notes: [PLAN.md](PLAN.md) · Evaluation results: [EVAL.md](EVAL.md)
+1. **Brief:** your CV, LinkedIn PDF, GitHub and portfolio, plus your preferences, work rights and location: where you are now, a chosen city with a radius, or anywhere.
+2. **Search:** live listings from job boards in your countries.
+3. **Pick:** you choose the jobs you like.
+4. **Analysis:** your skill gaps, and your chance for each job if you apply now or after preparing.
+5. **Prepare:** a class built in under a minute. A counsellor teaches one narrated module per gap, with slides and examples. AI classmates ask questions, each module has a practice lab, a checkpoint graded by code proves the skill, and the course ends with a debate.
+6. **Projects:** project ideas with a full handbook, published to GitHub (repo and Pages).
+7. **CV:** an editor with 4 ATS-safe templates, PDF and Word output, and an ATS X-ray.
+8. **Interview:** a regular mock interview, or a competitive one against three AI rivals judged by a blind panel.
+9. **Apply:** cover letters and answers are ready to paste. On your own computer, Jia can also fill the application form, and it **stops for your approval** before submitting.
 
-## Jia v2 (Dec 2026): the end-to-end career agent
+**The AI writes the words; code computes the facts.** Listings come from the job APIs, and matching, scores, distances and chances are calculated in code. The model only writes text from those results, and never invents a job, a skill or a qualification. Listings older than 60 days are hidden. LinkedIn profiles are never scraped: you upload your own LinkedIn PDF.
 
-The flow:
-1. **Brief:** the user gives a CV, LinkedIn PDF, GitHub and portfolio, plus preferences, visa or work rights and location. The location is the current position or a chosen city with a radius, or anywhere.
-2. **Search:** live search across job boards worldwide (Google Jobs per country, Adzuna, Remotive, Arbeitnow).
-3. **Pick:** the user picks jobs.
-4. **Analysis:** a skill-gap analysis, plus an **apply-now vs after-preparing chance** for each job (`unlockd/chance.py`).
-5. **Prepare:** Jia's own classroom, built in under a minute. A locally drawn counsellor teaches one narrated module per gap, with slides, diagrams and examples, and a code-graded checkpoint after each module proves the skill and lifts the chance. The class is interactive: AI classmates ask questions the counsellor answers aloud, each module has a practice lab (a short work scenario with decisions), and the course ends with a roundtable debate where the student argues a side and gets feedback.
-6. **Projects:** projects published to GitHub (repo + Pages).
-7. **CV:** a JSON Resume editor with 4 ATS-safe templates, PDF/DOCX output, and an export for Reactive Resume.
-8. **Interview:** a regular mock interview, or a **competitive interview** against three AI rivals judged by a blind panel.
-9. **Apply:** cover letters and answers are prepared. Playwright fills the form and **stops for the user's approval** before submitting.
+**Try it without your own CV:** "Use the sample student" on the first page loads a fictional student.
 
-Design and API: [docs/specs/2026-12-11-jia-v2-design.md](docs/specs/2026-12-11-jia-v2-design.md), [docs/specs/api-v2.md](docs/specs/api-v2.md).
+## Settings (`.env`)
 
-| Part | Where | Port |
-|---|---|---|
-| Web app (Next.js + CopilotKit/A2UI + Motion) | `web/` | 3000 |
-| Jia API (FastAPI) | `unlockd/` | 8000 |
+| Setting | What it does |
+|---|---|
+| `LLM_API_KEY` | Your OpenAI key (required) |
+| `JSEARCH_KEY` | Your OpenWebNinja key for live listings (required, https://www.openwebninja.com). Subscribe it to **JSearch** for Google Jobs, and to **Real-Time Indeed Data** (free tier) for Indeed |
+| `LLM_PROVIDER` | `openai` (default), `gemini`, `deepseek` or `openrouter`. `LLM_MODEL` overrides the model |
+| `TTS_PROVIDER` | Jia's voice: `openai` (default), `gemini`, or `browser` (your device's own voice, free) |
+| `SPEND_CAP_USD`, `SESSION_CAP_USD` | Stop spending at these totals, overall and per session |
+| `DEMO_PASSCODE` | Optional. Set it to ask visitors for a passcode before they can use Jia |
+| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Optional. Adds Adzuna listings in the countries it covers |
 
-**Run it for the judges from this laptop.** This publishes it through ngrok's free fixed address (set your authtoken once: `ngrok config add-authtoken <token>`); `DEMO_PASSCODE` must be set in `.env`:
+## Share it online
+
+**From your computer, with a fixed link (free):** sign up at https://ngrok.com, set your token once (`ngrok config add-authtoken <token>`), then run:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1
 ```
-The script prints the public link. Open it on any laptop and enter the passcode. Keep this laptop on power and Wi-Fi. New links take about a minute to start answering.
+It prints a link that stays the same every time. Set `DEMO_PASSCODE` in `.env` if you don't want strangers using your API keys. Keep the computer on and online while people use it.
 
-Checks: `python -m tests.test_core`, `python -m tests.test_prep` (offline), `python tests\arena_live.py` (live, about 2 US cents).
-
-## Run it (v1)
-
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env          # fill in LLM_API_KEY (OpenAI) and JSEARCH_KEY
-.venv\Scripts\python -m unlockd.jobs seed        # load the demo snapshot of real listings (about 20 API calls)
-.venv\Scripts\python -m uvicorn unlockd.server:app --port 8000
+**On a server, with Docker:**
+```sh
+docker build -t jia .
+docker run -p 7860:7860 --env-file .env jia
 ```
+Then open http://localhost:7860, or the server's address. The image includes OCR and the stored listings; your keys stay in `.env` and are never copied into the image. `scripts/deploy-hf.py` uploads it to a Hugging Face Space (needs a PRO plan).
 
-Open http://localhost:8000 in Chrome or Edge. Voice input needs one of those two browsers. OCR needs [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) at its default path.
+## Parts
 
-**Switching models is one line in `.env`:** `LLM_PROVIDER=gemini | openai | deepseek | openrouter`, plus that provider's `LLM_API_KEY`. The preset sets the API address, default model and prices for the spending cap. `LLM_MODEL` overrides the model, for example `gpt-6-luna`. The page header always shows the model that's live.
+| Part | Folder | Port |
+|---|---|---|
+| Web app (Next.js, React, CopilotKit) | `web/` | 3000 |
+| Jia API (Python, FastAPI) | `unlockd/` | 8000 |
 
-**Voice:** `TTS_PROVIDER=gemini | openai | browser`. Every clip is cached in `data/tts_cache`, so a rehearsed demo line never uses quota twice. If the voice API is out of quota, Jia waits until the reset time Google gives and switches to the device's most natural voice (Edge "Natural" voices are best). The page never shows an error.
+| File | What it does |
+|---|---|
+| `unlockd/v2.py` | The app's API: brief, search, analysis, preparation, CV, interview and apply |
+| `unlockd/engine.py` | Distance, role matching, ranking, and the Unlock engine (no AI) |
+| `unlockd/chance.py` | The apply-now and after-preparing chance for each job |
+| `unlockd/jobs.py` | Job fetchers (JSearch, Adzuna, Remotive, Arbeitnow, Greenhouse), SQLite store, de-duplication |
+| `unlockd/cv.py`, `unlockd/resume.py` | CV reading (PDF, Word, OCR), tailoring with a no-invention check, PDF and Word output, ATS X-ray |
+| `unlockd/classroom.py` | The interactive class |
+| `unlockd/arena.py` | The competitive interview against AI rivals |
+| `unlockd/apply.py` | Application packs and form auto-fill |
+| `unlockd/llm.py` | Model calls with spending caps, retries, fallback and voice |
 
-**Use a key with billing turned on.** The Gemini free tier allows 15 chat requests a minute and 10 voice clips per model per day. The free tier may also let Google use the data, so test only with fictional CVs until billing is on.
-
-**For judges:** "Use the sample student" on the brief page loads Aina, a fictional student with a phone photo of her CV. No real personal data is needed.
-
-## Hosting it
-
-```powershell
-docker build -t jia-agent .
-docker run -p 8000:8000 -e LLM_API_KEY=... -e LLM_API_KEY_BACKUP=... -e JSEARCH_KEY=... -e DEMO_PASSCODE=... jia-agent
-```
-
-The image includes Tesseract and the stored listings. Any Docker host works (Render, Railway, Fly). Set the keys and `DEMO_PASSCODE` in the host's dashboard; they are never copied into the image.
-
-## How a mission runs
-
-1. **Brief** (form): CV / LinkedIn PDF / typed skills, location + km radius, start month, work status, optional GitHub repo, and the "prepare my top 3" tick box. The role is optional: left blank, Jia picks the internship type where the student already qualifies for the most nearby roles (plain counting, so it can say exactly why), and the student can change it.
-2. **Check**: Jia lists the skills it found, each with the evidence it came from. The student removes anything wrong. The search tools stay locked in code until this click.
-3. **Mission** (fixed plan, every step shown live):
-   - today's listings for the role, fetched live from Google Jobs while the student checked their skills (at most once per role every 6 hours, `LIVE_REFRESH_HOURS`; if the API is down, stored listings are used and the card says so)
-   - search and match within the radius and target role
-   - Unlock plan
-   - a tailored CV, ATS X-ray and cover letter for each of the top matches
-   - a summary Jia speaks, written only from the real results
-4. **Jia keeps working, unasked**: while the student reads the results, Jia writes the full plan for the top Unlock project and an interview cheat sheet for the best match (likely questions, each with a talking point from the student's own CV), then says what it did. It never sends anything.
-5. **Placement plan**: under the results, Jia lays out what to do next, in order: CV ready, send the applications, start the Unlock project, practise an interview for the top match, and learn what happens after an offer (offer letter, university placement forms, work permission for international students). Each step is one tap, and Jia ticks it off when it's done.
-6. **Follow-ups**: the "Ask Jia" bar lets the AI choose tools for open questions: mock interviews, project briefs, more applications, a pasted job link or GitHub repo. Jia talks like a friendly senior student: it uses the student's name, reassures them when they're worried, and ends with one clear next step. It also reacts to progress: the first application sent, all of them sent (with what to do while waiting), and the whole plan done. A tap made while Jia is busy is queued, not lost, and the quick chips always offer the next unfinished step.
-7. **Generative UI**: for structured answers Jia builds the interface itself, choosing from a fixed set of components: milestone timelines, checklists, comparison tables, score meters, callouts, interview question cards and next-step buttons. The server checks every field and the model never writes HTML. Mock interviews use a fixed tool (`interview_turn`) whose required fields are the score and coaching for each answer, so feedback can't be skipped.
+Design and API notes: [docs/specs](docs/specs).
 
 ## Test
 
 ```powershell
-.venv\Scripts\python -m tests.test_core      # offline checks
-.venv\Scripts\python -m tests.eval_live      # end-to-end on 3 fictional students; writes EVAL.md (about 5 US cents)
-python tests/e2e_browser.py all              # clicks through the real app in Edge (needs Playwright; about 10 US cents)
+.venv\Scripts\python -m tests.test_core      # offline checks, no keys needed
+.venv\Scripts\python -m tests.test_prep      # offline checks
+python tests\e2e_browser.py all              # clicks through the real app (needs Playwright and keys; about 10 US cents)
 ```
 
-The offline checks cover:
-- skill extraction
-- scam rules
-- radius and role filters
-- ranking
-- the Unlock engine
-- the no-invention guard
-- ATS CV rendering and X-ray
-- OCR of a photographed CV
+## Built with
 
-## Job data
-
-The language model never supplies job facts: listings come from the API, matching and Unlock numbers are computed in code, and the model only writes text from those results. Listings older than 60 days are hidden.
-
-| Command | Source |
-|---|---|
-| (automatic) | Each search fetches that day's listings for the student's role |
-| `python -m unlockd.jobs seed` | 10 common internship searches via JSearch (Google Jobs, which aggregates Hiredly, JobStreet, LinkedIn, Maukerja and others) |
-| `python -m unlockd.jobs jsearch "data analyst intern"` | One extra search |
-| `python -m unlockd.jobs greenhouse <company>` | A company's public Greenhouse board |
-| `python -m unlockd.jobs url https://...` | One listing link. Students can also paste links to Jia |
-
-LinkedIn profiles are never scraped. Students upload their own LinkedIn PDF.
-
-## Code map
-
-| File | What it does |
-|---|---|
-| `unlockd/agent.py` | Tools, the fixed mission plan, the follow-up tool-calling loop, and the confirmation lock |
-| `unlockd/engine.py` | Commute radius, role relevance, ranking, and the Unlock engine (greedy set cover, no AI) |
-| `unlockd/skills.py` | Skill vocabulary, keyword extraction, project templates, Malaysian places, scam rules |
-| `unlockd/cv.py` | CV reading (PDF/DOCX/OCR), tailoring with the no-invention guard, DOCX+PDF output, ATS X-ray |
-| `unlockd/jobs.py` | JSearch and Greenhouse fetchers, SQLite store, de-duplication |
-| `unlockd/llm.py` | Model calls with a spending cap, rate-limit retry, and OpenAI voice |
-| `unlockd/server.py`, `static/index.html` | FastAPI and the single-page app |
-
-**Tools disclosed:**
 - OpenAI gpt-6-luna (gpt-5.6-luna fallback), gpt-4o-mini-tts voices, gpt-image-2 (illustrated avatars)
-- JSearch by OpenWebNinja (Google Jobs)
-- Greenhouse public boards, GitHub public API
+- JSearch and Real-Time Indeed Data by OpenWebNinja (Google Jobs and Indeed), Adzuna, Remotive, Arbeitnow, Greenhouse public boards, GitHub public API
 - Tesseract OCR, PyMuPDF, python-docx
-- FastAPI
-- Web Speech API (voice input)
-- Playwright (browser tests), Docker (optional image for the API)
-- ngrok (hosting from the team laptop, fixed free address)
+- Python, FastAPI, SQLite; Next.js, React, CopilotKit and the AG-UI protocol; Web Speech API (voice input)
+- Playwright (browser tests and form auto-fill), Docker (optional), ngrok (optional sharing)
 - Claude Code (Anthropic), running Claude Opus, used to develop the project
+
+Only fictional people appear in the samples and tests.

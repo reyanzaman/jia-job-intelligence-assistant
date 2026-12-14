@@ -22,7 +22,8 @@ Open `.env` in any text editor and fill in two lines:
 
 ```
 LLM_API_KEY=      your OpenAI API key (https://platform.openai.com/api-keys)
-JSEARCH_KEY=      your JSearch key for live job listings (https://www.openwebninja.com)
+JSEARCH_KEY=      your OpenWebNinja key for live job listings (https://www.openwebninja.com):
+                  subscribe it to JSearch, and to Real-Time Indeed Data for Indeed listings (both have free tiers)
 ```
 
 Save the file. Never share it or put it on GitHub.
@@ -49,4 +50,4 @@ Try **"Use the sample student"** on the first page: a fictional student, so no r
 - **"python" or "npx" is not recognised:** install Python or Node.js (step 1), then close and reopen the terminal.
 - **Jia doesn't answer or finds no jobs:** check the two keys in `.env`, then stop and start again.
 - **Start fresh:** delete the `.venv` folder and `web\.next`, then run the start script again.
-- **Share it online with a passcode:** see "Run it for the judges" in [README.md](README.md).
+- **Share it online with a passcode:** see "Share it online" in [README.md](README.md).

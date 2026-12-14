@@ -18,8 +18,9 @@ app = FastAPI(title="Unlockd")
 STATIC = Path(__file__).parent / "static"
 UPLOADS = agent.OUT.parent / "uploads"
 PASSCODE = os.getenv("DEMO_PASSCODE", "")
-if os.getenv("JIA_PUBLIC") and not PASSCODE:  # fail closed: never host an open app that spends the owner's tokens
-    raise RuntimeError("DEMO_PASSCODE must be set on the hosted app")
+if os.getenv("JIA_PUBLIC") and not PASSCODE:  # the owner's choice: runs open, but say loudly that anyone can spend the keys
+    print("WARNING: no DEMO_PASSCODE set, so anyone with the link can use Jia on your API keys. "
+          "The spending caps (SPEND_CAP_USD, SESSION_CAP_USD) still apply.", flush=True)
 ALLOWED = {".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}
 
 

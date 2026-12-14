@@ -1,4 +1,4 @@
-# Jia for the judges: run everything on this laptop and publish it through ngrok's free fixed address
+# Share Jia online: run everything on this laptop and publish it through ngrok's free fixed address
 # (the same link on every restart). One-time setup: ngrok config add-authtoken <your token>.
 #   powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1          (Ctrl+C to stop everything)
 #   -Dev           run the web app in dev mode instead of a production build
@@ -12,7 +12,7 @@ $procs = @()
 # Load .env into this process only (values are never printed).
 Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$' } | ForEach-Object {
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
-if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env first: the public link must be locked." }
+if (-not $env:DEMO_PASSCODE) { Write-Host "No DEMO_PASSCODE in .env: the public link is open, so anyone with it can use your API keys (the spending caps still apply)." -ForegroundColor Yellow }
 
 $Ngrok = (Get-Command ngrok.exe -ErrorAction SilentlyContinue).Source
 if (-not $Ngrok) { $Ngrok = Join-Path $env:USERPROFILE ".ngrok\ngrok.exe" }
@@ -20,7 +20,7 @@ if (-not (Test-Path $Ngrok)) { throw "ngrok.exe not found. Get it from https://n
 
 # ngrok gives every free account one fixed dev domain and uses it by default; NGROK_DOMAIN in .env pins it explicitly.
 function Start-Tunnel([int]$Port, [string]$Name) {
-    $log = Join-Path $Logs "tunnel-$Name.log"
+    $log = Join-Path $Logs "ngrok-$Name.log"
     Remove-Item $log -ErrorAction SilentlyContinue
     $url = if ($env:NGROK_DOMAIN) { " --url https://$env:NGROK_DOMAIN" } else { "" }
     $p = Start-Process $Ngrok -ArgumentList "http $Port$url --log `"$log`"" -WindowStyle Hidden -PassThru
@@ -69,14 +69,14 @@ try {
     try { Wait-Http $t1.Url 60 } catch { Write-Host "Public link is slow to answer; it usually starts working within a minute." -ForegroundColor Yellow }
 
     Write-Host ""
-    Write-Host "  Jia is live for the judges" -ForegroundColor Green
+    Write-Host "  Jia is live" -ForegroundColor Green
     Write-Host "  Link:      $($t1.Url)"
-    Write-Host "  Passcode:  the DEMO_PASSCODE in .env"
+    Write-Host "  Passcode:  $(if ($env:DEMO_PASSCODE) { "the DEMO_PASSCODE in .env" } else { "none (open link)" })"
     Write-Host "  Logs:      $Logs"
     Write-Host "  Keep this window open and the laptop on power + Wi-Fi. Ctrl+C stops everything."
     $t1.Url | Set-Content (Join-Path $Logs "public-url.txt")
     while ($true) {
-        Start-Sleep 30
+        Start-Sleep 300   # every 5 min: free ngrok counts each request against its monthly limit
         try { Invoke-WebRequest "$($t1.Url)/api/info" -UseBasicParsing -TimeoutSec 15 | Out-Null }
         catch { Write-Host "$(Get-Date -Format t)  public link not answering; check Wi-Fi (ngrok reconnects by itself)" -ForegroundColor Yellow }
     }

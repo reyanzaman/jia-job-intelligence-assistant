@@ -23,7 +23,7 @@ export function PassSheet() {
   return (
     <Sheet open={open} title="Demo passcode">
       <form onSubmit={submit} className="stack">
-        <p className="sub">This demo is locked so only judges and the team can use it. Enter the passcode you were given.</p>
+        <p className="sub">This Jia is locked with a passcode. Enter the one you were given.</p>
         <div className="field">
           <label htmlFor="pass">Passcode</label>
           <input id="pass" className="input" type="password" autoComplete="off" value={val} onChange={(e) => setVal(e.target.value)} aria-describedby={wrong ? "pass-err" : undefined} />

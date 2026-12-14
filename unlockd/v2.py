@@ -458,6 +458,8 @@ def _fetch_all(S: dict) -> None:
         sources = [(f"Google Jobs · {c}", lambda c=c: jobsdb.fetch_jsearch(f"{q} {c}", pages=1,
                                                                           country=jobsdb.COUNTRY_CODE.get(c.lower(), "my")))
                    for c in countries[:3]]
+        sources += [(f"Indeed · {c}", lambda c=c: jobsdb.fetch_indeed(q, jobsdb.COUNTRY_CODE.get(c.lower(), "my")))
+                    for c in countries[:3]]
         sources += [(f"Adzuna · {c}", lambda c=c: jobsdb.fetch_adzuna(q, jobsdb.COUNTRY_CODE[c.lower()]))
                     for c in countries[:3] if jobsdb.COUNTRY_CODE.get(c.lower()) in {"sg", "gb", "us", "au", "in", "ca", "de", "nl", "nz", "fr", "es", "za"}]
         if pr.get("remote_ok", True) or pr.get("anywhere"):

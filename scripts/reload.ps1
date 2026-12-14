@@ -8,7 +8,6 @@ $Logs = Join-Path $Root "data\logs"
 # Same settings demo-up gave the API (values are never printed).
 Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$' } | ForEach-Object {
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
-if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env first: the public link must be locked." }
 $env:JIA_PUBLIC = "1"; $env:JIA_ALLOW_AUTOFILL = "1"
 
 function Stop-Port([int]$Port) {
