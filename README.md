@@ -61,7 +61,7 @@ Open http://localhost:8000 in Chrome or Edge. Voice input needs one of those two
 
 **For judges:** "Use the sample student" on the brief page loads Aina, a fictional student with a phone photo of her CV. No real personal data is needed.
 
-## Host it for the judges
+## Hosting it
 
 ```powershell
 docker build -t jia-agent .
