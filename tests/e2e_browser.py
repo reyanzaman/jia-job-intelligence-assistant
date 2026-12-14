@@ -32,7 +32,7 @@ def wait_idle(page, timeout=180):
 
 def wait_followup(page, timeout=240):
     """Jia keeps working after the mission (project plan + interview cheat sheet): wait until that lands."""
-    page.wait_for_function("() => !busy && !(document.querySelector('.pipnote span')?.textContent || '').includes('preparing')",
+    page.wait_for_function("() => !busy && !(document.querySelector('.jianote span')?.textContent || '').includes('preparing')",
                            timeout=timeout * 1000)
     page.wait_for_timeout(700)
 
@@ -94,7 +94,7 @@ def s1(browser):
     check("s1 Jia planned the project unasked", page.locator(".gen[data-tag=project] .gsteps li").count() >= 3)
     check("s1 Jia made an interview cheat sheet unasked", page.locator(".gen[data-tag=cheatsheet]").count() == 1,
           page.locator(".gen[data-tag=cheatsheet]").first.inner_text()[:160] if page.locator(".gen[data-tag=cheatsheet]").count() else "")
-    check("s1 Jia says what it prepared", "went ahead" in page.locator(".pipnote").inner_text(), page.locator(".pipnote").inner_text())
+    check("s1 Jia says what it prepared", "went ahead" in page.locator(".jianote").inner_text(), page.locator(".jianote").inner_text())
     check("s1 plan points to the ready project plan", page.locator(".c-journey li[data-k=project] .btn").inner_text() == "See the plan")
     page.evaluate("scrollTo(0,0)")
     page.wait_for_timeout(1500)

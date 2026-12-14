@@ -3,11 +3,11 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, briefMore, getBriefSummary, sampleCvPage } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { BriefSummary, JobType, Place, Prefs, Skill, Step } from "@/lib/types";
 import { CvScan } from "../graphics/CvScan";
 import { MapRing } from "../graphics/MapRing";
-import { PipAvatar } from "../graphics/PipAvatar";
+import { JiaAvatar } from "../graphics/JiaAvatar";
 import { Button } from "../ui/Button";
 import { InfoTip, MultiCombo, NumberField, Select, Slider, StepLoader, Working, type LoadStep } from "../ui/Controls";
 import { Icon } from "../ui/Icon";
@@ -87,7 +87,7 @@ const SAMPLE = {
 };
 
 export function Brief() {
-  const { state, act, pending, refresh } = usePip();
+  const { state, act, pending, refresh } = useJia();
   const reduce = useReducedMotion();
   const p = state?.profile;
   const [phase, setPhase] = useState<"form" | "loading" | "check">(p && p.skills.length ? "check" : "form");
@@ -352,7 +352,7 @@ export function Brief() {
           </div>
           <p className="bf-legend"><Req /> Required. Fields tagged <span className="bf-tag" style={{ marginLeft: 0 }}>optional</span> can be left empty.</p>
         </div>
-        <div className="art" style={{ display: "grid", placeItems: "center" }}><PipAvatar mood={filling ? "thinking" : "idle"} size={140} /></div>
+        <div className="art" style={{ display: "grid", placeItems: "center" }}><JiaAvatar mood={filling ? "thinking" : "idle"} size={140} /></div>
       </header>
 
       <section className="card pad-lg stack" aria-labelledby="docs-h">
@@ -571,7 +571,7 @@ function source(e: string) {
   const t = (e || "").toLowerCase();
   const pick = (l: string) => SOURCES.find((s) => s.label === l)!;
   if (/^(cv:|linkedin|profile:)/.test(t)) return pick("CV");
-  if (/^(github repo|published project|pip course)/.test(t)) return pick("GitHub");
+  if (/^(github repo|published project|jia course)/.test(t)) return pick("GitHub");
   if (t.startsWith("portfolio")) return pick("Portfolio");
   if (/^(experience:|project:)/.test(t)) return pick("Your words");
   if (t.includes("on the skill check")) return pick("Added here");
@@ -593,7 +593,7 @@ const monthName = (ym: string | null) => {
 };
 
 function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>; setRemoved: React.Dispatch<React.SetStateAction<Set<string>>>; onEdit: () => void }) {
-  const { state, act, pending } = usePip();
+  const { state, act, pending } = useJia();
   const reduce = useReducedMotion();
   const p = state!.profile;
   const [sum, setSum] = useState<BriefSummary | null>(null);

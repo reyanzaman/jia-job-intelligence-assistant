@@ -1,7 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, asState, clearTabStorage, NotReadyError, SessionExpiredError, sid } from "./api";
-import type { PipState, Stage } from "./types";
+import type { JiaState, Stage } from "./types";
 
 export type Mood = "idle" | "thinking" | "listening" | "speaking";
 
@@ -23,7 +23,7 @@ export function friendly(e: unknown): string {
 
 interface Ctx {
   sid: string;
-  state: PipState | null;
+  state: JiaState | null;
   error: string;
   setError: (e: string) => void;
   /** Re-runs the action that last failed (shown as "Retry" on the toast). */
@@ -34,7 +34,7 @@ interface Ctx {
   act: <T>(fn: () => Promise<T>, opts?: ActOpts) => Promise<T | undefined>;
   refresh: () => Promise<void>;
   go: (s: Stage) => void;
-  setState: (s: PipState) => void;
+  setState: (s: JiaState) => void;
   notReady: Set<string>;
   pending: boolean;
   /** Ask Jia's chat to do something (set by the chat panel). */
@@ -48,14 +48,14 @@ interface Ctx {
 export type ActOpts = { quiet?: boolean; onError?: (msg: string) => void };
 
 const C = createContext<Ctx | null>(null);
-export const usePip = () => {
+export const useJia = () => {
   const c = useContext(C);
-  if (!c) throw new Error("usePip outside PipProvider");
+  if (!c) throw new Error("useJia outside JiaProvider");
   return c;
 };
 
 /** The key remounts the whole app on Start over, so no screen, chat or in-flight request keeps the old session's data. */
-export function PipProvider({ children }: { children: ReactNode }) {
+export function JiaProvider({ children }: { children: ReactNode }) {
   const [gen, setGen] = useState(0);
   const restart = useCallback(() => setGen((g) => g + 1), []);
   return <Inner key={gen} restart={restart}>{children}</Inner>;
@@ -63,7 +63,7 @@ export function PipProvider({ children }: { children: ReactNode }) {
 
 function Inner({ children, restart }: { children: ReactNode; restart: () => void }) {
   const [id, setId] = useState("");
-  const [state, setState] = useState<PipState | null>(null);
+  const [state, setState] = useState<JiaState | null>(null);
   const [error, setErr] = useState("");
   const [retry, setRetry] = useState<(() => void) | null>(null);
   const setError = useCallback((e: string) => { setErr(e); if (!e) setRetry(null); }, []);
@@ -109,7 +109,7 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
       else if (e instanceof SessionExpiredError) { sid.clear(); await boot(); setError("Your session expired, so Jia started a fresh one."); }
       else {
         const msg = friendly(e);
-        if (e instanceof Error) console.warn("[pip]", e);  // details for the console only, never the screen
+        if (e instanceof Error) console.warn("[jia]", e);  // details for the console only, never the screen
         if (opts?.onError) opts.onError(msg);
         else { setErr(msg); setRetry(() => () => void actRef.current(fn, opts)); }
       }

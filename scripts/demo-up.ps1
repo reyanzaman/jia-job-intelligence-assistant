@@ -42,8 +42,8 @@ Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dl
 [Win32.Power]::SetThreadExecutionState([uint32]2147483651) | Out-Null   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
 
 try {
-    $env:PIP_PUBLIC = "1"
-    $env:PIP_ALLOW_AUTOFILL = "1"
+    $env:JIA_PUBLIC = "1"
+    $env:JIA_ALLOW_AUTOFILL = "1"
 
     $procs += Start-Process (Join-Path $Root ".venv\Scripts\python.exe") -ArgumentList "-W ignore -m uvicorn unlockd.server:app --port 8000" `
         -WorkingDirectory $Root -RedirectStandardOutput (Join-Path $Logs "api.log") -RedirectStandardError (Join-Path $Logs "api.err.log") -WindowStyle Hidden -PassThru

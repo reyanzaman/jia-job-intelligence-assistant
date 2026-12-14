@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { api, asState } from "@/lib/api";
 import { stagger } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { Handbook as HandbookT, Project, UnlockProject, VisualKind } from "@/lib/types";
 import { PublishTick } from "../graphics/PublishTick";
 import { UnlockMeter } from "../graphics/UnlockMeter";
@@ -15,7 +15,7 @@ import { Sheet } from "../ui/Sheet";
 import { StageHead } from "../ui/StageHead";
 import { Switch } from "../ui/Switch";
 
-const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "pip-project";
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "jia-project";
 
 /** What a starter holds: the plan and empty files. Jia never writes the solution. */
 const TREE: [string, string][] = [
@@ -26,7 +26,7 @@ const TREE: [string, string][] = [
 ];
 
 function StarterSheet({ p, open, onClose, onDone }: { p: Project; open: boolean; onClose: () => void; onDone: () => void }) {
-  const { act, notReady } = usePip();
+  const { act, notReady } = useJia();
   const [token, setToken] = useState("");
   const [repo, setRepo] = useState(slug(p.title));
   const [priv, setPriv] = useState(false);
@@ -84,7 +84,7 @@ function StarterSheet({ p, open, onClose, onDone }: { p: Project; open: boolean;
 }
 
 function DoneSheet({ p, open, onClose }: { p: Project; open: boolean; onClose: () => void }) {
-  const { act, notReady } = usePip();
+  const { act, notReady } = useJia();
   const [url, setUrl] = useState(p.repo_url);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -335,7 +335,7 @@ function Handbook({ p, h }: { p: UnlockProject; h: HandbookT }) {
 }
 
 function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
-  const { act } = usePip();
+  const { act } = useJia();
   const [sheet, setSheet] = useState<"starter" | "done" | null>(null);
   const [rewriting, setRewriting] = useState(false);
   const [err, setErr] = useState("");
@@ -409,7 +409,7 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
 }
 
 export function Projects() {
-  const { state, go, act } = usePip();
+  const { state, go, act } = useJia();
   // Ask the server to write missing handbooks (in the background; the store polls while busy). Asks again once Jia is
   // free, so a handbook skipped while another job ran never waits forever; a failed one shows its own retry instead.
   const missing = !!state?.projects.some((p) => (!p.handbook || !p.steps.length) && !p.error && !p.writing);

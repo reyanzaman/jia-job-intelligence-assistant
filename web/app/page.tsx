@@ -1,11 +1,11 @@
 "use client";
 import { AnimatePresence, LayoutGroup, motion, MotionConfig, useReducedMotion } from "motion/react";
-import { AskPip, PipCopilot } from "@/components/ui/AskPip";
+import { AskJia, JiaCopilot } from "@/components/ui/AskJia";
 import { Header } from "@/components/ui/Header";
 import { JourneyRail } from "@/components/ui/JourneyRail";
 import { PassSheet } from "@/components/ui/PassSheet";
 import { Toast } from "@/components/ui/Toast";
-import { PipAvatar } from "@/components/graphics/PipAvatar";
+import { JiaAvatar } from "@/components/graphics/JiaAvatar";
 import { Brief } from "@/components/stages/Brief";
 import { Search } from "@/components/stages/Search";
 import { Jobs } from "@/components/stages/Jobs";
@@ -17,7 +17,7 @@ import { Interview } from "@/components/stages/Interview";
 import { Apply } from "@/components/stages/Apply";
 import { NextBatch } from "@/components/stages/NextBatch";
 import { spring } from "@/lib/motion";
-import { PipProvider, usePip } from "@/lib/store";
+import { JiaProvider, useJia } from "@/lib/store";
 import type { Stage } from "@/lib/types";
 
 const STAGES: Record<Stage, () => React.ReactNode> = {
@@ -26,12 +26,12 @@ const STAGES: Record<Stage, () => React.ReactNode> = {
 };
 
 function Journey() {
-  const { state, error } = usePip();
+  const { state, error } = useJia();
   const reduce = useReducedMotion();
   if (!state) {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "50vh", gap: 16, textAlign: "center" }} role="status">
-        <PipAvatar mood="thinking" size={72} />
+        <JiaAvatar mood="thinking" size={72} />
         <p className="sub">{error ? `Jia's server isn't reachable yet (${error}).` : "Waking Jia up…"}</p>
       </div>
     );
@@ -51,8 +51,8 @@ function Journey() {
 export default function Page() {
   return (
     <MotionConfig reducedMotion="user">
-      <PipProvider>
-        <PipCopilot>
+      <JiaProvider>
+        <JiaCopilot>
           <LayoutGroup>
             <div className="shell">
               <Header />
@@ -61,12 +61,12 @@ export default function Page() {
                 <main className="main" id="main"><NextBatch /><Journey /></main>
               </div>
             </div>
-            <AskPip />
+            <AskJia />
           </LayoutGroup>
           <PassSheet />
           <Toast />
-        </PipCopilot>
-      </PipProvider>
+        </JiaCopilot>
+      </JiaProvider>
     </MotionConfig>
   );
 }

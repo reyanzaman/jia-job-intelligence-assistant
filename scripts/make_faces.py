@@ -1,4 +1,4 @@
-"""One-off: generate Pip's fictional illustrated avatars with OpenAI's image model and write web/public/faces/manifest.json.
+"""One-off: generate Jia's fictional illustrated avatars with OpenAI's image model and write web/public/faces/manifest.json.
 
     .venv\\Scripts\\python scripts\\make_faces.py --one     # one test image; prints its token usage and estimated cost
     .venv\\Scripts\\python scripts\\make_faces.py           # the whole set (skips files that already exist)

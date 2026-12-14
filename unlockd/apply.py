@@ -291,7 +291,7 @@ JS_FIELDS = "() => {" + _JS_VIS + """
   document.querySelectorAll('input, textarea, select').forEach((el, i) => {
     const type = el.tagName === 'INPUT' ? (el.type || 'text').toLowerCase() : el.tagName.toLowerCase();
     if (['hidden', 'submit', 'button', 'reset', 'image', 'search'].includes(type) || el.disabled || el.readOnly || !vis(el)) return;
-    el.setAttribute('data-pip-idx', String(i));
+    el.setAttribute('data-jia-idx', String(i));
     out.push({idx: i, type, label: labelOf(el), filled: !!el.value && type !== 'select',
               options: el.tagName === 'SELECT' ? [...el.options].map(o => o.text.trim()).slice(0, 100) : []});
   });
@@ -307,7 +307,7 @@ JS_SUBMIT = "() => {" + _JS_VIS + """
     if (s > bestScore) { best = el; bestScore = s; }
   });
   if (!best) return null;
-  best.setAttribute('data-pip-submit', '1');
+  best.setAttribute('data-jia-submit', '1');
   return (best.innerText || best.value || 'Submit').trim().slice(0, 60);
 }"""
 
@@ -315,7 +315,7 @@ JS_APPLY = "() => {" + _JS_VIS + """
   const els = [...document.querySelectorAll('a, button, [role=button]')].filter(vis);
   const el = els.find(e => /\\bapply\\b/i.test(txt(e) || e.getAttribute('aria-label') || '') && !/applied|filter|how to apply/i.test(txt(e)));
   if (!el) return null;
-  el.setAttribute('data-pip-apply', '1');
+  el.setAttribute('data-jia-apply', '1');
   return {text: txt(el).slice(0, 60), href: el.tagName === 'A' ? el.href : ''};
 }"""
 
@@ -418,7 +418,7 @@ def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
             if btn["href"] and re.match(r"https?://", btn["href"]):
                 page.goto(btn["href"], wait_until="domcontentloaded")
             else:
-                page.locator("[data-pip-apply]").first.click()
+                page.locator("[data-jia-apply]").first.click()
             page.wait_for_timeout(2500)
             if len(page.context.pages) > n_pages:  # the Apply button opened a new tab
                 page = page.context.pages[-1]
@@ -448,7 +448,7 @@ def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
                 left.append(short)
             continue
         key, val = got
-        loc = frame.locator(f'[data-pip-idx="{f["idx"]}"]').first
+        loc = frame.locator(f'[data-jia-idx="{f["idx"]}"]').first
         try:
             if f["type"] == "file":
                 loc.set_input_files(val)
@@ -638,7 +638,7 @@ class Filler(threading.Thread):
             return
         try:
             page, frame = r["page"], r["frame"]
-            frame.locator("[data-pip-submit]").first.click()
+            frame.locator("[data-jia-submit]").first.click()
             page.wait_for_timeout(4000)
             self.shot(page)
             self.app["status"] = "submitted"
@@ -653,7 +653,7 @@ class Filler(threading.Thread):
 
 
 def _guard(S: dict, jid: str) -> dict:
-    if os.getenv("PIP_ALLOW_AUTOFILL") == "0":
+    if os.getenv("JIA_ALLOW_AUTOFILL") == "0":
         raise HTTPException(400, "Auto-fill runs only on the host laptop")
     app = S["v2"]["applications"].get(jid)
     if not app or not app.get("job"):

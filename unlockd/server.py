@@ -18,7 +18,7 @@ app = FastAPI(title="Unlockd")
 STATIC = Path(__file__).parent / "static"
 UPLOADS = agent.OUT.parent / "uploads"
 PASSCODE = os.getenv("DEMO_PASSCODE", "")
-if os.getenv("PIP_PUBLIC") and not PASSCODE:  # fail closed: never host an open app that spends the owner's tokens
+if os.getenv("JIA_PUBLIC") and not PASSCODE:  # fail closed: never host an open app that spends the owner's tokens
     raise RuntimeError("DEMO_PASSCODE must be set on the hosted app")
 ALLOWED = {".pdf", ".docx", ".png", ".jpg", ".jpeg", ".webp"}
 

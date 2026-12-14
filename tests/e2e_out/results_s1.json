@@ -65,17 +65,17 @@
   "detail": ""
  },
  {
-  "check": "s1 Pip planned the project unasked",
+  "check": "s1 Jia planned the project unasked",
   "ok": true,
   "detail": ""
  },
  {
-  "check": "s1 Pip made an interview cheat sheet unasked",
+  "check": "s1 Jia made an interview cheat sheet unasked",
   "ok": true,
-  "detail": "Interview cheat sheet: RGA Reinsurance Company\nMade for you by Pip\n1. Tell me about a time you gathered and organized complex data.\nMention how you cleaned data"
+  "detail": "Interview cheat sheet: RGA Reinsurance Company\nMade for you by Jia\n1. Tell me about a time you gathered and organized complex data.\nMention how you cleaned data"
  },
  {
-  "check": "s1 Pip says what it prepared",
+  "check": "s1 Jia says what it prepared",
   "ok": true,
   "detail": "While you look through that, Aina, I went ahead and planned your project and made an interview cheat sheet for RGA Reinsurance Company. They're just below, whenever you're ready."
  },
@@ -95,7 +95,7 @@
   "detail": ""
  },
  {
-  "check": "s1 Pip cheers and suggests what's next",
+  "check": "s1 Jia cheers and suggests what's next",
   "ok": false,
   "detail": "First one sent, Aina! 2 to go. Each one only takes a few minutes now."
  },
@@ -112,7 +112,7 @@
  {
   "check": "s1 answer scored with coaching",
   "ok": true,
-  "detail": "Mock interview \u00b7 RGA Reinsurance Company \u00b7 question 2 of 5\nMade for you by Pip\nAnswer 1 score\n4 / 5\nThat was a strong, specific STAR answer with a clear impact metric. To make it even better for a bus"
+  "detail": "Mock interview \u00b7 RGA Reinsurance Company \u00b7 question 2 of 5\nMade for you by Jia\nAnswer 1 score\n4 / 5\nThat was a strong, specific STAR answer with a clear impact metric. To make it even better for a bus"
  },
  {
   "check": "s1 next question asked",
@@ -122,7 +122,7 @@
  {
   "check": "s1 offer guidance rendered",
   "ok": true,
-  "detail": "Offer and Placement Steps\nMade for you by Pip\nStep 1: Sign Offer Letter\nReview and sign the formal offer letter from the company.\nStep 2: University Paperwork\nSubmit industrial training / university p"
+  "detail": "Offer and Placement Steps\nMade for you by Jia\nStep 1: Sign Offer Letter\nReview and sign the formal offer letter from the company.\nStep 2: University Paperwork\nSubmit industrial training / university p"
  },
  {
   "check": "s1 offer step ticks off",
@@ -137,7 +137,7 @@
  {
   "check": "s1 'what first' gets a guided answer",
   "ok": true,
-  "detail": "Here are your priority actions for this week, Aina! | Your Weekly Action Plan\nMade for you by Pip\n1. Send applications \u00b7 Review and submit your prepared applications for RGA, Allianz, and Alta Exchange.\n2. Start dashboard project \u00b7 Set up your GitHub rep"
+  "detail": "Here are your priority actions for this week, Aina! | Your Weekly Action Plan\nMade for you by Jia\n1. Send applications \u00b7 Review and submit your prepared applications for RGA, Allianz, and Alta Exchange.\n2. Start dashboard project \u00b7 Set up your GitHub rep"
  },
  {
   "check": "s1 no console errors",

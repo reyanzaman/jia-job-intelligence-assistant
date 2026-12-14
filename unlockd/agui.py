@@ -192,12 +192,12 @@ def _ops(card: dict, sid: str) -> list[dict]:
 
 @router.post("/agui")
 async def agui(inp: RunAgentInput, request: Request, x_passcode: str | None = Header(None),
-               x_pip_session: str | None = Header(None)):
+               x_jia_session: str | None = Header(None)):
     enc = EventEncoder(accept=request.headers.get("accept"))
     fp = getattr(inp, "forwardedProps", None) or getattr(inp, "forwarded_props", None) or {}
     fp = fp if isinstance(fp, dict) else {}
     st = inp.state if isinstance(inp.state, dict) else {}
-    sid = x_pip_session or fp.get("sid") or st.get("sid") or ""
+    sid = x_jia_session or fp.get("sid") or st.get("sid") or ""
 
     async def gen():
         yield enc.encode(RunStartedEvent(type=EventType.RUN_STARTED, thread_id=inp.thread_id, run_id=inp.run_id))
@@ -236,7 +236,7 @@ async def agui(inp: RunAgentInput, request: Request, x_passcode: str | None = He
         for c in out["cards"]:
             if c["type"] != "gen":
                 continue
-            tc, sid2 = str(uuid.uuid4()), "pip-" + uuid.uuid4().hex[:8]
+            tc, sid2 = str(uuid.uuid4()), "jia-" + uuid.uuid4().hex[:8]
             yield enc.encode(ToolCallStartEvent(type=EventType.TOOL_CALL_START, tool_call_id=tc, tool_call_name="render_a2ui"))
             yield enc.encode(ToolCallArgsEvent(type=EventType.TOOL_CALL_ARGS, tool_call_id=tc, delta="{}"))
             yield enc.encode(ToolCallEndEvent(type=EventType.TOOL_CALL_END, tool_call_id=tc))

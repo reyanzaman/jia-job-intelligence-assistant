@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { JobCard, Market } from "@/lib/types";
 import { FitRing } from "../graphics/FitRing";
 import { JobsArt } from "../graphics/StageArt";
@@ -135,7 +135,7 @@ function Card({ job, on, toggle, i, mode }: { job: JobCard; on: boolean; toggle:
 }
 
 export function Jobs() {
-  const { state, act, pending } = usePip();
+  const { state, act, pending } = useJia();
   const jobs = useMemo(() => state?.jobs ?? [], [state?.jobs]);
   const [sel, setSel] = useState<Set<string>>(new Set([...(state?.selected ?? []), ...(state?.queue ?? [])]));
   const [top, setTop] = useState<number | null>(null);  // "Show top N" after every filter and the sort; empty = all

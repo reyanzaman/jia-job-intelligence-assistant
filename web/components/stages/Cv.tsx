@@ -3,7 +3,7 @@ import { AnimatePresence, motion, Reorder, useReducedMotion } from "motion/react
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, fileUrl, NotReadyError, SessionExpiredError, asState } from "@/lib/api";
 import { spring } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { CvRating, RenderResult, Resume, Template } from "@/lib/types";
 import { AtsXrayPanel } from "../graphics/AtsXray";
 import { CvRatingPanel } from "../graphics/CvRating";
@@ -49,7 +49,7 @@ const FONTS = [
 ];
 const ACCENTS = ["#1f3a5f", "#1d4ed8", "#0f766e", "#7a2e3a", "#5848e0", "#b45309", "#be185d", "#334155"];
 const SECTION_NAMES: Record<string, string> = { summary: "Summary", work: "Experience", projects: "Projects", education: "Education", skills: "Skills", languages: "Languages", certificates: "Certificates" };
-const DRAFT = "pip-cv-draft"; // unsaved edits survive a failed save or a reload (this tab only)
+const DRAFT = "jia-cv-draft"; // unsaved edits survive a failed save or a reload (this tab only)
 
 // ---- validation (inline, before export)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -216,7 +216,7 @@ type Save = { s: "idle" | "saving" | "saved" | "error"; msg?: string };
 type Problemo = { what: "load" | "tailor" | "render" | "json" | "preview"; msg: string; retry?: () => void } | null;
 
 export function CvBuilder() {
-  const { state, notReady, go, setState } = usePip();
+  const { state, notReady, go, setState } = useJia();
   const [cv, setCv] = useState<Resume | null>(state?.resume ?? null);
   const [missing, setMissing] = useState(false);
   const [ver, setVer] = useState(0);

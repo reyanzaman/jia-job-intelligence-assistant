@@ -3,10 +3,10 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { spring } from "@/lib/motion";
 import { api } from "@/lib/api";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { JobCard, Profile, Step } from "@/lib/types";
 import { Globe } from "../graphics/Globe";
-import { PipAvatar } from "../graphics/PipAvatar";
+import { JiaAvatar } from "../graphics/JiaAvatar";
 import { Icon } from "../ui/Icon";
 import { CountUp } from "../ui/CountUp";
 import { Button } from "../ui/Button";
@@ -89,7 +89,7 @@ type Row = { key: string; src: string; role?: string; state: "todo" | "doing" | 
 
 /** Step 2: one screen. The globe fills with pins, a live line says what Jia is doing, and the list shows every source. */
 export function Search() {
-  const { state, act, go, pending } = usePip();
+  const { state, act, go, pending } = useJia();
   const reduce = useReducedMotion();
   const [retrying, setRetrying] = useState(false);
   const list = useRef<HTMLOListElement>(null);
@@ -166,7 +166,7 @@ export function Search() {
         </div>
 
         <div className="srch-narr">
-          <PipAvatar mood={failed ? "idle" : "thinking"} size={40} />
+          <JiaAvatar mood={failed ? "idle" : "thinking"} size={40} />
           <div>
             <div className="srch-line" role="status" aria-live="polite" aria-atomic="true">
               <AnimatePresence mode="wait" initial={false}>

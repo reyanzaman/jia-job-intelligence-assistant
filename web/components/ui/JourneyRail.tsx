@@ -1,7 +1,7 @@
 "use client";
 import { motion } from "motion/react";
 import { spring } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { Stage } from "@/lib/types";
 
 export const JOURNEY: { stage: Stage; label: string }[] = [
@@ -19,7 +19,7 @@ export const JOURNEY: { stage: Stage; label: string }[] = [
 export const railIndex = (s: Stage) => Math.max(0, JOURNEY.findIndex((j) => j.stage === (s === "search" ? "jobs" : s)));
 
 export function JourneyRail() {
-  const { state, go } = usePip();
+  const { state, go } = useJia();
   const cur = railIndex(state?.stage ?? "brief");
   // A stage is reachable when its data exists (or it's not later than the furthest point reached).
   const reached = (i: number) => {

@@ -1,9 +1,9 @@
 // Typed client for the Jia v2 API (docs/specs/api-v2.md). Every call carries X-Passcode;
 // a 401 opens the passcode sheet and retries once the user enters it.
-import type { Application, Arena, CheckpointResult, Choice, CvRating, ModuleResult, PipState, Prefs, QuizQuestion, RenderResult, Resume, SamplePersona, Stage } from "./types";
+import type { Application, Arena, CheckpointResult, Choice, CvRating, ModuleResult, JiaState, Prefs, QuizQuestion, RenderResult, Resume, SamplePersona, Stage } from "./types";
 
-const PASS_KEY = "pip-pass";
-const SID_KEY = "pip-sid";
+const PASS_KEY = "jia-pass";
+const SID_KEY = "jia-sid";
 
 export class NotReadyError extends Error {
   constructor(public route: string) { super(`${route} is coming online`); }
@@ -69,8 +69,8 @@ export const api = {
     return r.id;
   },
   info: () => j<{ provider: string; model: string; voice: string; voice_ready: boolean; default_voice: string }>("/api/info"),
-  state: () => j<PipState>(q("/api/v2/state")),
-  stage: (stage: Stage) => j<PipState>("/api/v2/stage", { json: { id: id(), stage } }),
+  state: () => j<JiaState>(q("/api/v2/state")),
+  stage: (stage: Stage) => j<JiaState>("/api/v2/stage", { json: { id: id(), stage } }),
 
   brief: (prefs: Partial<Prefs> & Record<string, unknown>, files: { cv?: File | null; linkedin?: File | null; extra?: File | null },
     github: string, portfolio: string, skills = "", experience = "") => {
@@ -84,40 +84,40 @@ export const api = {
     if (files.cv) f.set("cv", files.cv);
     if (files.linkedin) f.set("linkedin", files.linkedin);
     if (files.extra) f.set("extra", files.extra);
-    return j<PipState>("/api/v2/brief", { form: f });
+    return j<JiaState>("/api/v2/brief", { form: f });
   },
-  search: (remove: string[]) => j<PipState>("/api/v2/search", { json: { id: id(), remove } }),
+  search: (remove: string[]) => j<JiaState>("/api/v2/search", { json: { id: id(), remove } }),
   knownSkills: async () => (await j<{ skills: string[] }>(q("/api/v2/skills"))).skills,
-  addSkill: (skill: string) => j<PipState>("/api/v2/skills", { json: { id: id(), skill } }),
-  resetCost: () => j<PipState>("/api/v2/reset-cost", { json: { id: id() } }),
-  select: (job_ids: string[]) => j<PipState>("/api/v2/select", { json: { id: id(), job_ids } }),
-  plan: (choices: Record<string, Choice>) => j<PipState>("/api/v2/plan", { json: { id: id(), choices } }),
-  nextBatch: () => j<PipState>("/api/v2/next-batch", { json: { id: id() } }),
+  addSkill: (skill: string) => j<JiaState>("/api/v2/skills", { json: { id: id(), skill } }),
+  resetCost: () => j<JiaState>("/api/v2/reset-cost", { json: { id: id() } }),
+  select: (job_ids: string[]) => j<JiaState>("/api/v2/select", { json: { id: id(), job_ids } }),
+  plan: (choices: Record<string, Choice>) => j<JiaState>("/api/v2/plan", { json: { id: id(), choices } }),
+  nextBatch: () => j<JiaState>("/api/v2/next-batch", { json: { id: id() } }),
 
   course: async (job_id: string) => {
-    try { return await j<PipState>("/api/v2/course", { json: { id: id(), job_id } }); }
+    try { return await j<JiaState>("/api/v2/course", { json: { id: id(), job_id } }); }
     catch (e) { if (e instanceof ApiError && e.status === 409) throw new ApiError("Your course is already building.", 409); throw e; }
   },
   /** The counsellor's feedback on the student's side and argument in the course's closing debate. */
   courseDebate: (side: "arif" | "lin" | "both", text: string) =>
     j<{ feedback: string; ai: boolean }>("/api/v2/course/debate", { json: { id: id(), side, text } }),
-  quiz: (skill: string) => j<PipState & { questions: QuizQuestion[] }>("/api/v2/quiz", { json: { id: id(), skill } }),
+  quiz: (skill: string) => j<JiaState & { questions: QuizQuestion[] }>("/api/v2/quiz", { json: { id: id(), skill } }),
   checkpoint: (skill: string, answers: { q: string; a: string }[]) =>
-    j<PipState & { result: CheckpointResult }>("/api/v2/checkpoint", { json: { id: id(), skill, answers } }),
-  projects: () => j<PipState>(q("/api/v2/projects")),
-  projectBrief: (project_id: string) => j<PipState>("/api/v2/projects/brief", { json: { id: id(), project_id } }),
-  courseCast: () => j<PipState>("/api/v2/course/cast", { json: { id: id() } }),
+    j<JiaState & { result: CheckpointResult }>("/api/v2/checkpoint", { json: { id: id(), skill, answers } }),
+  projects: () => j<JiaState>(q("/api/v2/projects")),
+  projectBrief: (project_id: string) => j<JiaState>("/api/v2/projects/brief", { json: { id: id(), project_id } }),
+  courseCast: () => j<JiaState>("/api/v2/course/cast", { json: { id: id() } }),
   /** Grade a module's checkpoint (answers are option indexes); 70+ proves the skill, like any checkpoint. */
   moduleCheckpoint: (module: number, answers: { q: string; a: number }[]) =>
-    j<PipState & { result: ModuleResult; module: number; skill: string }>("/api/v2/course/checkpoint", { json: { id: id(), module, answers } }),
+    j<JiaState & { result: ModuleResult; module: number; skill: string }>("/api/v2/course/checkpoint", { json: { id: id(), module, answers } }),
 
   /** A starter repo on the student's GitHub: README plan and stub files only, never solution code. */
   starter: (project_id: string, token: string, repo: string, isPrivate: boolean) =>
-    j<PipState>("/api/v2/projects/starter", { json: { id: id(), project_id, token, repo, private: isPrivate } }),
+    j<JiaState>("/api/v2/projects/starter", { json: { id: id(), project_id, token, repo, private: isPrivate } }),
   /** The same starter as a zip, for students without a GitHub token. */
   starterZip: async (project_id: string) => (await raw("/api/v2/projects/starter", { json: { id: id(), project_id } })).blob(),
   projectDone: (project_id: string, repo_url: string) =>
-    j<PipState>("/api/v2/projects/done", { json: { id: id(), project_id, repo_url } }),
+    j<JiaState>("/api/v2/projects/done", { json: { id: id(), project_id, repo_url } }),
 
   resume: async () => (await j<{ resume: Resume }>(q("/api/v2/resume"))).resume,  // the route returns the whole state
   saveResume: (resume: Resume) => j<unknown>("/api/v2/resume", { json: { id: id(), resume } }),
@@ -129,20 +129,20 @@ export const api = {
   /** Page one of the student's CV in a design, as an object URL (needs X-Passcode, so fetched, not linked). */
   resumeThumb: async (template: string) => URL.createObjectURL(await (await raw(`${q("/api/v2/resume/thumb")}&template=${encodeURIComponent(template)}`)).blob()),
 
-  applyPrepare: (job_ids: string[]) => j<PipState>("/api/v2/apply/prepare", { json: { id: id(), job_ids } }),
-  applyFill: (job_id: string) => j<PipState>("/api/v2/apply/fill", { json: { id: id(), job_id } }),
-  applySubmit: (job_id: string) => j<PipState>("/api/v2/apply/submit", { json: { id: id(), job_id } }),
-  applyStatus: (job_id: string, status: Application["status"]) => j<PipState>("/api/v2/apply/status", { json: { id: id(), job_id, status } }),
+  applyPrepare: (job_ids: string[]) => j<JiaState>("/api/v2/apply/prepare", { json: { id: id(), job_ids } }),
+  applyFill: (job_id: string) => j<JiaState>("/api/v2/apply/fill", { json: { id: id(), job_id } }),
+  applySubmit: (job_id: string) => j<JiaState>("/api/v2/apply/submit", { json: { id: id(), job_id } }),
+  applyStatus: (job_id: string, status: Application["status"]) => j<JiaState>("/api/v2/apply/status", { json: { id: id(), job_id, status } }),
   /** Draft (never send) the application email for a job that takes applications by email: one AI call. */
-  applyEmail: (job_id: string) => j<PipState>("/api/v2/apply/email", { json: { id: id(), job_id } }),
+  applyEmail: (job_id: string) => j<JiaState>("/api/v2/apply/email", { json: { id: id(), job_id } }),
 
-  arenaStart: (job_id: string) => j<PipState>("/api/v2/arena/start", { json: { id: id(), job_id } }),
+  arenaStart: (job_id: string) => j<JiaState>("/api/v2/arena/start", { json: { id: id(), job_id } }),
   arenaAnswer: (answer: string, seconds: number | null, spoken: boolean, probed = false, silences = 0) =>
-    j<PipState & { probe?: string; finished?: boolean }>("/api/v2/arena/answer", { json: { id: id(), answer, seconds: seconds ?? undefined, spoken, probed, silences } }),
-  arenaJudge: () => j<PipState>("/api/v2/arena/judge", { json: { id: id() } }),
+    j<JiaState & { probe?: string; finished?: boolean }>("/api/v2/arena/answer", { json: { id: id(), answer, seconds: seconds ?? undefined, spoken, probed, silences } }),
+  arenaJudge: () => j<JiaState>("/api/v2/arena/judge", { json: { id: id() } }),
   arenaGet: () => j<{ arena: Arena | null }>(q("/api/v2/arena")),
-  arenaAsk: (key: string, question: string) => j<PipState>("/api/v2/arena/ask", { json: { id: id(), key, question } }),
-  arenaReply: (answer: string) => j<PipState>("/api/v2/arena/reply", { json: { id: id(), answer } }),
+  arenaAsk: (key: string, question: string) => j<JiaState>("/api/v2/arena/ask", { json: { id: id(), key, question } }),
+  arenaReply: (answer: string) => j<JiaState>("/api/v2/arena/reply", { json: { id: id(), answer } }),
 
   tts: async (text: string, voice = "", style = ""): Promise<Blob | null> => {
     const r = await raw("/api/tts", { json: { id: id(), text, voice, style } });
@@ -161,10 +161,10 @@ export const api = {
 export const fileUrl = (name: string) => `/files/${encodeURIComponent(id())}/${encodeURIComponent(name)}`;
 
 /** Normalise "is this action's state" — some actions return state, others an envelope. */
-export function asState(x: unknown): PipState | null {
+export function asState(x: unknown): JiaState | null {
   if (x && typeof x === "object") {
     const o = x as Record<string, unknown>;
-    if (typeof o.stage === "string" && Array.isArray(o.jobs)) return o as unknown as PipState;
+    if (typeof o.stage === "string" && Array.isArray(o.jobs)) return o as unknown as JiaState;
     if (o.state) return asState(o.state);
   }
   return null;
@@ -179,7 +179,7 @@ export const getTrace = () => j<import("./types").Trace>(q("/api/v2/trace"));
 /** The skill check's profile summary: what Jia read from the brief (no AI call). */
 export const getBriefSummary = () => j<import("./types").BriefSummary>(q("/api/v2/brief/summary"));
 /** "Anything else Jia should know?": parsed like the typed experience, then the state comes back. */
-export const briefMore = (text: string) => j<PipState>("/api/v2/brief/more", { json: { id: sid.get(), text } });
+export const briefMore = (text: string) => j<JiaState>("/api/v2/brief/more", { json: { id: sid.get(), text } });
 /** The loaded sample student's CV page as an object URL (the image needs X-Passcode, so it's fetched, not linked). */
 export const sampleCvPage = async (page = 0) => URL.createObjectURL(await (await raw(`${q("/api/v2/sample/preview")}&page=${page}`)).blob());
 

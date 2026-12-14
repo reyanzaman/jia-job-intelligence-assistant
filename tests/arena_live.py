@@ -1,13 +1,13 @@
 """Live check of the competitive interview against a running server (fictional student Aina; spends ~2 US cents).
-Run:  .venv\\Scripts\\python tests\\arena_live.py   (server on :8000; PIP_API and PIP_PASSCODE override)"""
+Run:  .venv\\Scripts\\python tests\\arena_live.py   (server on :8000; JIA_API and JIA_PASSCODE override)"""
 import json
 import os
 import time
 
 import httpx
 
-B = os.getenv("PIP_API", "http://localhost:8000")
-c = httpx.Client(base_url=B, timeout=180, headers={"X-Passcode": os.getenv("PIP_PASSCODE", "")})
+B = os.getenv("JIA_API", "http://localhost:8000")
+c = httpx.Client(base_url=B, timeout=180, headers={"X-Passcode": os.getenv("JIA_PASSCODE", "")})
 
 
 def call(method, url, retries=4, **kw):

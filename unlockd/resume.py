@@ -937,14 +937,14 @@ def xray_compare(S: dict, job_id: str = "") -> dict:
     key = "p:" + hashlib.sha1(json.dumps([keep, [m.get(k) for k in ("template", "font", "size", "spacing", "sections")], sk],
                                          sort_keys=True, default=str).encode()).hexdigest()
 
-    def pip_side() -> dict:
+    def jia_side() -> dict:
         d = agent.OUT / S["id"]
         d.mkdir(parents=True, exist_ok=True)
         f = render(r, d / "_xray")
         return {**cvmod.xray_detail(d / f["pdf"], skills), "file": f"Jia's CV ({m['template'].title()} design)"}
 
     with agent._files_lock:
-        after = _xray_cached(key, pip_side)
+        after = _xray_cached(key, jia_side)
     return {"job": {"id": job["id"], "title": job["title"], "company": job["company"]} if job else None,
             "before": before, "before_reason": reason, "after": after,
             "delta": after["score"] - before["score"] if before else None}

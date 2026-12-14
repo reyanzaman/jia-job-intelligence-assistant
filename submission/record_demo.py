@@ -1,8 +1,8 @@
 """Records the backup demo video (silent, with captions) by driving the real app in Edge.
 
 Needs the server on :8000 and Playwright:  python submission/record_demo.py
-Writes submission/Pip_demo_backup.webm (about 3 minutes). Uses the fictional sample student only.
-Playwright video has no sound: for a version with Pip's voice, screen-record with Win+Alt+R while this runs headed.
+Writes submission/Jia_demo_backup.webm (about 3 minutes). Uses the fictional sample student only.
+Playwright video has no sound: for a version with Jia's voice, screen-record with Win+Alt+R while this runs headed.
 """
 import shutil
 from pathlib import Path
@@ -44,14 +44,14 @@ with sync_playwright() as pw:
     page.wait_for_function("() => SID")
     page.evaluate("document.querySelector('#speak').checked = false")
     caption(page, "Meet Aina, a fictional XMUM student looking for her internship.", 3200)
-    caption(page, "She gives Pip one minute: a phone photo of her CV and how far she can travel.", 3000)
+    caption(page, "She gives Jia one minute: a phone photo of her CV and how far she can travel.", 3000)
     page.click("#demoBtn")
     page.wait_for_selector("#checkPanel:not([hidden])", timeout=90000)
-    caption(page, "Pip reads the photo and shows the evidence for every skill it found.", 3500)
+    caption(page, "Jia reads the photo and shows the evidence for every skill it found.", 3500)
     caption(page, "Meanwhile it is already fetching today's listings from Google Jobs.", 3000)
-    caption(page, "Aina checks the skills. Pip can't search until she confirms.", 2500)
+    caption(page, "Aina checks the skills. Jia can't search until she confirms.", 2500)
     page.click("#runBtn")
-    caption(page, "Every step Pip takes is shown live.", 1500)
+    caption(page, "Every step Jia takes is shown live.", 1500)
     page.wait_for_selector(".hero", timeout=240000)
     idle(page)
     caption(page, "Her plan, at a glance: roles near her, the ones she qualifies for today, and what one project opens.", 4000)
@@ -59,9 +59,9 @@ with sync_playwright() as pw:
     glide(page, ".c-unlock", 0); caption(page, "The Unlock engine counts which single project opens the most extra roles.", 4000)
     glide(page, ".c-pack", 0); caption(page, "Three applications ready: a tailored CV hiring software can read, and a cover letter. Nothing invented.", 4500)
     caption(page, "Aina still presses submit herself.", 2500)
-    page.wait_for_function("() => !(document.querySelector('.pipnote span')?.textContent || '').includes('preparing')", timeout=240000)
+    page.wait_for_function("() => !(document.querySelector('.jianote span')?.textContent || '').includes('preparing')", timeout=240000)
     idle(page)
-    glide(page, ".gen[data-tag]", 0); caption(page, "Without being asked, Pip planned her project and wrote an interview cheat sheet.", 4500)
+    glide(page, ".gen[data-tag]", 0); caption(page, "Without being asked, Jia planned her project and wrote an interview cheat sheet.", 4500)
     glide(page, ".c-journey", 0); caption(page, "Her placement plan: one tap per step, ticked off as she goes.", 3500)
     caption(page, "Let's practise an interview.", 1500)
     page.locator('.c-journey li[data-k="interview"] .btn').click()
@@ -73,11 +73,11 @@ with sync_playwright() as pw:
     page.locator(".gq [data-a=answer]").last.click()
     idle(page)
     page.evaluate("window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'})")
-    caption(page, "Pip scores the answer and coaches her on how to make it stronger.", 5000)
-    caption(page, "Pip: from a CV photo to a placement plan. The student stays in control.", 4000)
+    caption(page, "Jia scores the answer and coaches her on how to make it stronger.", 5000)
+    caption(page, "Jia: from a CV photo to a placement plan. The student stays in control.", 4000)
     caption(page, "", 500)
     video = page.video.path()
     ctx.close(); b.close()
-    shutil.move(video, OUT / "Pip_demo_backup.webm")
+    shutil.move(video, OUT / "Jia_demo_backup.webm")
     shutil.rmtree(TMP, ignore_errors=True)
-    print("saved", OUT / "Pip_demo_backup.webm")
+    print("saved", OUT / "Jia_demo_backup.webm")

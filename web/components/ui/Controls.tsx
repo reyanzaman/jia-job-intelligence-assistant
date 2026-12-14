@@ -397,7 +397,7 @@ export function ThemeToggle() {
   const flip = () => {
     const t = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = t;
-    try { localStorage.setItem("pip-theme", t); } catch { /* private mode: fine, it just won't persist */ }
+    try { localStorage.setItem("jia-theme", t); } catch { /* private mode: fine, it just won't persist */ }
     setTheme(t);
   };
   return (

@@ -56,15 +56,15 @@ header .sp{flex:1}
 .switch input:focus-visible+.track{outline:2px solid var(--brand);outline-offset:2px}
 
 /* ---------- Jia */
-.pip{--amp:0;position:relative;display:inline-block;flex:none}
-.pip svg{display:block;width:100%;height:100%;overflow:visible}
-.pip .body{transform-origin:50% 50%;transform:scale(calc(1 + var(--amp) * .14));transition:transform .08s linear}
-.pip .eyes{transform-origin:50% 46%;animation:blink 5.5s infinite}
-.pip .halo{fill:none;stroke:var(--red);stroke-width:2;opacity:0;transform-origin:50% 50%}
-.pip .orbit{opacity:0;transform-origin:50% 50%}
-.pip[data-s=listening] .halo{animation:halo 1.3s var(--ease) infinite}
-.pip[data-s=thinking] .orbit{opacity:1;animation:spin 1.6s linear infinite}
-.pip[data-s=thinking] .eyes{animation:look 2.4s ease-in-out infinite}
+.jia{--amp:0;position:relative;display:inline-block;flex:none}
+.jia svg{display:block;width:100%;height:100%;overflow:visible}
+.jia .body{transform-origin:50% 50%;transform:scale(calc(1 + var(--amp) * .14));transition:transform .08s linear}
+.jia .eyes{transform-origin:50% 46%;animation:blink 5.5s infinite}
+.jia .halo{fill:none;stroke:var(--red);stroke-width:2;opacity:0;transform-origin:50% 50%}
+.jia .orbit{opacity:0;transform-origin:50% 50%}
+.jia[data-s=listening] .halo{animation:halo 1.3s var(--ease) infinite}
+.jia[data-s=thinking] .orbit{opacity:1;animation:spin 1.6s linear infinite}
+.jia[data-s=thinking] .eyes{animation:look 2.4s ease-in-out infinite}
 @keyframes blink{0%,95%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}
 @keyframes look{0%,100%{transform:translateX(0)}30%{transform:translateX(-2.2px)}65%{transform:translateX(2.2px)}}
 @keyframes halo{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.45)}}
@@ -81,7 +81,7 @@ main{max-width:1240px;margin:0 auto;padding:28px 24px 0}
 .flow{display:none;list-style:none;padding:0;margin:0;font-size:13.5px;color:var(--muted)}
 .flow li{display:flex;gap:10px;align-items:center;padding:5px 0}
 .flow li b{width:22px;height:22px;border-radius:50%;background:var(--brand-soft);color:var(--brand-ink);display:grid;place-items:center;font-size:12px;flex:none}
-@media (max-width:900px){#setup{grid-template-columns:1fr;gap:12px}.intro{position:static;text-align:center}.intro .pip{margin:0 auto}.flow{display:none}
+@media (max-width:900px){#setup{grid-template-columns:1fr;gap:12px}.intro{position:static;text-align:center}.intro .jia{margin:0 auto}.flow{display:none}
   .diff{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;text-align:left}.diff .dh{grid-column:1/-1;margin:0}}
 @media (max-width:640px){.diff{grid-template-columns:1fr}}
 
@@ -396,8 +396,8 @@ textarea.inp{min-height:76px;resize:vertical}
 .rolepick{display:flex;gap:10px;align-items:flex-start;background:var(--brand-soft);color:var(--brand-ink);border-radius:12px;padding:10px 14px;font-size:14px;margin:12px 0 0}
 .rolepick svg{width:16px;height:16px;margin-top:2px}
 .rolepick .linkbtn{margin-left:4px;font-size:14px}
-.row.pipnote .bubble{display:flex;gap:8px;align-items:flex-start;background:var(--brand-soft);border-color:transparent;color:var(--brand-ink);font-size:14px}
-.row.pipnote svg{width:16px;height:16px;margin-top:3px;flex:none}
+.row.jianote .bubble{display:flex;gap:8px;align-items:flex-start;background:var(--brand-soft);border-color:transparent;color:var(--brand-ink);font-size:14px}
+.row.jianote svg{width:16px;height:16px;margin-top:3px;flex:none}
 </style>
 </head>
 <body>
@@ -425,7 +425,7 @@ textarea.inp{min-height:76px;resize:vertical}
 
 <header>
   <div class="who">
-    <span class="pip" data-s="idle" style="width:42px;height:42px"></span>
+    <span class="jia" data-s="idle" style="width:42px;height:42px"></span>
     <div><div class="name">Jia</div><div class="by">your Job Intelligence Assistant · by Unlockd</div></div>
   </div>
   <span class="status" id="status" data-s="idle" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Waiting for your brief</span></span>
@@ -439,7 +439,7 @@ textarea.inp{min-height:76px;resize:vertical}
   <!-- ======== 1. BRIEF ======== -->
   <section id="setup">
     <div class="intro">
-      <span class="pip" data-s="idle" style="width:78px;height:78px"></span>
+      <span class="jia" data-s="idle" style="width:78px;height:78px"></span>
       <h1>Hi, I'm Jia.</h1>
       <p>Give me one minute. I'll find internships near you, fix your CV and get your applications ready.</p>
       <div class="diff" aria-label="What makes Jia different">
@@ -582,18 +582,18 @@ const el = html => { const t = document.createElement('template'); t.innerHTML =
 const ic = id => `<svg class="i"><use href="#i-${id}"/></svg>`;
 
 // ---------- Jia
-const PIP = `<svg viewBox="0 0 64 64" aria-hidden="true">
+const JIA = `<svg viewBox="0 0 64 64" aria-hidden="true">
   <defs><radialGradient id="pg" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#8f84ff"/><stop offset=".55" stop-color="#5848e0"/><stop offset="1" stop-color="#3a2bb8"/></radialGradient></defs>
   <circle class="halo" cx="32" cy="32" r="28"/><g class="orbit"><circle cx="32" cy="2.5" r="3" fill="#0e9a68"/></g>
   <g class="body"><circle cx="32" cy="32" r="26" fill="url(#pg)"/><ellipse cx="25" cy="21" rx="9" ry="5" fill="#fff" opacity=".18"/>
     <g class="eyes"><ellipse cx="24.5" cy="30" rx="3.4" ry="4.6" fill="#fff"/><ellipse cx="39.5" cy="30" rx="3.4" ry="4.6" fill="#fff"/></g>
     <path d="M26.5 40.5q5.5 4.2 11 0" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/>
     <circle cx="19" cy="38" r="2.6" fill="#ff9fb6" opacity=".55"/><circle cx="45" cy="38" r="2.6" fill="#ff9fb6" opacity=".55"/></g></svg>`;
-let pipN = 0;  // each mascot gets its own gradient id, so a hidden copy never blanks the others
-const paintPips = () => document.querySelectorAll('.pip:empty').forEach(p => p.innerHTML = PIP.replaceAll('"pg"', `"pg${++pipN}"`).replaceAll('#pg)', `#pg${pipN})`));
-paintPips();
+let jiaN = 0;  // each mascot gets its own gradient id, so a hidden copy never blanks the others
+const paintJias = () => document.querySelectorAll('.jia:empty').forEach(p => p.innerHTML = JIA.replaceAll('"pg"', `"pg${++jiaN}"`).replaceAll('#pg)', `#pg${jiaN})`));
+paintJias();
 const STATUS = {idle:'Ready', thinking:'Working…', listening:'Listening…', speaking:'Speaking'};
-function setPip(s, text){ document.querySelectorAll('.pip').forEach(p => p.dataset.s = s); $('#status').dataset.s = s; $('#statusText').textContent = text || STATUS[s]; }
+function setJia(s, text){ document.querySelectorAll('.jia').forEach(p => p.dataset.s = s); $('#status').dataset.s = s; $('#statusText').textContent = text || STATUS[s]; }
 
 // ---------- API
 async function api(path, body, isForm, method='POST'){
@@ -636,11 +636,11 @@ $('#startBtn').onclick = async () => {
     github:$('#gh').value.trim(), prepare_n: $('#prep').checked ? 3 : 0,
     name:$('#nm').value, email:$('#em').value, phone:$('#ph').value, education:$('#edu').value}).forEach(([k,v]) => fd.append(k, v));
   if (cvFile) fd.append('cv', cvFile); if (liFile) fd.append('linkedin', liFile);
-  const b = $('#startBtn'); b.disabled = true; b.firstChild.textContent = 'Jia is reading… '; setPip('thinking', 'Reading your documents…');
+  const b = $('#startBtn'); b.disabled = true; b.firstChild.textContent = 'Jia is reading… '; setJia('thinking', 'Reading your documents…');
   try {
     const r = await api('/api/mission', fd, true);
     showCheck(r);
-  } catch(e) { err.textContent = e.message; setPip('idle', 'Waiting for your brief'); }
+  } catch(e) { err.textContent = e.message; setJia('idle', 'Waiting for your brief'); }
   b.disabled = false; b.firstChild.textContent = 'Start Jia';
 };
 
@@ -654,7 +654,7 @@ function showCheck(r){
   const rp = r.role_picked, box = $('#rolePick'); box.hidden = !rp;
   if (rp) box.innerHTML = `${ic('search')}<span>You left the role open, so I picked <b>${esc(rp.role)}</b>: you already qualify for <b>${rp.qualified}</b> of ${rp.listings} nearby ${esc(rp.role)} roles. <button type="button" class="linkbtn" id="changeRole">Change it</button></span>`;
   $('#changeRole')?.addEventListener('click', () => { $('#checkPanel').hidden = true; $('#briefPanel').hidden = false; $('#role').focus(); });
-  setPip('idle', `Found ${found.length} skills. Check them.`);
+  setJia('idle', `Found ${found.length} skills. Check them.`);
   window.scrollTo({top:0, behavior:'smooth'});
   speak(`I found ${found.length} skills.` + (rp ? ` Based on them, I'd aim for ${rp.role}: you already qualify for ${rp.qualified} nearby roles there.` : '') + ` Remove anything that's wrong, then I'll run the search.`);
 }
@@ -664,7 +664,7 @@ $('#found').onclick = e => { const s = e.target.closest('.sk'); if (!s || !e.tar
 $('#backBtn').onclick = () => { $('#checkPanel').hidden = true; $('#briefPanel').hidden = false; };
 $('#runBtn').onclick = () => {
   if (!found.some(f => f.on)) { $('#err2').textContent = 'Keep at least one skill.'; return; }
-  const swap = () => { $('#setup').hidden = true; $('#mission').hidden = false; paintPips(); };
+  const swap = () => { $('#setup').hidden = true; $('#mission').hidden = false; paintJias(); };
   document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches ? document.startViewTransition(swap) : swap();
   $('#mSub').textContent = `${ROLE} · within ${$('#radius').value} km of ${$('#loc').value}`;
   setStage('profile','done');
@@ -703,7 +703,7 @@ function drawSteps(ul, steps){
     if (li.dataset.s !== st.state) { li.dataset.s = st.state; li.querySelector('.ic').innerHTML = stepIcon(st.state); }
     li.querySelector('.l').textContent = st.label || st.tool;
     li.querySelector('.s').textContent = st.summary || '';
-    if (st.state === 'running') setPip('thinking', st.label + '…');
+    if (st.state === 'running') setJia('thinking', st.label + '…');
   });
 }
 
@@ -713,11 +713,11 @@ function say(cls, html){ const r = el(`<div class="row ${cls}"><div class="bubbl
 let pending = null;  // a tap made while Jia is busy runs right after
 async function run(doRequest, echo, isMission=false, quiet=false){
   if (busy) return; busy = true; if (!quiet) stopSpeaking();
-  const note = quiet ? say('agent pipnote', `${ic('chat')}<span>I’m preparing your project plan and an interview cheat sheet while you read…</span>`) : null;
+  const note = quiet ? say('agent jianote', `${ic('chat')}<span>I’m preparing your project plan and an interview cheat sheet while you read…</span>`) : null;
   if (echo) { say('user', esc(echo.replace(/\s*\(job [^)]*\)/g, ''))); /* job ids are for Jia, not the student */ feed.lastElementChild.scrollIntoView({behavior:'smooth', block:'center'}); }
   const before = feed.children.length;
   const ul = $('#liveSteps'); ul.innerHTML = ''; $('#live').open = !quiet;
-  const t0 = performance.now(); $('#liveSum').textContent = 'Jia is working…'; setPip('thinking');
+  const t0 = performance.now(); $('#liveSum').textContent = 'Jia is working…'; setJia('thinking');
   let shown = 0;  // result cards stream in while Jia works
   const showCards = cards => (cards || []).slice(shown).forEach(c => { shown++; const n = CARDS[c.type]?.(c); if (n) { feed.append(n); n._after?.(); } });
   const poll = setInterval(async () => { try { const r = await api('/api/progress?id='+SID, null, false, 'GET');
@@ -735,7 +735,7 @@ async function run(doRequest, echo, isMission=false, quiet=false){
     document.querySelectorAll('.stage').forEach(s => { if (s.dataset.s === 'running') s.dataset.s = 'done'; });
     const j = journey(res); if (j) feed.prepend(j);
     if (res.reply) feed.prepend(hero(res));
-    paintPips(); $('#quick').hidden = false;
+    paintJias(); $('#quick').hidden = false;
     $('#live').open = false; $('#pipe').hidden = true;  // the plan replaces the progress view
   }
   showCards(res.cards);
@@ -744,7 +744,7 @@ async function run(doRequest, echo, isMission=false, quiet=false){
   if (!isMission && !quiet) (feed.children[before] || feed.lastElementChild)?.scrollIntoView({behavior:'smooth', block:'start'});
   if (res.state) side(res.state);
   if (res.reply && !quiet) speak(res.reply);
-  busy = false; if (!speaking) setPip('idle');
+  busy = false; if (!speaking) setJia('idle');
   updateQuick();
   if (pending) { const [a, st] = pending; pending = null; setTimeout(() => send(a, st), 50); }
   return !!(res.reply && !(res.trace || []).some(t => t.state === 'error'));
@@ -781,7 +781,7 @@ const send = (text, step) => run(() => api('/api/chat', {id: SID, message: text}
 async function setStatus(job_id, status){ const r = await api('/api/status', {id:SID, job_id, status}); side(r.state); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-ask]'); if (!b) return;
   if (!busy) return send(b.dataset.ask, b.dataset.step);
-  pending = [b.dataset.ask, b.dataset.step]; setPip('thinking', 'Got it, that’s next…'); });
+  pending = [b.dataset.ask, b.dataset.step]; setJia('thinking', 'Got it, that’s next…'); });
 // after the unasked work lands, point the placement plan at it
 function afterFollowup(res){
   const card = t => document.querySelector(`.gen[data-tag="${t}"]`);
@@ -821,7 +821,7 @@ function hero(res){  // the one-glance summary: big numbers first, Jia's sentenc
     best && {n: '+' + best.unlocks, l: 'more after 1 project', i: 'unlock', to: '.c-unlock', hot: true},
     packs.length && {n: packs.length, l: packs.length === 1 ? 'application ready' : 'applications ready', i: 'mail', to: '.c-pack'},
   ].filter(Boolean);
-  const n = el(`<div class="hero"><div class="top"><span class="pip" style="width:48px;height:48px"></span><div><h2>Here's your plan</h2><p>${md(res.reply)}</p></div></div>
+  const n = el(`<div class="hero"><div class="top"><span class="jia" style="width:48px;height:48px"></span><div><h2>Here's your plan</h2><p>${md(res.reply)}</p></div></div>
     ${tiles.length ? `<div class="tiles">${tiles.map(t => `<button class="tile${t.hot ? ' hot' : ''}" data-to="${t.to}">${ic(t.i)}<span class="n num">${esc(t.n)}</span><span class="l">${t.l}</span></button>`).join('')}</div>` : ''}</div>`);
   n.querySelectorAll('.tile').forEach(b => b.onclick = () => document.querySelector(b.dataset.to)?.scrollIntoView({behavior: 'smooth', block: 'start'}));
   return n;
@@ -870,7 +870,7 @@ const CARDS = {
   confirm(){ return null; },
   gen(c){  // generative UI: Jia picked these blocks for this answer
     if (/your result/i.test(c.title)) setTimeout(() => markDone('interview'), 0);
-    const n = el(`<div class="card gen" data-tag="${esc(c.tag || '')}"><h2>${ic('chat')}${esc(c.title)}</h2><div class="by"><span class="pip" style="width:14px;height:14px"></span>Made for you by Jia</div>
+    const n = el(`<div class="card gen" data-tag="${esc(c.tag || '')}"><h2>${ic('chat')}${esc(c.title)}</h2><div class="by"><span class="jia" style="width:14px;height:14px"></span>Made for you by Jia</div>
       ${c.blocks.map(b => `<div class="blk">${GEN[b.kind]?.(b) || ''}</div>`).join('')}</div>`);
     n.querySelectorAll('[data-a=answer]').forEach(btn => btn.onclick = () => {
       const ta = btn.closest('.gq').querySelector('textarea'), a = ta.value.trim();
@@ -878,7 +878,7 @@ const CARDS = {
       btn.disabled = true; ta.readOnly = true;
       send(`My answer to "${btn.closest('.gq').querySelector('.q').textContent}": ${a}`);
     });
-    n._after = () => { paintPips(); setTimeout(() => n.querySelectorAll('.gmeter b').forEach(b => b.style.transform = `scaleX(${b.dataset.f})`), 120);
+    n._after = () => { paintJias(); setTimeout(() => n.querySelectorAll('.gmeter b').forEach(b => b.style.transform = `scaleX(${b.dataset.f})`), 120);
       n.querySelector('.gq textarea')?.focus({preventScroll:true}); };
     return n;
   },
@@ -960,7 +960,7 @@ const CARDS = {
 // ---------- voice out (Gemini TTS, first sentence first; browser voice as fallback)
 let speaking = false, speakToken = 0, curAudio = null, actx = null, analyser = null;
 function stopSpeaking(){ speakToken++; curAudio?.pause(); curAudio = null; window.speechSynthesis?.cancel(); speaking = false; setAmp(0); }
-function setAmp(v){ document.querySelectorAll('.pip').forEach(p => p.style.setProperty('--amp', v)); }
+function setAmp(v){ document.querySelectorAll('.jia').forEach(p => p.style.setProperty('--amp', v)); }
 function ensureAudio(){
   if (!actx) { try { actx = new AudioContext(); analyser = actx.createAnalyser(); analyser.fftSize = 512; analyser.connect(actx.destination); } catch {} }
   if (actx?.state === 'suspended') actx.resume();
@@ -976,7 +976,7 @@ function playBlob(blob, token){
     const loop = () => { if (curAudio !== a || a.paused) return; if (buf) { analyser.getByteTimeDomainData(buf); let s=0; for (const v of buf) s += (v-128)**2; setAmp(Math.min(1, Math.sqrt(s/buf.length)/28)); } requestAnimationFrame(loop); };
     const url = URL.createObjectURL(blob);
     a.src = url;
-    a.onplay = () => { speaking = true; setPip('speaking'); loop(); };
+    a.onplay = () => { speaking = true; setJia('speaking'); loop(); };
     a.onended = () => { URL.revokeObjectURL(url); ok(); }; a.onerror = () => { URL.revokeObjectURL(url); fail(new Error('audio')); };
     a.play().catch(fail);
   });
@@ -995,11 +995,11 @@ function browserSpeak(text, token){
   const sentences = text.match(/[^.!?]+[.!?]*\s*/g) || [text];  // short utterances: Chrome cuts off long ones
   sentences.forEach((s, i) => { const u = new SpeechSynthesisUtterance(s.trim()); if (VOICE || pickVoice()) u.voice = VOICE;
     u.rate = 1.04; u.pitch = 1.05;
-    u.onstart = () => { if (token !== speakToken) return; speaking = true; setPip('speaking'); setAmp(.35); };
+    u.onstart = () => { if (token !== speakToken) return; speaking = true; setJia('speaking'); setAmp(.35); };
     if (i === sentences.length - 1) { u.onend = () => done(token); u.onerror = () => done(token); }
     synth.speak(u); });
 }
-function done(token){ if (token !== speakToken) return; speaking = false; setAmp(0); if (!busy) setPip('idle'); }
+function done(token){ if (token !== speakToken) return; speaking = false; setAmp(0); if (!busy) setJia('idle'); }
 let VOICE_API = true;  // false when the server says its voice models are out of quota: go straight to the device voice
 async function speak(text){
   stopSpeaking(); if (!$('#speak').checked || !SID) return;
@@ -1028,10 +1028,10 @@ $('#mic').onclick = () => {
   if (rec) { rec.stop(); return; }
   stopSpeaking(); ensureAudio();
   rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true;
-  $('#mic').setAttribute('aria-pressed','true'); setPip('listening');
-  rec.onresult = e => { const r = [...e.results].map(x=>x[0].transcript).join(''); $('#text').value = r; setPip('listening', '“' + r + '”');
+  $('#mic').setAttribute('aria-pressed','true'); setJia('listening');
+  rec.onresult = e => { const r = [...e.results].map(x=>x[0].transcript).join(''); $('#text').value = r; setJia('listening', '“' + r + '”');
     if (e.results[e.results.length-1].isFinal) { $('#text').value=''; rec.stop(); send(r); } };
-  const end = () => { $('#mic').setAttribute('aria-pressed','false'); rec = null; if (!busy && !speaking) setPip('idle'); };
+  const end = () => { $('#mic').setAttribute('aria-pressed','false'); rec = null; if (!busy && !speaking) setJia('idle'); };
   rec.onend = end; rec.onerror = end; rec.start();
 };
 
@@ -1039,11 +1039,11 @@ $('#mic').onclick = () => {
 api('/api/session').then(r => { SID = r.id; }).catch(e => { $('#err').textContent = e.message; });
 fetch('/api/info').then(r => r.json()).then(i => { VOICE_API = i.voice_ready; $('#model').textContent = i.model;
   const names = Object.keys(i.voices || {}); if (!names.length) return;
-  let saved = ''; try { saved = localStorage.getItem('pip-voice') || ''; } catch {}
+  let saved = ''; try { saved = localStorage.getItem('jia-voice') || ''; } catch {}
   const vp = $('#voicePick'); vp.innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)} · ${esc(i.voices[n])}</option>`).join('');
   vp.value = names.includes(saved) ? saved : i.default_voice; vp.hidden = false;
 }).catch(() => {});
-$('#voicePick').onchange = e => { try { localStorage.setItem('pip-voice', e.target.value); } catch {}
+$('#voicePick').onchange = e => { try { localStorage.setItem('jia-voice', e.target.value); } catch {}
   VOICE_API = true; $('#speak').checked = true; speak("Hi, I'm Jia. This is how I'll sound."); };
 </script>
 </body>

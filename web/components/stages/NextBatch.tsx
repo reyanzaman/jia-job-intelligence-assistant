@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { spring } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { Batch } from "@/lib/types";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -22,7 +22,7 @@ export function BatchStrip({ b, children }: { b: Batch; children?: React.ReactNo
 
 /** "Analyse the next 15 (25 left)": shown once the current batch has a plan and picked jobs are still waiting. */
 export function NextBatch({ inline = false }: { inline?: boolean }) {
-  const { state, act, pending } = usePip();
+  const { state, act, pending } = useJia();
   const [hidden, setHidden] = useState("");  // "Later" hides it until the stage changes
   const [busy, setBusy] = useState(false);
   const b = state?.batch;

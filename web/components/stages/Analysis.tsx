@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api, verify } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { Choice, Decision, JobCard, Skill, Verified, VerifyQuestion } from "@/lib/types";
 import { ChanceDial } from "../graphics/ChanceDial";
 import { Radar } from "../graphics/Radar";
@@ -113,9 +113,9 @@ function Report({ v, skills }: { v: Record<string, Verified>; skills: Skill[] })
 
 /** Optional skill check: Jia writes the questions, the server keeps the keys and grades in code. */
 function SkillCheck({ skills }: { skills: Skill[] }) {
-  const { act } = usePip();
+  const { act } = useJia();
   const [verified, setVerified] = useState<Record<string, Verified>>({});
-  const [skipped, setSkipped] = useState(() => typeof window !== "undefined" && sessionStorage.getItem("pip-verify-skip") === "1");
+  const [skipped, setSkipped] = useState(() => typeof window !== "undefined" && sessionStorage.getItem("jia-verify-skip") === "1");
   const [qs, setQs] = useState<VerifyQuestion[]>([]);
   const [ans, setAns] = useState<Answer[]>([]);
   const [i, setI] = useState(0);
@@ -143,7 +143,7 @@ function SkillCheck({ skills }: { skills: Skill[] }) {
     if (!r) return;
     setVerified(r.verified); setQs([]); setDone(true);
   };
-  const skip = () => { setSkipped(true); try { sessionStorage.setItem("pip-verify-skip", "1"); } catch { /* storage blocked: skipped for this view only */ } };
+  const skip = () => { setSkipped(true); try { sessionStorage.setItem("jia-verify-skip", "1"); } catch { /* storage blocked: skipped for this view only */ } };
   const q = qs[i];
   const a = ans[i];
   const answered = q ? (q.kind === "mcq" ? typeof a === "number" : String(a ?? "").trim().length > 0) : false;
@@ -217,7 +217,7 @@ function SkillCheck({ skills }: { skills: Skill[] }) {
 }
 
 export function AnalysisStage() {
-  const { state, act, pending } = usePip();
+  const { state, act, pending } = useJia();
   const a = state?.analysis;
   // Only the student's own picks live here; the rest come from the saved plan, then Jia's suggestion. A new batch merges in.
   const [picked, setPicked] = useState<Record<string, Choice>>({});

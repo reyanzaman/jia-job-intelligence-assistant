@@ -55,8 +55,8 @@ def requirements(job: dict) -> dict:
 
 
 # How strongly a piece of evidence shows a skill (0..1). Only real, checkable use gets near a job's bar.
-EVIDENCE = [(("jia course checkpoint", "pip course checkpoint"), 0.82, "Passed a Jia checkpoint quiz"),
-            (("published project", "github repo", "pip course + published"), 0.72, "Public GitHub project"),
+EVIDENCE = [(("jia course checkpoint",), 0.82, "Passed a Jia checkpoint quiz"),
+            (("published project", "github repo", "jia course + published"), 0.72, "Public GitHub project"),
             (("experience:", "project:", "portfolio"), 0.6, "Used in a role or project")]
 
 

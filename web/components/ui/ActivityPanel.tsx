@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { getTrace } from "@/lib/api";
 import { sheet } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { Trace, TraceStep } from "@/lib/types";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -47,7 +47,7 @@ function Row({ s, last }: { s: TraceStep; last: boolean }) {
 
 /** "Activity" button for the header, and the slide-in "What Jia did" panel it opens. */
 export function ActivityButton() {
-  const { state } = usePip();
+  const { state } = useJia();
   const reduce = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [t, setT] = useState<Trace | null>(null);

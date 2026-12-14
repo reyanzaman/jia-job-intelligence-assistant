@@ -4,15 +4,15 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Component, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { passcode, sid } from "@/lib/api";
 import { sheet } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import { listen, speak, speechSupported, stopSpeaking } from "@/lib/voice";
-import { PipAvatar } from "../graphics/PipAvatar";
+import { JiaAvatar } from "../graphics/JiaAvatar";
 import { Waveform } from "../graphics/Waveform";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 
 /** CopilotKit provider: the runtime route forwards these headers to Jia's Python /agui endpoint. */
-export function PipCopilot({ children }: { children: ReactNode }) {
+export function JiaCopilot({ children }: { children: ReactNode }) {
   const [down, setDown] = useState(false);
   return (
     <CopilotKitProvider runtimeUrl="/api/copilotkit" enableInspector={false} showIntelligenceIndicator={false}
@@ -34,15 +34,15 @@ class Guard extends Component<{ children: ReactNode; fallback: ReactNode }, { er
 
 const Starting = () => (
   <div className="chat-down" role="status">
-    <PipAvatar mood="thinking" size={56} />
+    <JiaAvatar mood="thinking" size={56} />
     <p className="h4" style={{ color: "var(--ink)" }}>Jia chat is starting</p>
     <p className="small">The chat service isn&apos;t answering yet. The journey on the left keeps working; try the chat again in a moment.</p>
   </div>
 );
 
 /** Floating "Ask Jia" panel with mic input and spoken replies. Registers store.ask() for other stages. */
-export function AskPip() {
-  const { setAsk, setMood, sid: id } = usePip();
+export function AskJia() {
+  const { setAsk, setMood, sid: id } = useJia();
   const { down, setDown } = useContext(ChatDown);
   const [open, setOpen] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -105,7 +105,7 @@ export function AskPip() {
         {!open && (
           <motion.button key="fab" className="fab" onClick={() => setOpen(true)} aria-label="Ask Jia"
             initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} whileTap={{ scale: 0.97 }}>
-            <PipAvatar mood={agent.isRunning ? "thinking" : "idle"} size={40} />
+            <JiaAvatar mood={agent.isRunning ? "thinking" : "idle"} size={40} />
             Ask Jia
           </motion.button>
         )}
@@ -117,7 +117,7 @@ export function AskPip() {
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.98 }} transition={reduce ? { duration: 0.2 } : sheet}
             style={{ transformOrigin: "bottom right" }}>
             <div className="chat-head">
-              <PipAvatar mood={listening ? "listening" : speaking ? "speaking" : agent.isRunning ? "thinking" : "idle"} size={36} />
+              <JiaAvatar mood={listening ? "listening" : speaking ? "speaking" : agent.isRunning ? "thinking" : "idle"} size={36} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <b>Ask Jia</b>
                 <div className="tiny" aria-live="polite">{listening ? (hearing || "Listening…") : speaking ? "Speaking" : agent.isRunning ? "Thinking…" : hearing || "Jobs, gaps, interviews, anything"}</div>
@@ -147,7 +147,7 @@ export function AskPip() {
               )}
               {id ? (
                 <Guard fallback={<Starting />}>
-                  <CopilotChat agentId="default" labels={{ chatInputPlaceholder: "Ask Jia anything…" }} className="pip-chat" />
+                  <CopilotChat agentId="default" labels={{ chatInputPlaceholder: "Ask Jia anything…" }} className="jia-chat" />
                 </Guard>
               ) : <Starting />}
             </div>

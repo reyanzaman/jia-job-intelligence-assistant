@@ -16,7 +16,7 @@
     {
       "name": "test-web",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd /d C:\\Users\\Reyan\\Downloads\\Agent\\web && set PIP_API=http://localhost:8020&& npx -y pnpm@10 dev -p 3020"],
+      "runtimeArgs": ["/c", "cd /d C:\\Users\\Reyan\\Downloads\\Agent\\web && set JIA_API=http://localhost:8020&& npx -y pnpm@10 dev -p 3020"],
       "port": 3020
     }
   ]

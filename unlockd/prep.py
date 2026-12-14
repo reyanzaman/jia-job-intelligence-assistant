@@ -384,7 +384,7 @@ REQS = {"rest-api": "fastapi\nuvicorn\npytest", "rag-bot": "fastapi\nuvicorn", "
         "data-pipeline": "pandas", "cv-demo": "opencv-python"}
 RUN = {"python": "pip install -r requirements.txt\npython src/main.py", "node": "npm install\nnpm start",
        "sql": "Load the dataset, then run queries/analysis.sql in your database", "java": "javac src/main/java/App.java && java -cp src/main/java App"}
-MARK = "<!-- pip-starter -->"  # the review checks the milestones in a README that still carries this line
+MARK = "<!-- jia-starter -->"  # the review checks the milestones in a README that still carries this line
 
 
 def _slug(t: str) -> str:

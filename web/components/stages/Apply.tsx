@@ -3,7 +3,7 @@ import { LayoutGroup, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { api, fileUrl } from "@/lib/api";
 import { spring } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { Application, AppStatus } from "@/lib/types";
 import { StepLoader, useCycle, Working, type LoadStep } from "../ui/Controls";
 import { LanesArt } from "../graphics/StageArt";
@@ -52,7 +52,7 @@ function useCopy() {
 
 /** Jobs that take applications by email: a draft only when asked, copy buttons, and a mailto link. Never sends. */
 function EmailDraft({ id, app }: { id: string; app: Application }) {
-  const { act } = usePip();
+  const { act } = useJia();
   const e = app.email;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -135,7 +135,7 @@ function LiveView({ app, company }: { app: Application; company: string }) {
 }
 
 function Detail({ id, app }: { id: string; app: Application }) {
-  const { act, notReady, state } = usePip();
+  const { act, notReady, state } = useJia();
   const [err, setErr] = useState("");
   const drafting = (app.status === "draft" && !app.cover_letter && !!state?.busy);
   const draftLabel = useCycle([`Tailoring your CV to ${app.job.company}…`, "Writing the cover letter…", "Checking every claim against your CV…",
@@ -301,7 +301,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
 }
 
 export function Apply() {
-  const { state, act, notReady, pending } = usePip();
+  const { state, act, notReady, pending } = useJia();
   const apps = useMemo(() => state?.applications ?? {}, [state?.applications]);
   const ids = Object.keys(apps);
   const [cur, setCur] = useState(ids[0] ?? "");

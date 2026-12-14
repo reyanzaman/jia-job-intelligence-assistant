@@ -4,7 +4,7 @@
 - [x] **Slides**: https://claude.ai/artifact/1JfbHqyi7zBahd6GjTN1xk (download as PPTX or PDF from the deck)
 - [x] **Word proposal**: `JIA_Proposal.docx` (+ `JIA_Proposal.pdf`). Rebuild with `make_proposal.py` if anything changes
 - [x] **Working prototype**: runs locally; `Dockerfile` builds and starts (OCR included) for the hosted link
-- [x] **Backup demo video**: `record_demo.py` records `Pip_demo_backup.webm` (silent, with captions)
+- [x] **Backup demo video**: `record_demo.py` records `Jia_demo_backup.webm` (silent, with captions)
 - [x] **Prepared Q&A**: `QA_prep.md` (team only)
 - [x] **Evaluation numbers**: `../EVAL.md`, offline checks, browser test suite
 - [x] **Tools disclosed**: last slide, proposal section 10, README

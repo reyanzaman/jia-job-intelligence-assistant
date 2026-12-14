@@ -2,7 +2,7 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { spring } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import { listen, onVoice, setDefaultSpeaker, speechSupported, stopSpeaking, type VoiceState } from "@/lib/voice";
 import { Readiness, Waveform } from "../graphics/Waveform";
 import { Button } from "../ui/Button";
@@ -16,7 +16,7 @@ type Mode = "regular" | "competitive";
 const MODES: { value: Mode; label: string; rec?: boolean }[] = [{ value: "competitive", label: "Competitive interview", rec: true }, { value: "regular", label: "Regular interview" }];
 
 function Regular({ jobId }: { jobId: string }) {
-  const { state, ask, setMood } = usePip();
+  const { state, ask, setMood } = useJia();
   const [listening, setListening] = useState(false);
   const [heard, setHeard] = useState("");
   const stop = useRef<() => void>(() => {});
@@ -65,7 +65,7 @@ function Regular({ jobId }: { jobId: string }) {
 }
 
 export function Interview() {
-  const { state } = usePip();
+  const { state } = useJia();
   const ids = state?.selected?.length ? state.selected : Object.keys(state?.plan ?? {});
   const jobs = (state?.jobs ?? []).filter((j) => ids.includes(j.id));
   const [jobId, setJobId] = useState(state?.arena?.job_id && ids.includes(state.arena.job_id) ? state.arena.job_id : jobs[0]?.id ?? "");

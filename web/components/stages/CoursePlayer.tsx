@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, asState } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { Classmate, CourseDebate, CourseModule, CourseSlide, ModuleResult, Person, PracticeLab } from "@/lib/types";
 import { speak, stopSpeaking } from "@/lib/voice";
 import { castName, type CastNames } from "../graphics/Classroom";
@@ -158,7 +158,7 @@ function SlideBody({ s, m, reduce }: { s: CourseSlide; m: CourseModule; reduce: 
 /* ------------------------------------------------------------------ a module's checkpoint, inline in the player */
 function ModuleCheck({ m, index, score, onDone, onNext }: { m: CourseModule; index: number; score?: number;
   onDone: (before: number) => void; onNext: () => void }) {
-  const { act, state, refresh } = usePip();
+  const { act, state, refresh } = useJia();
   const [ans, setAns] = useState<Record<number, number>>({});
   const [res, setRes] = useState<ModuleResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -345,7 +345,7 @@ function CourseDone({ modules, score, level, job, secs, name, labs, onCheckpoint
 
 /** Seconds spent with the player open and visible, kept per course for this browser tab. */
 function useTimeSpent(key: string) {
-  const k = `pip-course-time:${key}`;
+  const k = `jia-course-time:${key}`;
   const [secs, setSecs] = useState(() => (typeof window === "undefined" ? 0 : Number(sessionStorage.getItem(k)) || 0));
   useEffect(() => {
     const t = setInterval(() => {
@@ -468,7 +468,7 @@ function Lab({ lab, onScore, onNext }: { lab: PracticeLab; onScore: (right: numb
 const debateLines = (d: CourseDebate): Line[] => [0, 1].flatMap((i) => (["arif", "lin"] as const).flatMap((who): Line[] => (d[who].turns[i] ? [{ who, text: d[who].turns[i] }] : [])));
 
 function Debate({ d, people, names, said, talking, reduce, onNext }: { d: CourseDebate; people: People; names?: CastNames; said: number | null; talking: string | null; reduce: boolean; onNext: () => void }) {
-  const { act } = usePip();
+  const { act } = useJia();
   const [side, setSide] = useState<Classmate | "both" | null>(null);
   const [text, setText] = useState("");
   const [fb, setFb] = useState("");
@@ -536,7 +536,7 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
   level?: string; job?: string; courseKey?: string;
 }) {
   const reduce = !!useReducedMotion();
-  const { state } = usePip();
+  const { state } = useJia();
   const steps = useMemo<Step[]>(() => [
     ...modules.flatMap((m, mi): Step[] => [
       ...m.slides.flatMap((_, si): Step[] => [{ mi, t: "slide", i: si }, ...(m.chat ?? []).flatMap((c, ci): Step[] => (c.after === si ? [{ mi, t: "chat", i: ci }] : []))]),

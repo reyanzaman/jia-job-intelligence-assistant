@@ -321,7 +321,7 @@ def _builtin(S: dict, job_id: str) -> None:
     if not skills:
         raise RuntimeError("this job lists no skills Jia can teach")
     level, per = levels(S, job_id, skills)
-    co.update(status="running", source="pip", phase="slides", progress=30, level=level,
+    co.update(status="running", source="jia", phase="slides", progress=30, level=level,
               message=f"{co['cast']['maya']} is preparing {level} modules on {', '.join(nice(s) for s in skills)}")
     mods = build_modules(S, job_id, skills, per)
     # checkpoint answer keys stay on the server; the page gets the questions only. The practice lab's keys go to the

@@ -1,7 +1,7 @@
 import { HttpAgent } from "@ag-ui/client";
 import { CopilotRuntime, createCopilotRuntimeHandler } from "@copilotkit/runtime/v2";
 
-const AGENT_URL = process.env.AGENT_URL ?? `${process.env.PIP_API ?? "http://localhost:8000"}/agui`;
+const AGENT_URL = process.env.AGENT_URL ?? `${process.env.JIA_API ?? "http://localhost:8000"}/agui`;
 
 // One HttpAgent per request, so the passcode and Jia session id from the browser reach the Python agent.
 const runtime = new CopilotRuntime({
@@ -10,7 +10,7 @@ const runtime = new CopilotRuntime({
       url: AGENT_URL,
       headers: {
         "X-Passcode": request.headers.get("x-passcode") ?? "",
-        "X-Jia-Session": request.headers.get("x-pip-session") ?? "",
+        "X-Jia-Session": request.headers.get("x-jia-session") ?? "",
       },
     }),
   }),

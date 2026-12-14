@@ -7,7 +7,7 @@ const BADGE: Record<Mood, string> = { idle: "var(--mint)", thinking: "var(--ambe
 
 /** Jia, the v1 mascot, with idle / thinking / listening / speaking states.
  *  badge: a small status dot at the bottom-right, ringed with the page colour (pulses while Jia works). */
-export function PipAvatar({ mood = "idle", size = 40, amp = 0, badge }: { mood?: Mood; size?: number; amp?: number; badge?: boolean }) {
+export function JiaAvatar({ mood = "idle", size = 40, amp = 0, badge }: { mood?: Mood; size?: number; amp?: number; badge?: boolean }) {
   const g = useId().replace(/:/g, "");
   const reduce = useReducedMotion();
   const loop = (d: number) => ({ duration: d, repeat: Infinity, ease: "easeInOut" as const });

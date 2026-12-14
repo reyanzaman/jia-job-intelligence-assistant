@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, asState } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import type { CheckpointResult, Course, QuizQuestion } from "@/lib/types";
 import { CAST, Classroom, castName, type CastNames } from "../graphics/Classroom";
 import { FitRing } from "../graphics/FitRing";
@@ -25,7 +25,7 @@ function courseSteps(c: Course, names?: CastNames): LoadStep[] {
 }
 
 function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; onDone: (before: number) => void }) {
-  const { act, notReady, state, refresh } = usePip();
+  const { act, notReady, state, refresh } = useJia();
   const [qs, setQs] = useState<QuizQuestion[] | null>(null);
   const [ans, setAns] = useState<Record<number, string>>({});
   const [result, setResult] = useState<{ score: number; feedback?: CheckpointResult["feedback"] } | null>(score != null ? { score } : null);
@@ -115,7 +115,7 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
 }
 
 export function Prepare() {
-  const { state, act, notReady, go } = usePip();
+  const { state, act, notReady, go } = useJia();
   const [starting, setStarting] = useState(false);
   const [startErr, setStartErr] = useState("");
   const prepJobs = useMemo(() => Object.entries(state?.plan ?? {}).filter(([, c]) => c === "prepare").map(([id]) => id), [state?.plan]);

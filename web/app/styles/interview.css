@@ -132,9 +132,9 @@
 }
 .chat-panel [data-testid="copilot-loading-cursor"]::before {
   content: ""; position: absolute; left: 13px; top: 12px; width: 6px; height: 6px; border-radius: 50%;
-  animation: pip-typing 1.2s infinite ease-in-out;
+  animation: jia-typing 1.2s infinite ease-in-out;
 }
-@keyframes pip-typing {
+@keyframes jia-typing {
   0%, 100% { background: var(--brand); box-shadow: 10px 0 0 var(--line-2), 20px 0 0 var(--line-2); }
   33% { background: var(--line-2); box-shadow: 10px 0 0 var(--brand), 20px 0 0 var(--line-2); }
   66% { background: var(--line-2); box-shadow: 10px 0 0 var(--line-2), 20px 0 0 var(--brand); }

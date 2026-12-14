@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
-import { PipAvatar } from "../graphics/PipAvatar";
+import { JiaAvatar } from "../graphics/JiaAvatar";
 import { api } from "@/lib/api";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import { ActivityButton } from "./ActivityPanel";
 import { Button } from "./Button";
 import { ThemeToggle } from "./Controls";
@@ -10,7 +10,7 @@ import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 
 export function Header() {
-  const { state, mood, act, startOver } = usePip();
+  const { state, mood, act, startOver } = useJia();
   const [resetting, setResetting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -30,7 +30,7 @@ export function Header() {
   return (
     <header className="header">
       <div className="brand">
-        <PipAvatar mood={mood} size={40} badge />
+        <JiaAvatar mood={mood} size={40} badge />
         <div style={{ minWidth: 0 }}>
           <b>Jia</b>
           <small aria-live="polite">{label} · Job Intelligence Assistant</small>

@@ -1,4 +1,4 @@
-# Pip v2: end-to-end career agent (design)
+# Jia v2: end-to-end career agent (design)
 
 Status: draft for owner approval (11 Dec 2026). The competition deadline is 16 Dec. The plan below is staged so a demoable build exists after each phase.
 
@@ -10,7 +10,7 @@ The flow runs from one brief to submitted applications:
 2. **Search.** Live jobs come from several boards globally and in Malaysia.
 3. **Pick.** A job board with checkboxes and "select all". The user picks the jobs to pursue.
 4. **Analyse.** Analytics compare skills, experience, education and evidence with each picked job's requirements.
-5. **Decide.** For each job, Pip shows the gaps and two numbers: the **chance if you apply now** and the **chance after preparing** (section 4). The user chooses "Apply now" or "Prepare first".
+5. **Decide.** For each job, Jia shows the gaps and two numbers: the **chance if you apply now** and the **chance after preparing** (section 4). The user chooses "Apply now" or "Prepare first".
 6. **Prepare (classroom).** An OpenMAIC-style guided course, generated from the gaps:
    - slide lectures with narration, spotlight and laser actions;
    - quizzes with AI grading;
@@ -24,7 +24,7 @@ The flow runs from one brief to submitted applications:
 8. **CV.** A built-in ATS-safe resume editor with design presets and manual customisation. It exports PDF, DOCX and JSON Resume, and has an "Open in Reactive Resume" import.
 9. **Interview.** An AI mock interview with voice, per job.
 10. **Apply.**
-    - Pip writes a tailored cover letter.
+    - Jia writes a tailored cover letter.
     - Locally, a Playwright assistant opens each listing, fills the form and **stops before submit**. The user approves ("Submit for me") or submits themselves.
     - On the hosted demo, the fallback is an answers pack plus email apply.
 
@@ -33,10 +33,10 @@ Kept from v1 (proven in EVAL.md): the LLM writes words and code computes facts; 
 ## 2. Architecture (owner decisions, 11 Dec)
 
 ```
- Browser ── Next.js app (web/, React + CopilotKit, A2UI standardUI + custom Pip catalog)   [laptop :3000]
+ Browser ── Next.js app (web/, React + CopilotKit, A2UI standardUI + custom Jia catalog)   [laptop :3000]
               │  /api/copilotkit  (CopilotKit runtime → HttpAgent, AG-UI)
               ▼
-          Pip agent API (FastAPI, Python, existing unlockd/)                                [laptop :8000]
+          Jia agent API (FastAPI, Python, existing unlockd/)                                [laptop :8000]
               │  jobs, scoring, CV, letters, interview, TTS, Playwright (local only)
               ├──► OpenMAIC (fork, Next.js)  classroom generation + player                  [laptop :3100, local Postgres]
               └──► Job boards: JSearch (Google Jobs, global), Adzuna, Remotive, Arbeitnow, Greenhouse/Lever boards
@@ -44,9 +44,9 @@ Kept from v1 (proven in EVAL.md): the LLM writes words and code computes facts; 
 
 - **Front end:** `web/` is a new Next.js App Router app. CopilotKit renders A2UI surfaces that the agent emits. The fixed screens use the same A2UI components:
   - brief, job board, analytics, decision, CV editor, application review.
-  - Custom Pip catalog components extend standardUI: `JobCard`, `ChanceDial`, `SkillGapRadar`, `CVPreview`, `ApplyQueue`, `PipAvatar`.
+  - Custom Jia catalog components extend standardUI: `JobCard`, `ChanceDial`, `SkillGapRadar`, `CVPreview`, `ApplyQueue`, `JiaAvatar`.
 - **Agent:** the existing Python package gains an AG-UI endpoint (`/agui`). It streams text, tool steps (as AG-UI step events, replacing `/api/progress` polling) and A2UI surface messages.
-- **Classroom:** a fork of OpenMAIC deployed to Vercel with Neon. Pip calls its generation API with a requirements document built from the gaps and links the user into the classroom player. Custom agent personas: **Counsellor Maya** (teacher), **Candidate Arif** (strong, confident), **Candidate Lin** (anxious and detail-focused), each with its own voice. The user joins as a participant. *(Integration details: section 7, filled from research.)*
+- **Classroom:** a fork of OpenMAIC deployed to Vercel with Neon. Jia calls its generation API with a requirements document built from the gaps and links the user into the classroom player. Custom agent personas: **Counsellor Maya** (teacher), **Candidate Arif** (strong, confident), **Candidate Lin** (anxious and detail-focused), each with its own voice. The user joins as a participant. *(Integration details: section 7, filled from research.)*
 - **Data:** v1 keeps state in memory and SQLite. v2 needs users to come back across days (courses, projects), so the session state moves to Neon Postgres (one `sessions` JSONB table). Job listings stay in SQLite inside the image, and the live fetch writes there as well.
 
 ### Hosting for the judges (owner's request, 11 Dec): run on the owner's laptop, publish through a tunnel
@@ -55,14 +55,14 @@ The judges use a different laptop somewhere else, so everything runs on the owne
 
 | Service | Local | Public |
 |---|---|---|
-| Pip web (Next.js, which also proxies `/agui` and `/files` to the Python API) | :3000 | tunnel 1 → `https://<random>.trycloudflare.com` |
-| Pip API (FastAPI) | :8000 | via the web proxy only |
+| Jia web (Next.js, which also proxies `/agui` and `/files` to the Python API) | :3000 | tunnel 1 → `https://<random>.trycloudflare.com` |
+| Jia API (FastAPI) | :8000 | via the web proxy only |
 | OpenMAIC (Next.js, local PostgreSQL 18 instead of Neon) | :3100 | tunnel 2 |
 
 - **One start script:** `scripts/demo-up.ps1` does four things:
   - starts the services;
   - opens both tunnels;
-  - writes the public OpenMAIC URL into Pip's config so classroom links work from anywhere;
+  - writes the public OpenMAIC URL into Jia's config so classroom links work from anywhere;
   - keeps Windows awake (`powercfg /requestsoverride`, or the "keep awake" setting) and prints the judge link and passcode.
 - **Quick tunnels** need no account, but the URL changes on each restart. A named tunnel with a fixed hostname needs a Cloudflare account and a domain. That is optional; the owner chooses.
 - **The passcode stays mandatory** whenever a tunnel is open.
@@ -84,12 +84,12 @@ The geography filters cover three cases: radius around a geolocated point or a t
 
 ## 4. Chance-of-success model (computed in code, explained in UI)
 
-career-ops scores holistically on a 1 to 5 scale. Its dimensions are CV match, alignment with the user's target roles, compensation, culture and red flags, and red flags work as hard stops. Pip borrows its bands (Strong apply 4.5+, Apply 4.0+, Maybe 3.0+, Skip below 3.0) and its rules:
+career-ops scores holistically on a 1 to 5 scale. Its dimensions are CV match, alignment with the user's target roles, compensation, culture and red flags, and red flags work as hard stops. Jia borrows its bands (Strong apply 4.5+, Apply 4.0+, Maybe 3.0+, Skip below 3.0) and its rules:
 - importance tiers per requirement (critical, high, preferred);
 - hard stops that force Skip;
 - "signal over volume".
 
-To stay reproducible, Pip computes a weighted score in code rather than asking the model for one.
+To stay reproducible, Jia computes a weighted score in code rather than asking the model for one.
 
 | Factor | Weight | Measured from |
 |---|---|---|
@@ -127,7 +127,7 @@ To stay reproducible, Pip computes a weighted score in code rather than asking t
 
 | Stage | Graphic |
 |---|---|
-| Brief | Pip avatar plus a document "scan" animation over the uploaded CV |
+| Brief | Jia avatar plus a document "scan" animation over the uploaded CV |
 | Search | globe or map with job pins dropping in |
 | Board | animated fit rings |
 | Analysis | skill radar plus gap bars |
@@ -142,20 +142,20 @@ To stay reproducible, Pip computes a weighted score in code rather than asking t
 
 ## 6. Safety rules (unchanged in spirit)
 
-- Pip never submits without the user's click. The Playwright assistant stops at the final submit button and shows a screenshot for approval. It runs locally only.
+- Jia never submits without the user's click. The Playwright assistant stops at the final submit button and shows a screenshot for approval. It runs locally only.
 - Logins and CAPTCHAs on job sites are handed to the user.
 - LinkedIn is never scraped. The user uploads the profile PDF.
-- GitHub publishing uses the user's own token or OAuth. Pip shows the repo name and visibility before creating it.
+- GitHub publishing uses the user's own token or OAuth. Jia shows the repo name and visibility before creating it.
 - Fictional demo data only (Aina).
 
 ## 7. OpenMAIC and CopilotKit integration details
 
 ### OpenMAIC (MIT, v1.6.0, github.com/THU-MAIC/OpenMAIC)
-- **Vercel is not an option:** from version 1.2 OpenMAIC needs a long-running Node process and PostgreSQL. This confirms the laptop plan. It runs in `vendor/openmaic` (a git clone, not committed into this repo). It uses `DATABASE_URL`, pointing at local PostgreSQL 18 (a new `openmaic` database), and `OWNER_SINGLE_USER=true`, so Pip's server calls and the judge's browser share one owner.
+- **Vercel is not an option:** from version 1.2 OpenMAIC needs a long-running Node process and PostgreSQL. This confirms the laptop plan. It runs in `vendor/openmaic` (a git clone, not committed into this repo). It uses `DATABASE_URL`, pointing at local PostgreSQL 18 (a new `openmaic` database), and `OWNER_SINGLE_USER=true`, so Jia's server calls and the judge's browser share one owner.
   - **`ACCESS_CODE` is set** while the tunnel is open.
-  - **Pip's server logs in** through `/api/access-code/verify` and keeps the cookie.
-  - **Embedding:** `ALLOWED_FRAME_ANCESTORS` is set to Pip's tunnel origin at build time, so the classroom can be embedded.
-- **Personas:** once at start-up, Pip creates its custom agents with `POST /api/agents`:
+  - **Jia's server logs in** through `/api/access-code/verify` and keeps the cookie.
+  - **Embedding:** `ALLOWED_FRAME_ANCESTORS` is set to Jia's tunnel origin at build time, so the classroom can be embedded.
+- **Personas:** once at start-up, Jia creates its custom agents with `POST /api/agents`:
 
   | Agent | Role | Persona |
   |---|---|---|
@@ -165,7 +165,7 @@ To stay reproducible, Pip computes a weighted score in code rather than asking t
   | **Sam** | `assistant` | technical reviewer for projects and simulations |
 
 - **Course generation:** `POST /api/generation-runs` with:
-  - `requirement`: a brief Pip builds from the gap analysis. It names the target job(s), the gap skills ranked by importance, and the user's current level and evidence. It asks for, in order:
+  - `requirement`: a brief Jia builds from the gap analysis. It names the target job(s), the gap skills ranked by importance, and the user's current level and evidence. It asks for, in order:
     1. slide lectures;
     2. a quiz per skill;
     3. one interactive simulation;
@@ -174,17 +174,17 @@ To stay reproducible, Pip computes a weighted score in code rather than asking t
   - `agents: {mode:"preset", agentIds:[maya, arif, lin, sam]}`
   - `learnerProfile: {nickname, bio}`
   - `outlineReview: "auto"`
-- **Polling and launch:** Pip polls `/api/generate-classroom/<jobId>` (or the SSE events) and streams the progress into the Prepare stage. It then opens `/classroom/<stageId>` embedded in Pip, with a "full screen" button that opens the OpenMAIC tunnel URL.
+- **Polling and launch:** Jia polls `/api/generate-classroom/<jobId>` (or the SSE events) and streams the progress into the Prepare stage. It then opens `/classroom/<stageId>` embedded in Jia, with a "full screen" button that opens the OpenMAIC tunnel URL.
   - Roundtable debate, Q&A and discussion are built into OpenMAIC's classroom chat (a Director loop).
-  - Voice is OpenMAIC's own TTS and ASR. Pip configures `TTS_GOOGLE_*` or OpenAI from the existing key, with the browser voice as the fallback.
-- **Quiz results flow back to Pip** for the "after preparing" score. The plan is to read the classroom's learner state through OpenMAIC's API after the session. If that proves fragile, the fallback is a short Pip-side checkpoint quiz (AI-graded, reusing `interview_turn`-style scoring) at the end of each course.
+  - Voice is OpenMAIC's own TTS and ASR. Jia configures `TTS_GOOGLE_*` or OpenAI from the existing key, with the browser voice as the fallback.
+- **Quiz results flow back to Jia** for the "after preparing" score. The plan is to read the classroom's learner state through OpenMAIC's API after the session. If that proves fragile, the fallback is a short Jia-side checkpoint quiz (AI-graded, reusing `interview_turn`-style scoring) at the end of each course.
 
 ### CopilotKit / A2UI (as built)
-- **Transport:** the web app's route `web/app/api/copilotkit/[[...slug]]/route.ts` runs CopilotKit's v2 runtime with one `HttpAgent` per request. It forwards `X-Passcode` and `X-Pip-Session` to the Python endpoint `POST /agui` (`unlockd/agui.py`), which speaks the AG-UI protocol (`ag-ui-protocol` 1.0).
+- **Transport:** the web app's route `web/app/api/copilotkit/[[...slug]]/route.ts` runs CopilotKit's v2 runtime with one `HttpAgent` per request. It forwards `X-Passcode` and `X-Jia-Session` to the Python endpoint `POST /agui` (`unlockd/agui.py`), which speaks the AG-UI protocol (`ag-ui-protocol` 1.0).
 - **Agent loop:** `/agui` runs the existing `agent.turn` in a worker thread and streams its progress as AG-UI step events, its reply as text-message events, and any `render_ui` card as a tool-call result.
 - **A2UI:** cards become A2UI v0.9 operations (`createSurface`, `updateComponents`, `updateDataModel`) on the basic catalog, sent as `{"a2ui_operations": [...]}`. Questions become a text field plus a button whose action is `answer`; choices become buttons whose action is `choose`. A click comes back as a user message `A2UI user action: {...}`, which `_action_text` turns into plain text for the agent.
-- **Where it is used:** the "Ask Pip" side panel and the regular mock interview. The journey stages call the REST routes in `docs/specs/api-v2.md` directly, because they are fixed screens, not agent-composed ones.
-- **Checkpoint fallback (chosen):** checkpoint quizzes live in Pip (`unlockd/prep.py`), not in OpenMAIC's learner state. A score of 70+ marks the skill as proven, and that feeds the chance model.
+- **Where it is used:** the "Ask Jia" side panel and the regular mock interview. The journey stages call the REST routes in `docs/specs/api-v2.md` directly, because they are fixed screens, not agent-composed ones.
+- **Checkpoint fallback (chosen):** checkpoint quizzes live in Jia (`unlockd/prep.py`), not in OpenMAIC's learner state. A score of 70+ marks the skill as proven, and that feeds the chance model.
 
 ## 8. Delivery phases (status 12 Dec)
 1. **Backend v2 (done):** global search, the chance model, the analysis, the plan, and the routes in `unlockd/v2.py`.

@@ -2,11 +2,11 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 import { spring } from "@/lib/motion";
-import { usePip } from "@/lib/store";
+import { useJia } from "@/lib/store";
 import { Icon } from "./Icon";
 
 export function Toast() {
-  const { error, setError, retry } = usePip();
+  const { error, setError, retry } = useJia();
   useEffect(() => {
     if (!error) return;
     const t = setTimeout(() => setError(""), retry ? 12000 : 7000); // a retry offer stays up longer

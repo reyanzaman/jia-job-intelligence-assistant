@@ -3,7 +3,7 @@ process.env.COPILOTKIT_TELEMETRY_DISABLED ??= "true";
 
 import type { NextConfig } from "next";
 
-const API = process.env.PIP_API ?? "http://localhost:8000";
+const API = process.env.JIA_API ?? "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   // The browser only talks to :3000; everything Python lives behind these rewrites (one tunnel URL is enough).

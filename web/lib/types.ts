@@ -162,7 +162,7 @@ export interface Application {
   tried?: { host: string; result: string }[];
 }
 
-export interface PipState {
+export interface JiaState {
   stage: Stage; busy: boolean; steps: Step[]; profile: Profile; jobs: JobCard[]; selected: string[];
   analysis: Analysis | null; plan: Record<string, Choice>; course: Course; projects: Project[];
   resume: Resume | null; applications: Record<string, Application>;

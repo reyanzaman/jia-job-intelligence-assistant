@@ -3,8 +3,8 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, NotReadyError } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
-import { friendly, usePip } from "@/lib/store";
-import type { Arena, ArenaCandidate, ArenaResult, PipState } from "@/lib/types";
+import { friendly, useJia } from "@/lib/store";
+import type { Arena, ArenaCandidate, ArenaResult, JiaState } from "@/lib/types";
 import { listen, onVoice, prefetchVoice, speak, speechSupported, stopSpeaking, type VoiceState } from "@/lib/voice";
 import { Waveform } from "../graphics/Waveform";
 import { Button } from "../ui/Button";
@@ -186,7 +186,7 @@ function Result({ a, onAgain, onApply, onNext, nextLabel, busy: starting }: { a:
 
 /** Competitive interview: the user and three AI rivals face one panel; code picks the winner. */
 export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext?: () => void; nextLabel?: string }) {
-  const { state, setState, go, setMood } = usePip();
+  const { state, setState, go, setMood } = useJia();
   const a = state?.arena && state.arena.job_id === jobId ? state.arena : null;
   const [phase, setPhase] = useState<Phase>("idle");
   const [err, setErr] = useState("");
@@ -236,7 +236,7 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
       }
     }
   }, []);
-  const save = useCallback((s: PipState | null) => { if (s && alive.current) setState(s); return s; }, [setState]);
+  const save = useCallback((s: JiaState | null) => { if (s && alive.current) setState(s); return s; }, [setState]);
 
   /** One person speaks one line. `style` is this round's voice instruction for them (their mood in this answer). */
   const say = useCallback((p: Person, line: string, style?: string) => new Promise<void>((resolve) => {
@@ -390,7 +390,7 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
     const ex = s.arena.rounds[s.arena.rounds.length - 1]?.asks?.find((x) => x.to === c.key);
     if (ex) void say(c, ex.a);
   };
-  const prefetchQ = (s: PipState | null) => { const x = s?.arena; if (x && soundRef.current && x.questions[x.turn]) { const iv = ivPerson(x); prefetchVoice(askedText(x.questions[x.turn]), iv.voice, iv.voice_style); } };
+  const prefetchQ = (s: JiaState | null) => { const x = s?.arena; if (x && soundRef.current && x.questions[x.turn]) { const iv = ivPerson(x); prefetchVoice(askedText(x.questions[x.turn]), iv.voice, iv.voice_style); } };
 
   const sendReply = async (declined: boolean) => {
     if (reply.busy) return;
