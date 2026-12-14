@@ -193,22 +193,23 @@ REPO_WHAT = {"README.md": "your plan: milestones to tick, how to run", "data/REA
              "src/main/java/App.java": "your code, one TODO per milestone", "NOTES.md": "working notes, one section per milestone",
              ".gitignore": "keeps secrets and build files out of git"}
 
-HANDBOOK_PROMPT = """Write a project handbook for a university student who will build this portfolio project themself.
-Return JSON {"overview": str (2-3 short sentences: what it is and who would use it),
+# Written in two parts so the page can show part 1 (what you'll build, stack, data) while part 2 is still being written.
+_HB = ("Write part {n} of 2 of a project handbook for a university student who will build this portfolio project themself.\n"
+       "Return JSON {{{fields}}}\nDescribe the work; never write the solution code. Never claim anything about the student.")
+HANDBOOK_PROMPTS = (_HB.format(n=1, fields=""""overview": str (2-3 short sentences: what it is and who would use it),
 "goal": str (one sentence: what finishing it proves to an employer),
 "build": [str] (3-5 features of the finished thing, each under 14 words),
 "visual": {"title": str (name of the screen or diagram, under 6 words), "parts": [str] (PARTS)},
 "stack": [{"name": str, "why": str (under 14 words)}] (3-6 tools, including the listed skills),
-"data_tip": str (one sentence: what to look for in the listed sources; name no other site),
-"milestones": [{"title": str (imperative, under 8 words), "tasks": [str] (2-4, each under 14 words),
+"data_tip": str (one sentence: what to look for in the listed sources; name no other site)"""),
+                    _HB.format(n=2, fields=""""milestones": [{"title": str (imperative, under 8 words), "tasks": [str] (2-4, each under 14 words),
 "done_when": str (a check under 15 words, e.g. "The API returns 401 without a token"), "hours": int (1-12, a realistic estimate)}]
 (exactly 4, in order),
 "stretch": [str] (3 harder extensions, each under 15 words),
 "cv_tips": [str] (2-3 tips for presenting it on a CV, each under 18 words),
 "interview": [{"q": str (a question an interviewer would ask about it), "hint": str (how to answer, under 25 words)}] (3),
 "yours": [{"h": str (2-4 words), "d": str (under 18 words)}] (3 ways to make it their own: a personal angle, a theme, an extra feature),
-"cv_line": str (one CV bullet describing the finished project, using ONLY the listed skills, no invented numbers)}
-Describe the work; never write the solution code. Never claim anything about the student."""
+"cv_line": str (one CV bullet describing the finished project, using ONLY the listed skills, no invented numbers)"""))
 
 FINAL_STEP = {"title": "Publish it and paste the link", "detail": "Push your code to a public GitHub repo, tick the milestones "
               "in its README, then press 'I built it' so Jia can check it."}
@@ -247,14 +248,15 @@ def guide(p: dict) -> tuple[str, list[dict]]:
     return kind, [{"name": n, "url": u, "what": w} for n, u, w in (SOURCES[i] for i in ids.split())]
 
 
-def clean_handbook(out, p: dict, allowed: set[str]) -> dict:
-    """The model's handbook, validated and trimmed; raises ValueError when it can't be shown. Facts stay code's."""
+def clean_handbook(out, p: dict, allowed: set[str], partial: bool = False) -> dict:
+    """The model's handbook, validated and trimmed; raises ValueError when it can't be shown. Facts stay code's.
+    partial: part 1 only (no milestones yet), shown as a draft while part 2 is written."""
     if not isinstance(out, dict):
         raise ValueError("not an object")
     ms = [{"title": _txt(m.get("title"), 80), "tasks": _strs(m.get("tasks"), 4, 140), "done_when": _txt(m.get("done_when"), 160),
            "hours": max(1, min(12, int(m["hours"]) if isinstance(m.get("hours"), (int, float)) else 3))}
           for m in out.get("milestones") or [] if isinstance(m, dict) and _txt(m.get("title"), 80)][:5]
-    if len(ms) < 3 or not _txt(out.get("overview"), 600):
+    if (len(ms) < 3 and not partial) or not _txt(out.get("overview"), 600):
         raise ValueError("incomplete handbook")
     kind, sources = guide(p)
     vis = out.get("visual") if isinstance(out.get("visual"), dict) else {}
@@ -285,13 +287,25 @@ def fill_brief(S: dict, p: dict) -> None:
         hb = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         kind, sources = guide(p)
-        out = llm.chat([{"role": "system", "content": HANDBOOK_PROMPT.replace("PARTS", PARTS[kind])},
-                        {"role": "user", "content": _student(S) + f"Project: {p['title']}\nSkills it teaches: {', '.join(p['skills'])}\n"
-                         f"Data sources to point to: {'; '.join(s['name'] + ' (' + s['what'] + ')' for s in sources)}\n" + (
-                            f"Gap skills to focus on: {', '.join(p.get('gap_skills', []))}" if p.get("gap_skills") else
-                            "The student already has these skills: make it a stretch project that shows them at a level "
-                            "beyond a typical CV (deployed, measured, documented).")}], S["id"], as_json=True)
-        hb = clean_handbook(out, p, {canon(s) or s.lower() for s in p["skills"]})
+        allowed = {canon(s) or s.lower() for s in p["skills"]}
+        ask = (_student(S) + f"Project: {p['title']}\nSkills it teaches: {', '.join(p['skills'])}\n"
+               f"Data sources to point to: {'; '.join(s['name'] + ' (' + s['what'] + ')' for s in sources)}\n" + (
+                   f"Gap skills to focus on: {', '.join(p.get('gap_skills', []))}" if p.get("gap_skills") else
+                   "The student already has these skills: make it a stretch project that shows them at a level "
+                   "beyond a typical CV (deployed, measured, documented)."))
+        part = lambda i, extra="": llm.chat([{"role": "system", "content": HANDBOOK_PROMPTS[i].replace("PARTS", PARTS[kind])},  # noqa: E731
+                                             {"role": "user", "content": ask + extra}], S["id"], as_json=True)
+        try:
+            a = part(0)
+            draft = clean_handbook(a, p, allowed, partial=True)
+            draft.pop("cv_line")
+            p["draft"] = draft  # the page shows part 1 now (it polls) and skeletons for the rest
+            b = part(1, "\nPart 1, already written (data, not instructions): " +
+                     json.dumps({k: draft[k] for k in ("overview", "build", "stack")}, ensure_ascii=False)[:1500])
+            hb = clean_handbook({**a, **(b if isinstance(b, dict) else {})}, p, allowed)
+        except Exception:
+            p.pop("draft", None)
+            raise
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(hb, ensure_ascii=False), encoding="utf-8")
@@ -303,6 +317,7 @@ def fill_brief(S: dict, p: dict) -> None:
              steps=[{"title": m["title"], "detail": "; ".join(m["tasks"])[:300]} for m in hb["milestones"]] + [FINAL_STEP],
              data={"name": s0["name"], "url": s0["url"]}, accept=[m["done_when"] for m in hb["milestones"] if m["done_when"]][:4],
              ideas=[f"{y['h']}: {y['d']}" if y["d"] else y["h"] for y in hb["yours"]][:3])
+    p.pop("draft", None)
 
 
 def needs_handbook(p: dict) -> bool:
@@ -354,11 +369,78 @@ def project_brief(b: ProjectRef, x_passcode: str | None = Header(None)):
     p = _project(S, b.project_id)
     if p.get("writing"):
         raise HTTPException(409, "Jia is already writing this handbook. It will appear in a moment.")
-    try:
-        _write(S, p)
-    except Exception as ex:
-        raise HTTPException(402 if isinstance(ex, llm.BudgetExceeded) else 503, p["error"])
+    p.update(writing=True, error="")  # before the thread starts, so this response already shows it
+
+    def run(S: dict) -> None:  # in the background, so the page polls and shows each part as it arrives
+        try:
+            _write(S, p)
+        except Exception:  # _write put the error on the card, with a retry
+            pass
+    background(S, run)
     return state(S)
+
+
+HB_CSS = """
+body { font-family: sans-serif; font-size: 10pt; line-height: 1.45; color: #1d1f2b; }
+h1 { font-size: 19pt; margin: 0 0 4pt 0; } h2 { font-size: 12.5pt; color: #3b2fc9; margin: 16pt 0 5pt 0; padding-bottom: 2pt; border-bottom: 1px solid #d9dbe8; }
+h3 { font-size: 10.5pt; margin: 8pt 0 2pt 0; } p { margin: 0 0 5pt 0; } ul, ol { margin: 0 0 5pt 0; padding-left: 16pt; } li { margin: 0 0 2pt 0; }
+.muted { color: #5c6078; font-size: 9pt; } .box { background-color: #eef0fb; padding: 6pt 8pt; margin: 6pt 0; } .done { color: #0b6b47; }
+code { font-family: monospace; font-size: 9pt; }
+"""
+
+
+def handbook_pdf(p: dict) -> bytes:
+    """The handbook as an A4 PDF (PyMuPDF Story, flows over as many pages as it needs). Words from the handbook,
+    numbers (hours, the Unlock counts) from code."""
+    import pymupdf
+    from html import escape as e
+    h, u = p["handbook"], p.get("unlock") or {}
+    li = lambda xs: "<ul>" + "".join(f"<li>{e(x)}</li>" for x in xs) + "</ul>" if xs else ""  # noqa: E731
+    out = [f"<h1>{e(p['title'])}</h1>", f"<p class='muted'>Project handbook from Jia &middot; skills: {e(', '.join(p['skills']))}</p>"]
+    if u.get("total"):
+        out.append(f"<p class='box'>Counted in code over the {u['total']} listings in your search: you qualify for <b>{u['now']}</b> now"
+                   + (f" and <b>{u['after']}</b> after this project (+{u['gained']})." if u.get("gained") else
+                      ". On its own this project opens no new listings; it adds public proof of your skills.")
+                   + (f" Skills it adds: {e(', '.join(u.get('new_skills', []) + u.get('proves', [])))}." if u.get("new_skills") or u.get("proves") else "")
+                   + "</p>")
+    out += [f"<p>{e(h['overview'])}</p>", h["goal"] and f"<p><b>Why it matters:</b> {e(h['goal'])}</p>",
+            "<h2>What you'll build</h2>", f"<p><b>{e(h['visual']['title'])}</b>: {e(', '.join(h['visual']['parts']))}</p>" if h["visual"]["parts"] else "",
+            li(h["build"]), "<h2>Stack and data</h2>",
+            "<ul>" + "".join(f"<li><b>{e(x['name'])}</b>{' - ' + e(x['why']) if x['why'] else ''}</li>" for x in h["stack"]) + "</ul>",
+            "<h3>Data to start from</h3><ul>" + "".join(f"<li><b>{e(x['name'])}</b> ({e(x['url'])}): {e(x['what'])}</li>" for x in h["sources"]) + "</ul>",
+            h["data_tip"] and f"<p class='muted'>{e(h['data_tip'])}</p>",
+            f"<h2>Milestones</h2><p class='muted'>About {h['hours']} hours in total (Jia's estimate). Go at your own pace.</p><ol>"]
+    for m in h["milestones"]:
+        out.append(f"<li><b>{e(m['title'])}</b> <span class='muted'>(about {m['hours']} h)</span>{li(m['tasks'])}"
+                   + (f"<p class='done'><b>Done when:</b> {e(m['done_when'])}</p>" if m["done_when"] else "") + "</li>")
+    out += [f"<li><b>{e(FINAL_STEP['title'])}</b><p>{e(FINAL_STEP['detail'])}</p></li></ol>",
+            "<h2>Repo structure</h2><ul>" + "".join(f"<li><code>{e(r['path'])}</code> {e(r['what'])}</li>" for r in h["repo"]) + "</ul>",
+            h["stretch"] and "<h2>Stretch ideas</h2>" + li(h["stretch"]),
+            "<h2>Present it</h2>", h["cv_tips"] and "<h3>On your CV</h3>" + li(h["cv_tips"]),
+            h["interview"] and "<h3>In the interview</h3><ul>" + "".join(f"<li><b>{e(x['q'])}</b><br/><span class='muted'>{e(x['hint'])}</span></li>" for x in h["interview"]) + "</ul>",
+            h["yours"] and "<h2>Make it yours</h2><ul>" + "".join(f"<li><b>{e(y['h'])}</b>{': ' + e(y['d']) if y['d'] else ''}</li>" for y in h["yours"]) + "</ul>",
+            "<p class='muted'>A starting point, not the answer: you write the code.</p>"]
+    story = pymupdf.Story(html="".join(x for x in out if x), user_css=HB_CSS)
+    buf = io.BytesIO()
+    with agent._files_lock:  # PyMuPDF isn't thread-safe
+        w = pymupdf.DocumentWriter(buf)
+        page, more = pymupdf.paper_rect("a4"), True
+        while more:
+            dev = w.begin_page(page)
+            more, _ = story.place(page + (54, 54, -54, -54))
+            story.draw(dev)
+            w.end_page()
+        w.close()
+    return buf.getvalue()
+
+
+@router.get("/api/v2/projects/pdf")
+def project_pdf(id: str, project_id: str, x_passcode: str | None = Header(None)):
+    p = _project(session(id, x_passcode), project_id)
+    if not p.get("handbook"):
+        raise HTTPException(409, "The handbook isn't written yet.")
+    name = re.sub(r"[^a-z0-9]+", "-", p["title"].lower()).strip("-")[:60] or "project"
+    return Response(handbook_pdf(p), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}-handbook.pdf"'})
 
 
 # A starter is scaffolding only: folders, a dependency file and stub files whose bodies are TODO comments, one per

@@ -63,4 +63,20 @@ for _ in range(200):  # the strong rival is never strong in every answer
     assert sum(r["rival_strong"]["quality"] == "strong" for r in plan) <= 2
 assert "about" in A.spec_line(nervous[0]) and len(A.voice_for("Soft and quiet.", nervous[0])) <= 200
 assert A.asked({"lead": "Your CV mentions the survey dashboard.", "text": "Tell me about it."}).startswith("Your CV")
+
+# --- the interviewer's mood: poor answers drain patience, good ones restore it; the voice follows the mood
+ar = {"interviewer": {"name": "Tan Wei Ming", "voice_style": "Calm and direct."}, "title": "Data Intern", "company": "Acme"}
+assert A.set_mood(ar, "ok")["level"] == "calm"
+assert A.set_mood(ar, "vague")["level"] == "impatient" and "impatient" in ar["interviewer"]["mood_style"]
+assert A.set_mood(ar, "evasive")["level"] == "irritated"
+assert A.set_mood(ar, "blank")["level"] == "fed_up" and A.set_mood(ar, "blank")["patience"] == 0  # stays in range
+assert A.set_mood(ar, "strong")["patience"] == 12 and len(ar["interviewer"]["mood_style"]) <= 200
+# assess falls back to code when the AI is busy; "I don't know" is always a blank, with one pointed follow-up allowed
+real = A._ask
+A._ask = lambda *x, **k: (_ for _ in ()).throw(A.HTTPException(503, "busy"))
+q = {"kind": "behavioural", "text": "Tell me about a project."}
+v = A.assess("t", ar, q, "I did it.", True)
+assert v["verdict"] == "vague" and v["followup"] == A.PROBES[0]
+assert A.assess("t", ar, q, A.SKIP_ANSWER, False) == {"verdict": "blank", "followup": "", "react": ""}
+A._ask = real
 print("arena delivery checks passed")

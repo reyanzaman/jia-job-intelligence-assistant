@@ -19,16 +19,17 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
     transition: { type: "spring" as const, bounce: 0.45, duration: 0.5, delay: delay + Math.min(i * 0.05, 1.2) },
   });
   const shown = u.examples.slice(0, 4);
+  const flat = !u.gained && !done; // nothing new opens: say so once, plainly, then show what it does add
   return (
     <section className="um" aria-label="What this project unlocks">
       <div className="um-head">
-        <p className="um-line">
+        {flat ? <p className="um-line">You qualify for <b className="num">{u.now}</b> of {u.total} internships now</p> : <p className="um-line">
           {done ? "This project took you from " : "You qualify for "}
           <b className="num">{u.now}</b>{done ? "" : " internships now"}
           <Icon name="arrow" size={16} className="um-arrow" />
           <b className={`num ${u.gained ? "um-after" : ""}`}><CountUp to={u.after} duration={1.4} /></b>{" "}
           {done ? "listings" : "after this project"}
-        </p>
+        </p>}
         {u.gained > 0
           ? <span className="pill have um-gain">+{u.gained}{u.pct !== null && ` · +${u.pct}%`}</span>
           : <span className="pill neutral">No new listings</span>}
@@ -49,9 +50,19 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
         <span>{u.total} listings Jia found{per > 1 ? ` · 1 dot = ${per}` : ""}</span>
       </p>
 
+      {shown.length === 0 && (
+        <div className="note-box over" role="note">
+          <Icon name="info" size={16} />
+          <span>
+            <b>Honest answer:</b> on its own, this project doesn&apos;t open any new listings in your search.
+            {(u.new_skills.length > 0 || u.proves.length > 0) && " It still turns the skills below into public proof an employer can check."}
+          </span>
+        </div>
+      )}
+
       {(u.new_skills.length > 0 || u.proves.length > 0) && (
         <div className="um-group">
-          <span className="um-label">Skills it adds</span>
+          <span className="um-label">{shown.length ? "Skills it adds" : "What it proves instead"}</span>
           <div className="chips" style={{ gap: 4 }}>
             {u.new_skills.map((s) => <span key={s} className="pill brand" title="New on your profile"><Icon name="plus" size={12} />{s}</span>)}
             {u.proves.map((s) => <span key={s} className="pill have" title="Turns “listed” into public proof"><Icon name="check" size={12} />{s}</span>)}
@@ -59,7 +70,7 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
         </div>
       )}
 
-      {shown.length > 0 ? (
+      {shown.length > 0 && (
         <div className="um-group">
           <span className="um-label">Opens up</span>
           <ul className="um-cos">
@@ -72,14 +83,6 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
             ))}
           </ul>
           {u.gained > shown.length && <span className="tiny">and {u.gained - shown.length} more</span>}
-        </div>
-      ) : (
-        <div className="note-box over" role="note">
-          <Icon name="info" size={16} />
-          <span>
-            Honest answer: on its own, this project doesn&apos;t open any new listings in your search.
-            {(u.proves.length > 0) && " Here is what it improves instead."}
-          </span>
         </div>
       )}
 

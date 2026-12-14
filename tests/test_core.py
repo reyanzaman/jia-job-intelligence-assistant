@@ -444,3 +444,26 @@ def _check_market_facts():
 
 
 _check_market_facts()
+
+
+def _check_key_settings():
+    """Settings: a typed key overrides .env for this process, is never echoed back, and "" returns to the .env key."""
+    import os
+    from fastapi.testclient import TestClient
+    from unlockd import llm, server, v2
+    server.PASSCODE = ""
+    c = TestClient(server.app)
+    sid = c.post("/api/session").json()["id"]
+    before = os.environ.get("JSEARCH_KEY")
+    r = c.post("/api/v2/settings/keys", json={"id": sid, "keys": {"JSEARCH_KEY": "test-key-abcd1234"}}).json()
+    k = next(x for x in r["keys"] if x["name"] == "JSEARCH_KEY")
+    assert k["source"] == "interface" and k["ends"] == "1234" and "test-key" not in str(r) and os.environ["JSEARCH_KEY"] == "test-key-abcd1234"
+    assert c.post("/api/v2/settings/keys", json={"id": sid, "keys": {"PATH": "x"}}).status_code == 400            # only the listed keys
+    assert c.post("/api/v2/settings/keys", json={"id": sid, "keys": {"LLM_API_KEY": "has space"}}).status_code == 400
+    r = c.post("/api/v2/settings/keys", json={"id": sid, "keys": {"JSEARCH_KEY": ""}}).json()
+    assert os.environ.get("JSEARCH_KEY") == before and next(x for x in r["keys"] if x["name"] == "JSEARCH_KEY")["source"] != "interface"
+    assert llm.KEYS == [k for k in (os.getenv("LLM_API_KEY"), os.getenv("LLM_API_KEY_BACKUP")) if k]
+    print("key settings checks passed")
+
+
+_check_key_settings()

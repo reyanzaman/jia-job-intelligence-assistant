@@ -1,16 +1,6 @@
 /* shell styles. Owned by one work track; see AGENTS notes in the brief. */
 
-/* header: cost chip with "Reset cost", theme toggle */
-.chip-meta.cost { padding-right: 4px; gap: 8px; }
-.cost-reset {
-  position: relative; display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px; border: 0; border-radius: var(--r-pill);
-  background: var(--bg-2); color: var(--ink-2); font-size: var(--t-12); font-weight: 600; cursor: pointer; transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
-}
-.cost-reset::before { content: ""; position: absolute; inset: -9px -4px; } /* 44px hit area */
-.cost-reset:hover:not(:disabled) { background: var(--brand-soft); color: var(--brand-ink); }
-.cost-reset:disabled { opacity: .5; cursor: default; }
-.cost-reset .spin { width: 12px; height: 12px; }
-@media (max-width: 900px) { .cost-reset { padding: 0 7px; } }
+/* header: cost chip, theme toggle */
 
 /* toast retry */
 .toast .toast-retry { opacity: 1; font-weight: 700; padding: 0 12px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 18%, transparent); min-height: 36px; }

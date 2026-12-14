@@ -129,6 +129,18 @@ for bad in ({"overview": "x", "milestones": raw["milestones"][:2]}, {"milestones
         raise AssertionError(f"accepted {bad}")
     except ValueError:
         pass
+draft = clean_handbook({k: raw[k] for k in ("overview", "build", "stack")}, hp, set(), partial=True)  # part 1 of 2: no milestones yet
+assert draft["overview"] and draft["milestones"] == [] and draft["repo"]                    # code's parts are there already
+
+# --- the handbook PDF: A4, every section, the Unlock numbers from code
+import pymupdf  # noqa: E402
+from unlockd.prep import handbook_pdf  # noqa: E402
+
+hb.pop("cv_line")
+pdf = handbook_pdf({**hp, "handbook": hb, "unlock": {"total": 50, "now": 27, "after": 27, "gained": 0, "new_skills": [], "proves": ["SQL"]}})
+with pymupdf.open(stream=pdf, filetype="pdf") as d:
+    text = "".join(pg.get_text() for pg in d)
+    assert round(d[0].rect.width) == 595 and "Get the data" in text and "Done when" in text and "27" in text and "opens no new" in text
 
 # --- form-field heuristics
 data = {"name": "Aina Rahman", "first": "Aina", "last": "Rahman", "email": "aina@example.com", "phone": "+60 12", "why": "Because",

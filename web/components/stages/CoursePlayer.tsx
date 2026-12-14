@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, asState } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { useJia } from "@/lib/store";
@@ -12,24 +12,24 @@ import { Button } from "../ui/Button";
 import { useCycle, Working } from "../ui/Controls";
 import { Icon } from "../ui/Icon";
 
-/* ------------------------------------------------------------------ topic icons (simple line drawings) */
-const GLYPH: Record<string, ReactNode> = {
-  code: <><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14" /></>,
-  data: <><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6" /></>,
-  cloud: <><path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.2 9 4.5 4.5 0 0 0 7 18Z" /></>,
-  design: <><circle cx="12" cy="12" r="8" /><circle cx="9" cy="10" r="1.2" /><circle cx="14.5" cy="9" r="1.2" /><path d="M12 20c-1.5-1.5-.5-3.5 1.5-3.5H16a4 4 0 0 0 4-4" /></>,
-  people: <><circle cx="9" cy="8" r="3" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><circle cx="17" cy="9" r="2.4" /><path d="M16 14.2a4.5 4.5 0 0 1 5 4.8" /></>,
-  chart: <><path d="M4 20V4M4 20h16" /><path d="m7 15 4-4 3 3 5-6" /></>,
-  shield: <><path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6l-7-3Z" /><path d="m9 12 2 2 4-4" /></>,
-  gear: <><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></>,
-  book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z" /><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5" /></>,
-};
-export function TopicIcon({ name, size = 20 }: { name: string; size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {GLYPH[name] ?? GLYPH.book}
-    </svg>
-  );
+/* ------------------------------------------------------------------ one fitting icon per skill (chosen in code) */
+const SKILL_ICONS: [RegExp, string][] = [
+  [/sql|postgres|mysql|database|mongo|oracle|nosql/, "database"], [/excel|spreadsheet|sheets/, "table"],
+  [/power ?bi|tableau|looker|dashboard/, "bars"], [/statistic|probabilit|a\/b|hypothesis/, "gauge"],
+  [/machine learning|deep learning|\bml\b|\bai\b|llm|nlp|vision/, "wand"], [/analy|visuali|data/, "chart"],
+  [/linux|bash|shell|command line|git\b|docker|kubernetes|devops/, "terminal"],
+  [/python|java|c\+\+|c#|javascript|typescript|react|node|html|css|program|coding|software|\br\b/, "code"],
+  [/cloud|aws|azure|gcp/, "layers"], [/secur|cyber/, "shield"], [/design|figma|ui|ux|photoshop|canva/, "palette"],
+  [/market|seo|social media|brand|advertis/, "megaphone"], [/financ|account|budget|audit|tax/, "calculator"],
+  [/writ|copy|report/, "pen"], [/communicat|present|public speaking|english|negotiat/, "chat"],
+  [/team|leader|collaborat|stakeholder|customer/, "users"], [/project|agile|scrum|plan/, "clipboard"],
+  [/research|problem|critical|think/, "bulb"],
+];
+const BY_TOPIC: Record<string, string> = { code: "code", data: "database", cloud: "layers", design: "palette", people: "users", chart: "chart", shield: "shield", gear: "bolt", book: "book" };
+/** The skill decides the icon (so Excel and PostgreSQL never share one); the model's topic is only the fallback. */
+export function modIcon(m: { skill: string; key?: string; icon?: string }) {
+  const k = `${m.skill} ${m.key ?? ""}`.toLowerCase();
+  return SKILL_ICONS.find(([re]) => re.test(k))?.[1] ?? BY_TOPIC[m.icon ?? ""] ?? "book";
 }
 
 /* ------------------------------------------------------------------ tiny syntax highlighter (no dependency) */
@@ -63,7 +63,7 @@ function SlideBody({ s, m, reduce }: { s: CourseSlide; m: CourseModule; reduce: 
       return (
         <div className="cs-intro">
           <motion.div className="cs-hero" aria-hidden initial={reduce ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring}>
-            <TopicIcon name={m.icon} size={56} />
+            <Icon name={modIcon(m)} size={56} />
           </motion.div>
           <div className="stack" style={{ gap: 14 }}>
             <h3 className="cs-title">{s.title}</h3>
@@ -159,6 +159,7 @@ function SlideBody({ s, m, reduce }: { s: CourseSlide; m: CourseModule; reduce: 
 function ModuleCheck({ m, index, score, onDone, onNext }: { m: CourseModule; index: number; score?: number;
   onDone: (before: number) => void; onNext: () => void }) {
   const { act, state, refresh } = useJia();
+  const uid = useId();
   const [ans, setAns] = useState<Record<number, number>>({});
   const [res, setRes] = useState<ModuleResult | null>(null);
   const [busy, setBusy] = useState(false);
@@ -206,8 +207,8 @@ function ModuleCheck({ m, index, score, onDone, onNext }: { m: CourseModule; ind
         <>
           <p className="small">{m.quiz.length} quick questions. Score 70+ to prove {m.skill}.</p>
           {m.quiz.map((q, i) => (
-            <fieldset key={i} className="quiz-q" style={{ margin: 0 }}>
-              <legend className="cs-q">{i + 1}. {q.q}</legend>
+            <div key={i} role="group" aria-labelledby={`${uid}q${i}`} className="quiz-q">
+              <p id={`${uid}q${i}`} className="cs-q">{i + 1}. {q.q}</p>
               <div className="cs-opts">
                 {q.options.map((o, k) => (
                   <button type="button" key={k} className="opt-btn" aria-pressed={ans[i] === k} onClick={() => setAns((a) => ({ ...a, [i]: k }))}>
@@ -215,7 +216,7 @@ function ModuleCheck({ m, index, score, onDone, onNext }: { m: CourseModule; ind
                   </button>
                 ))}
               </div>
-            </fieldset>
+            </div>
           ))}
           <div className="row">
             {busy ? <Working label={grading} /> : <Button variant="primary" onClick={submit} disabled={!all}>{err ? "Submit again" : "Check answers"}</Button>}
@@ -524,24 +525,96 @@ function Debate({ d, people, names, said, talking, reduce, onNext }: { d: Course
   );
 }
 
+/* ------------------------------------------------------------------ the course's cover: what it is, how hard, what it teaches */
+type Planned = { key: string; skill: string };
+/** Minutes, computed in code: about 45 s a slide (narration + reading), 30 s a classmate's question, 3 min a lab,
+ *  2 min a checkpoint, 4 min for the debate. A module still being written counts as the average of the written ones. */
+function estMinutes(modules: CourseModule[], pending: number, debate: boolean) {
+  const one = (m: CourseModule) => m.slides.length * 0.75 + (m.chat?.length ?? 0) * 0.5 + (m.lab ? 3 : 0) + 2;
+  const t = modules.reduce((n, m) => n + one(m), 0);
+  return Math.max(5, Math.round((t + (modules.length ? (t / modules.length) * pending : 0) + (debate ? 4 : 0)) / 5) * 5);
+}
+
+function Cover({ modules, pending, level, jobTitle, company, debate, people, names, reduce, onStart }: { modules: CourseModule[]; pending: Planned[];
+  level?: string; jobTitle?: string; company?: string; debate: boolean; people: People; names?: CastNames; reduce: boolean; onStart: () => void }) {
+  const lvl = Math.max(0, ["beginner", "intermediate", "advanced"].indexOf(level ?? "intermediate"));
+  const all = modules.length + pending.length;
+  const learn = modules.flatMap((m) => (m.goal ? [m.goal] : m.takeaways?.slice(0, 1) ?? [])).slice(0, 5);
+  const pop = (i: number) => (reduce ? {} : { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, transition: stagger(i, 0.06) });
+  return (
+    <div className="cs-cover">
+      <div className="cs-cover-hero">
+        <div className="cs-cover-badge" aria-hidden><Icon name="cap" size={40} /></div>
+        <div className="stack" style={{ gap: 6, minWidth: 0 }}>
+          <span className="cs-kicker"><Icon name="briefcase" size={16} />{company ? `Your ${company} course` : "Your course"}</span>
+          <h3 className="cs-cover-title">{jobTitle || "Job readiness"}: {all}-skill prep course</h3>
+          <div className="row tight">
+            <span className={`cs-track ${level ?? "intermediate"}`}>
+              <span className="cs-meter" aria-hidden>{[0, 1, 2].map((k) => <i key={k} className={k <= lvl ? "on" : ""} />)}</span>
+              {LEVEL_NAME[level ?? ""] ?? "Intermediate"} track
+            </span>
+            <span className="cs-face-sm"><Face who="maya" people={people} names={names} /><span className="small">Taught by <b>{castName("maya", { maya: nameOf("maya", people, names) })}</b></span></span>
+          </div>
+        </div>
+      </div>
+      <dl className="cs-cover-stats">
+        <div><dt><Icon name="layers" size={16} />Modules</dt><dd className="num">{all}</dd></div>
+        <div><dt><Icon name="clock" size={16} />Time</dt><dd className="num">~{estMinutes(modules, pending.length, debate)} min</dd></div>
+        <div><dt><Icon name="target" size={16} />Checkpoints</dt><dd className="num">{all} · pass 70+</dd></div>
+        <div><dt><Icon name="users" size={16} />Class</dt><dd>Labs{debate ? " + debate" : ""}</dd></div>
+      </dl>
+      <div className="cs-cover-grid">
+        <section className="cs-panel" aria-label="Modules">
+          <h4>Modules</h4>
+          <ol className="cs-cover-mods">
+            {modules.map((m, i) => (
+              <motion.li key={m.key} {...pop(i)}>
+                <span className="cs-mod-ic"><Icon name={modIcon(m)} size={16} /></span>
+                <span className="cs-mod-t"><b>{m.title}</b><span>{m.skill} · {m.slides.length} slides{m.lab ? " · lab" : ""}</span></span>
+              </motion.li>
+            ))}
+            {pending.map((o) => (
+              <li key={o.key} className="pending">
+                <span className="cs-mod-ic"><Icon name={modIcon(o)} size={16} /></span>
+                <span className="cs-mod-t"><b>{o.skill}</b><span><span className="spin" aria-hidden /> Being written</span></span>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section className="cs-panel" aria-label="What you will learn">
+          <h4>What you&apos;ll learn</h4>
+          <ul className="cs-learned">{learn.map((t, i) => <li key={i}><Icon name="check" size={14} />{t}</li>)}</ul>
+          <p className="tiny">Score 70+ in a module&apos;s checkpoint and Jia counts that skill as proven on your profile.</p>
+        </section>
+      </div>
+      <div className="row"><Button variant="primary" size="lg" onClick={onStart}><Icon name="play" />Start the course</Button></div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ the player */
 // The step list: each module's slides with its classmates' questions after their slides, then its practice lab,
 // checkpoint and report; then the course's debate and the completion page. Prev/next and the progress bar walk it.
-type Step = { mi: number; t: "slide" | "chat" | "lab" | "check" | "report" | "debate" | "done"; i: number };
-const LABEL: Record<Step["t"], string> = { slide: "", chat: "A classmate asks", lab: "Practice lab", check: "Checkpoint", report: "Module report", debate: "Roundtable debate", done: "Complete" };
+type Step = { mi: number; t: "cover" | "slide" | "chat" | "lab" | "check" | "report" | "wait" | "debate" | "done"; i: number };
+const LABEL: Record<Step["t"], string> = { cover: "Course overview", slide: "", chat: "A classmate asks", lab: "Practice lab", check: "Checkpoint", report: "Module report",
+  wait: "Being written", debate: "Roundtable debate", done: "Complete" };
 
-export function CoursePlayer({ modules, checkpoints, people, names, debate, onSpeaker, onProven, onFinish, level, job = "", courseKey = "" }: {
+export function CoursePlayer({ modules, checkpoints, people, names, debate, onSpeaker, onProven, onFinish, level, job = "", courseKey = "",
+  pending = [], jobTitle, company }: {
   modules: CourseModule[]; checkpoints: Record<string, number>; people: People; names?: CastNames; debate?: CourseDebate | null;
   onSpeaker: (id: string | null) => void; onProven: (before: number) => void; onFinish: () => void;
   level?: string; job?: string; courseKey?: string;
+  /** Modules still being written: shown as placeholders; the player waits at the end of the written ones. */
+  pending?: Planned[]; jobTitle?: string; company?: string;
 }) {
   const reduce = !!useReducedMotion();
   const { state } = useJia();
-  const steps = useMemo<Step[]>(() => [
+  const waiting = pending.length > 0;
+  const steps = useMemo<Step[]>(() => [{ mi: -1, t: "cover", i: 0 },
     ...modules.flatMap((m, mi): Step[] => [
       ...m.slides.flatMap((_, si): Step[] => [{ mi, t: "slide", i: si }, ...(m.chat ?? []).flatMap((c, ci): Step[] => (c.after === si ? [{ mi, t: "chat", i: ci }] : []))]),
       ...(m.lab ? [{ mi, t: "lab", i: 0 } as Step] : []), { mi, t: "check", i: 0 }, { mi, t: "report", i: 0 }]),
-    ...(debate ? [{ mi: -1, t: "debate", i: 0 } as Step] : []), { mi: -1, t: "done", i: 0 }], [modules, debate]);
+    ...(waiting ? [{ mi: -1, t: "wait", i: 0 } as Step] : [...(debate ? [{ mi: -1, t: "debate", i: 0 } as Step] : []), { mi: -1, t: "done", i: 0 } as Step])], [modules, debate, waiting]);
   const [pos, setPos] = useState(0);
   const [dir, setDir] = useState(1);
   const [auto, setAuto] = useState(false);
@@ -551,6 +624,18 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
   const [seen, setSeen] = useState<Set<number>>(() => new Set([0]));
   const run = useRef(0);
   const box = useRef<HTMLDivElement>(null);
+  // Full screen: the Fullscreen API on the player; where it is missing (iPhone Safari) the player still covers the page.
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const f = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener("fullscreenchange", f);
+    return () => document.removeEventListener("fullscreenchange", f);
+  }, []);
+  const toggleFull = () => {
+    if (full) { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); setFull(false); return; }
+    setFull(true);
+    box.current?.requestFullscreen?.().catch(() => {});
+  };
   // the player is sized to one screen; bring it into view once so the student never hunts for it
   useEffect(() => { box.current?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); }, [courseKey, reduce]);
   const secs = useTimeSpent(courseKey);
@@ -597,21 +682,28 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
   const cpOf = (mi: number) => steps.findIndex((x) => x.mi === mi && x.t === "check");
   const debateAt = steps.findIndex((x) => x.t === "debate");
   const label = slide ? `Slide ${st.i + 1} of ${m!.slides.length}` : LABEL[st.t];
-  const canNext = st.t !== "check" && st.t !== "done";
+  const canNext = st.t !== "check" && st.t !== "done" && st.t !== "wait";
 
   return (
-    <div ref={box} className="cs-player" onKeyDown={(e) => { if ((e.target as HTMLElement).closest("fieldset, textarea, .cs-rail, .cs-debate")) return;
+    <div ref={box} className={`cs-player${full ? " is-full" : ""}`} onKeyDown={(e) => { if (e.key === "Escape" && full && !document.fullscreenElement) { toggleFull(); return; }
+      if ((e.target as HTMLElement).closest("fieldset, textarea, .quiz-q, .cs-rail, .cs-debate")) return;
       if (e.key === "ArrowRight" && canNext) goTo(pos + 1); if (e.key === "ArrowLeft" && pos > 0) goTo(pos - 1); }}>
       {/* progress rail: modules, their slides, classmates' questions, labs and checkpoints, then the debate */}
       <nav className="cs-rail" aria-label="Course modules">
         {level && <span className={`cs-track ${level}`}>{LEVEL_NAME[level] ?? cap(level)} track</span>}
         <ol>
+          <li className={st.t === "cover" ? "on" : ""}>
+            <button type="button" className="cs-mod" onClick={() => goTo(0)} aria-current={st.t === "cover" ? "step" : undefined}>
+              <span className="cs-mod-ic"><Icon name="cap" size={16} /></span>
+              <span className="cs-mod-t"><b>Course overview</b><span>What you&apos;ll learn</span></span>
+            </button>
+          </li>
           {modules.map((mm, mi) => {
             const sc = score(mm), here = st.mi === mi;
             return (
               <li key={mi} className={here ? "on" : ""}>
                 <button type="button" className="cs-mod" onClick={() => goTo(firstOf(mi))} aria-current={here ? "step" : undefined}>
-                  <span className="cs-mod-ic"><TopicIcon name={mm.icon} size={16} /></span>
+                  <span className="cs-mod-ic"><Icon name={modIcon(mm)} size={16} /></span>
                   <span className="cs-mod-t"><b>{mm.title}</b><span>{mm.skill}</span></span>
                 </button>
                 <div className="cs-dots">
@@ -628,7 +720,16 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
               </li>
             );
           })}
-          {debate && (
+          {pending.map((o) => (
+            <li key={o.key} className={`pending${st.t === "wait" && o === pending[0] ? " on" : ""}`} aria-busy="true">
+              <div className="cs-mod">
+                <span className="cs-mod-ic"><Icon name={modIcon(o)} size={16} /></span>
+                <span className="cs-mod-t"><b>{o.skill}</b><span>Being written…</span></span>
+              </div>
+              <div className="cs-dots" aria-hidden>{[0, 1, 2, 3, 4].map((k) => <i key={k} className="cs-dot cs-skel" />)}</div>
+            </li>
+          ))}
+          {debate && !waiting && (
             <li className={st.t === "debate" ? "on" : ""}>
               <button type="button" className="cs-mod" onClick={() => goTo(debateAt)} aria-current={st.t === "debate" ? "step" : undefined}>
                 <span className="cs-mod-ic"><Icon name="chat" size={16} /></span>
@@ -643,13 +744,23 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
       <div className="cs-main">
         <div className="cs-stage" aria-roledescription="slide" aria-label={m ? `${m.title}: ${label}` : label}>
           <div className="cs-stage-top">
-            {m ? <span className="cs-chip"><TopicIcon name={m.icon} size={14} />Module {st.mi + 1} of {modules.length} · {m.skill}</span> : <span className="cs-chip">Course</span>}
+            {m ? <span className="cs-chip"><Icon name={modIcon(m)} size={14} />Module {st.mi + 1} of {modules.length + pending.length} · {m.skill}</span> : <span className="cs-chip"><Icon name="cap" size={14} />{company ? `${company} course` : "Course"}</span>}
             <span className="small num">{label}</span>
           </div>
           <AnimatePresence mode="popLayout" custom={dir} initial={false}>
-            <motion.div key={pos} className="cs-slide" custom={dir} initial={reduce ? { opacity: 0 } : { opacity: 0, x: dir * 48 }} animate={{ opacity: 1, x: 0 }}
+            <motion.div key={`${pos}-${st.t}-${st.mi}`} className="cs-slide" custom={dir} initial={reduce ? { opacity: 0 } : { opacity: 0, x: dir * 48 }} animate={{ opacity: 1, x: 0 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, x: dir * -48 }} transition={reduce ? { duration: 0.15 } : spring}>
-              {slide && m ? <SlideBody s={slide} m={m} reduce={reduce} /> : chat ? (
+              {st.t === "cover" ? (
+                <Cover modules={modules} pending={pending} level={level} jobTitle={jobTitle} company={company} debate={!!debate} people={people} names={names}
+                  reduce={reduce} onStart={() => goTo(1)} />
+              ) : st.t === "wait" ? (
+                <div className="cs-wait" role="status">
+                  <span className="cs-mod-ic"><Icon name={modIcon(pending[0])} size={28} /></span>
+                  <h3 className="cs-title">Module {modules.length + 1}: {pending[0].skill}</h3>
+                  <p className="small"><span className="spin" aria-hidden /> {nameOf("maya", people, names)} is still writing it. It opens here by itself as soon as it is ready.</p>
+                  <div className="cs-skel-slide" aria-hidden><i /><i /><i /></div>
+                </div>
+              ) : slide && m ? <SlideBody s={slide} m={m} reduce={reduce} /> : chat ? (
                 <div className="stack" style={{ gap: 14 }}>
                   <span className="cs-kicker"><Icon name="chat" size={16} />A classmate asks</span>
                   <Bubbles lines={lines} people={people} names={names} said={said} talking={talking} reduce={reduce} />
@@ -684,6 +795,8 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
           </div>
           <div className="progress cs-progress" aria-hidden><motion.i animate={{ scaleX: (pos + 1) / steps.length }} transition={spring} /></div>
           <span className="small num">{Math.round(((pos + 1) / steps.length) * 100)}%</span>
+          <Button icon aria-label={full ? "Exit full screen" : "Full screen"} title={full ? "Exit full screen (Esc)" : "Full screen"} aria-pressed={full} onClick={toggleFull}>
+            <Icon name={full ? "minimize" : "maximize"} /></Button>
           {lines.length > 0 && (
             <Button variant={auto ? "default" : "primary"} onClick={() => { if (auto) { hush(); setAuto(false); } else { setSaid(0); setAuto(true); } }}>
               <Icon name={auto ? "mute" : "play"} />{auto ? "Pause" : st.t === "debate" ? "Play the debate" : "Play lesson"}

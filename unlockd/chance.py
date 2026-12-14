@@ -7,7 +7,7 @@ import math
 import re
 import time
 
-CEILING = 0.45  # hard cap on any estimated callback chance
+CEILING = 0.75  # asymptote: even a perfect, uncontested application is never a sure thing
 # "competition" reads the listing itself (age, apply route, remote, intern title, stated openings), so the chance ranking
 # is not just the skill-fit ranking: fit is one input, how crowded the listing is another.
 WEIGHTS = {"skills": 24, "evidence": 10, "experience": 13, "education": 6, "eligibility": 10,
@@ -195,16 +195,16 @@ def chance(user: dict, job: dict, req: dict | None = None) -> dict:
     """Weighted fit (0-100) -> estimated interview-callback chance and a career-ops band."""
     r = factors(user, job, req)
     fit = sum(WEIGHTS[k] * v for k, v in r["f"].items())
-    # Logistic: a cold, weak application ~1-3%, a partial match ~15%, a fully matched, proven, tailored one ~38%, never
-    # above CEILING. Sources for the top end (relative lifts, not guarantees):
-    #  - ResumeGo 2019-20, 7,287 fictitious applications: tailored cover letter 16.4% callbacks vs 10.7% none (x1.53).
-    #    https://resumego.net/research/cover-letters
-    #  - ResumeGo 2019, 24,570 fictitious applications: complete public profile 13.5% vs 7.9% none (x1.7): visible proof.
-    #    https://fortune.com/2019/03/28/job-applicants-with-a-comprehensive-linkedin-profile-71-more-likely-to-get-interviews-study-says
-    #  - Kickresume 2024 field test, 204 real applications: tailored CV 18% responses vs 10% generic (vendor study, small).
-    # Stacked on a full skill match these put a prepared candidate near 35-40%; a 45% ceiling keeps it honest, since
-    # internship listings get dozens to hundreds of applicants and no preparation guarantees a callback.
-    p = CEILING / (1 + math.exp(-(fit - 79) / 8.5))
+    # Logistic: a cold, weak application ~1-3%, a partial match ~5-25%, a fully matched, proven, tailored one ~45-60%.
+    # Why the top end goes past 50%: the reported callback rates (ResumeGo 2019-20: 10-16% for fictitious applications
+    # to big public listings; Kickresume 2024: 10-18%) are averages over generic, crowded listings. They are the
+    # *middle* of this curve. A student who meets every requirement with proof, applies early to an intern-only listing
+    # on the employer's own site or by email, with a tailored CV and letter, is in a far smaller pool, and small local
+    # employers often interview most such applicants. Relative lifts (not guarantees) used to shape the curve:
+    #  - tailored cover letter 16.4% vs 10.7% callbacks (x1.53): https://resumego.net/research/cover-letters
+    #  - complete public profile 13.5% vs 7.9% (x1.7): visible proof of skills.
+    # The curve flattens toward CEILING: reaching 60%+ needs every factor strong, including a listing with few rivals.
+    p = CEILING / (1 + math.exp(-(fit - 87) / 7))
     if r["stops"]:
         p = min(p, 0.01)
     grade = 1 + 4 * fit / 100
@@ -219,7 +219,7 @@ def chance(user: dict, job: dict, req: dict | None = None) -> dict:
     if not user.get("distance_ok", True):
         why.append({"text": "Outside your travel radius", "good": False})
     return {"skill_fit": sf["score"], "fit_why": sf["why"], "why": why, "fit": round(fit, 1), "grade": round(grade, 1), "band": band, "chance": pct,
-            "range": [max(1, round(pct * .75)), round(min(60, pct * 1.25))], "stops": r["stops"],
+            "range": [max(1, round(pct * .75)), round(min(90, pct * 1.25))], "stops": r["stops"],
             "factors": [{"key": k, "label": LABELS[k], "score": round(v, 2), "weight": WEIGHTS[k],
                          "points": round(WEIGHTS[k] * v, 1)} for k, v in r["f"].items()]}
 

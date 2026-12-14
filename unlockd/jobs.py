@@ -14,6 +14,7 @@ import re
 import sqlite3
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 import httpx
@@ -253,6 +254,34 @@ def all_jobs() -> list[dict]:
             seen.add(key)
             out.append(dict(r, skills=set(json.loads(r["skills"])), flags=json.loads(r["flags"]), country=r["country"] or ("Malaysia" if r["id"].startswith(("js-", "gh-")) else "")))
     return out
+
+
+# Sites that copy listings from elsewhere. Their pages redirect to an unrelated search page once the original is gone
+# (seen live: a Petronas internship on Expertini opened a page of other companies' jobs), so Jia never presents one
+# of their links as "the listing".
+REPOSTER = re.compile(r"expertini|trabajo|jobleads|jooble|bebee|talent\.com|recruit\.net|whatjobs|careerjet|jora|jobrapido|"
+                      r"jobsora|neuvoo|learn4good|grabjobs|hiringcafe|jobilize|jobted|ziprecruiter|simplyhired", re.I)
+
+
+def _host(url: str) -> str:
+    return re.sub(r"^www\.", "", httpx.URL(url).host) if re.match(r"https?://", url or "") else ""
+
+
+def listing(j: dict) -> dict:
+    """The link to show for a job: the employer's own page or a real job board, direct links first. When only re-posting
+    sites carry it, a Google Jobs search for the exact title and company instead, so the student lands on whatever
+    original posting is still live (or sees that none is), never on a copy that may now show other jobs."""
+    raw = j.get("apply_links") or "[]"
+    opts = (json.loads(raw) if isinstance(raw, str) else raw) + [{"url": j.get("url") or ""}]
+    urls = [o["url"] for o in sorted(opts, key=lambda o: not o.get("direct")) if re.match(r"https?://", o.get("url") or "")]
+    own = [u for u in urls if not REPOSTER.search(_host(u))]
+    if own:
+        return {"url": own[0], "reposted": False, "listed_on": _host(own[0])}
+    if not urls:
+        return {"url": "", "reposted": False, "listed_on": ""}
+    q = f"{j.get('title', '')} {j.get('company', '')}".strip()
+    return {"url": "https://www.google.com/search?" + urllib.parse.urlencode({"q": q}) + "&ibp=htl;jobs",
+            "reposted": True, "listed_on": _host(urls[0])}
 
 
 def get(job_id: str) -> dict | None:

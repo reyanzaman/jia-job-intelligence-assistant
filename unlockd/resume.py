@@ -2,6 +2,7 @@
 both the live preview and the PDF (PyMuPDF Story), and a DOCX twin. Four designs are ATS-safe (one column, standard
 headings, real text, no layout tables or images); three are "designed" (a sidebar, a dark band, skill tags) and read
 less reliably in portals, so the picker says so."""
+import base64
 import copy
 import hashlib
 import html
@@ -17,7 +18,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
@@ -63,6 +64,9 @@ SPLIT = {"studio"}  # two flows: a tinted sidebar (contact + SIDE sections) and 
 SIDE, SIDE_W, SIDE_PAD = ("education", "skills", "certificates", "languages"), 0.33, 22
 CHIPS = {"studio", "bold"}  # skills as tinted tags
 DOCX_AS = {"studio": "compact", "bold": "modern", "editorial": "classic"}  # ponytail: Word twins reuse the nearest one-column look
+CENTRED = {"classic", "elegant"}  # photo sits centred above the name; other one-column designs put it right of the header
+PHOTO_PT = {"compact": 52, "studio": 96}  # photo width in points (height is 5:4 of it); 64 for the rest
+PHOTO_MAX, PHOTO_W = 3_000_000, 360  # upload limit (bytes); stored width in pixels (4:5 portrait, re-encoded JPEG)
 DEFAULT_META = {"template": "classic", "accent": PRESETS["classic"][1], "font": PRESETS["classic"][0], "size": 10.5, "spacing": 1.0,
                 "sections": list(SECTIONS), "job_id": ""}
 
@@ -155,8 +159,14 @@ def validate(resume: dict, old_meta: dict | None = None) -> dict:
 
 # ---------------------------------------------------------------- build from the CV (facts only)
 def _dates(s: str) -> tuple[str, str]:
+    """'Jun - Dec 2025' -> ('Jun 2025', 'Dec 2025'); '2027 (expected)' -> 'Expected 2027', so the CV check accepts them."""
+    fix = lambda d: re.sub(r"^((?:19|20)\d{2})\s*\(?(expected|exp\.?)\)?$", r"Expected \1", d.strip(), flags=re.I)  # noqa: E731
     parts = re.split(r"\s+(?:-|–|—|to)\s+|\s*[–—]\s*", (s or "").strip(), maxsplit=1)
-    return (parts[0].strip(), parts[1].strip()) if len(parts) == 2 else ((s or "").strip(), "")
+    a, b = (fix(parts[0]), fix(parts[1])) if len(parts) == 2 else (fix(s or ""), "")
+    y = re.search(r"\b(?:19|20)\d{2}\b", b)
+    if y and re.fullmatch(r"[a-z]{3,9}\.?", a, re.I) and a[:3].lower() in MONTHS:  # the year written once, after the end month
+        a = f"{a} {y.group(0)}"
+    return a, b
 
 
 def _network(url: str) -> str:
@@ -226,6 +236,157 @@ def add_project(S: dict, pj: dict) -> None:
                               "startDate": "", "endDate": "", "highlights": [], "keywords": pj["skills"]})
 
 
+# ---------------------------------------------------------------- optional photo
+def _img_size(data: bytes) -> tuple[int, int] | None:
+    """(width, height) of a PNG or JPEG read from its header, without decoding, so a decompression bomb is refused early."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n" and data[12:16] == b"IHDR":
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if data[:3] != b"\xff\xd8\xff":
+        return None
+    i = 2
+    while i + 9 < len(data) and data[i] == 0xFF:
+        mk = data[i + 1]
+        if mk == 0xFF or mk == 0x01 or 0xD0 <= mk <= 0xD8:  # fill byte or a marker without a length
+            i += 1 if mk == 0xFF else 2
+            continue
+        if 0xC0 <= mk <= 0xCF and mk not in (0xC4, 0xC8, 0xCC):  # start of frame: height, then width
+            return int.from_bytes(data[i + 7:i + 9], "big"), int.from_bytes(data[i + 5:i + 7], "big")
+        i += 2 + int.from_bytes(data[i + 2:i + 4], "big")
+    return None
+
+
+def clean_photo(data: bytes) -> bytes:
+    """An upload -> a 4:5 portrait JPEG (centred crop, a little above the middle where faces sit). Re-encoding drops
+    any metadata (EXIF location etc.) and anything that isn't a plain image. Raises ValueError for the user."""
+    if len(data) > PHOTO_MAX:
+        raise ValueError("That photo is too large (max 3 MB).")
+    size = _img_size(data)
+    if not size:
+        raise ValueError("Please use a JPG or PNG photo.")
+    w, h = size
+    if min(w, h) < 64 or max(w, h) > 8000 or w * h > 40_000_000:
+        raise ValueError("Please use a photo between 64 and 8000 pixels on each side.")
+    try:
+        with pymupdf.open(stream=data, filetype="png" if data[:1] == b"\x89" else "jpeg") as doc:
+            R = doc[0].rect
+            cw = min(R.width, R.height * 0.8)
+            ch = cw / 0.8
+            x0, y0 = (R.width - cw) / 2, (R.height - ch) * 0.3
+            z = PHOTO_W / cw
+            pix = doc[0].get_pixmap(matrix=pymupdf.Matrix(z, z), clip=pymupdf.Rect(x0, y0, x0 + cw, y0 + ch), alpha=False)
+            return pix.tobytes("jpeg", jpg_quality=88)
+    except Exception:  # noqa: BLE001  a corrupt or disguised file
+        raise ValueError("That file couldn't be read as a photo. Please use a JPG or PNG.")
+
+
+def _photo(r: dict) -> bytes | None:
+    """The photo's bytes, if the resume has one. meta.photo is "<session>/<file>" under agent.OUT, set only by the server."""
+    p = (r.get("meta") or {}).get("photo")
+    if not p:
+        return None
+    f = (agent.OUT / p).resolve()
+    return f.read_bytes() if f.is_file() and f.parent.parent == agent.OUT.resolve() else None
+
+
+# ---------------------------------------------------------------- checks before export (code, not AI)
+EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$")
+PHONE = re.compile(r"^\+?[\d\s().-]+$")
+URL_RE = re.compile(r"^(https?://)?([\w-]+\.)+[a-z]{2,}(:\d+)?(/\S*)?$", re.I)
+DATE_RE = re.compile(r"^(\d{4}(-\d{1,2})?|\d{1,2}/\d{4}|(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?,?\s+\d{4}"
+                     r"|present|current|now|ongoing|expected\s+.+)$", re.I)  # same rules as the editor (Cv.tsx)
+PLACEHOLDER = re.compile(r"lorem ipsum|\byour (name|email|phone|company|role|university|school)\b|\bTODO\b|\bTBD\b|\bX{3,}\b|\bplaceholder\b"
+                         r"|[\[<{](your|insert|add|company|name|date|role|title|number|x+|\.\.\.|…)[^\]>}]*[\]>}]", re.I)  # high precision only: it blocks export
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+HEADS = {"work": "position", "education": "institution", "projects": "name", "skills": "name", "languages": "language", "certificates": "name"}
+FIELDS = {"date": {"work": ("startDate", "endDate"), "education": ("startDate", "endDate"), "projects": ("startDate", "endDate"), "certificates": ("date",)},
+          "url": {"projects": ("url",), "certificates": ("url",)}}
+LONG_LINE = 220  # characters: about three printed lines; split or tighten it
+
+
+def _ym(s: str, end: bool) -> tuple[int, int] | None:
+    s = s.strip().lower()
+    if re.match(r"(present|current|now|ongoing)$", s):
+        return (9999, 12)
+    y = re.search(r"\b(19|20)\d{2}\b", s)
+    if not y:
+        return None
+    m = re.match(r"\d{4}-(\d{1,2})$", s) or re.match(r"(\d{1,2})/\d{4}$", s)
+    mon = int(m.group(1)) if m else next((i + 1 for i, n in enumerate(MONTHS) if s.startswith(n)), 12 if end else 1)
+    return (int(y.group(0)), mon)
+
+
+def check(r: dict) -> list[dict]:
+    """Problems to fix before export. level "error" blocks export, "warning" doesn't. id is the editor field's id
+    (Cv.tsx), section the editor section to open. Pure code over the resume, so it is cheap enough for every state()."""
+    out: list[dict] = []
+    add = lambda level, section, id_, msg: out.append({"level": level, "section": section, "id": id_, "msg": msg})  # noqa: E731
+    b = r["basics"]
+    name, email, phone, url = (b.get(k, "").strip() for k in ("name", "email", "phone", "url"))
+    if not name:
+        add("error", "basics", "b-name", "Add your full name.")
+    if not email:
+        add("error", "basics", "b-email", "Add an email address so recruiters can reach you.")
+    elif not EMAIL.match(email):
+        add("error", "basics", "b-email", f"“{email[:40]}” isn't a valid email address.")
+    digits = len(re.sub(r"\D", "", phone))
+    if not phone:
+        add("warning", "basics", "b-phone", "No phone number: most Malaysian recruiters call first.")
+    elif not PHONE.match(phone) or not 7 <= digits <= 15:
+        add("error", "basics", "b-phone", "The phone number should be 7-15 digits (e.g. +60 12-345 6789).")
+    if url and not URL_RE.match(url):
+        add("error", "basics", "b-url", "The website isn't a valid web address.")
+    for k, txt in (("b-name", name), ("b-label", b.get("label", "")), ("b-sum", b.get("summary", ""))):
+        if PLACEHOLDER.search(txt):
+            add("error", "summary" if k == "b-sum" else "basics", k, f"Placeholder text left in: “{PLACEHOLDER.search(txt).group(0)[:30]}”.")
+    if not b.get("summary", "").strip():
+        add("warning", "summary", "b-sum", "No summary: one or two lines on who you are and what you're after.")
+    elif len(b["summary"]) > 600:
+        add("warning", "summary", "b-sum", f"The summary is long ({len(b['summary'].split())} words); recruiters skim, so aim for 50.")
+    if not any(r.get(k) for k in ("work", "projects", "education")):
+        add("error", "work", "", "Your CV has no experience, projects or education yet.")
+    if not r.get("education"):
+        add("warning", "education", "", "No education listed: students are usually screened on it first.")
+    if not any(k for s in r.get("skills", []) for k in s.get("keywords", []) if k.strip()):
+        add("warning", "skills", "", "No skills listed: hiring software matches on them.")
+    for sec, head in HEADS.items():
+        title = HEADINGS[sec].rstrip("s").lower()
+        for i, x in enumerate(r.get(sec) or []):
+            label = (x.get(head) or "").strip()
+            where = f"{HEADINGS[sec]} {i + 1}" + (f" ({label[:30]})" if label else "")
+            if not label:
+                add("error", sec, f"{sec}-{i}-{head}", f"{where}: this {title} needs a name.")
+            for f in FIELDS["date"].get(sec, ()):
+                if x.get(f, "").strip() and not DATE_RE.match(x[f].strip()):
+                    add("error", sec, f"{sec}-{i}-{f}", f"{where}: “{x[f][:20]}” isn't a date like Jun 2025, 2025-06 or Present.")
+            for f in FIELDS["url"].get(sec, ()):
+                if x.get(f, "").strip() and not URL_RE.match(x[f].strip()):
+                    add("error", sec, f"{sec}-{i}-{f}", f"{where}: the link isn't a valid web address.")
+            s, e = _ym(x.get("startDate", ""), False), _ym(x.get("endDate", ""), True)
+            if s and e and e < s and x["startDate"].strip().lower() not in ("present", "current", "now", "ongoing"):
+                add("error", sec, f"{sec}-{i}-endDate", f"{where}: the end date is before the start date.")
+            texts = [v for v in x.values() if isinstance(v, str)] + [h for v in x.values() if isinstance(v, list) for h in v]
+            hit = next((PLACEHOLDER.search(t) for t in texts if PLACEHOLDER.search(t)), None)
+            if hit:
+                add("error", sec, f"{sec}-{i}-{head}", f"{where}: placeholder text left in: “{hit.group(0)[:30]}”.")
+            long = [h for h in x.get("highlights", []) if len(h) > LONG_LINE]
+            if long:
+                add("warning", sec, f"{sec}-{i}-highlights", f"{where}: {len(long)} bullet{'s are' if len(long) > 1 else ' is'} over {LONG_LINE} characters; split or tighten.")
+            if sec == "work" and label and not any(h.strip() for h in x.get("highlights", [])) and not x.get("summary", "").strip():
+                add("warning", sec, f"{sec}-{i}-highlights", f"{where}: add 1-3 bullets on what you did and the result.")
+    for msg in (r.get("meta") or {}).get("ats_issues") or []:
+        add("warning", "ats", "", f"Last ATS check: {msg}")
+    return out
+
+
+def cv_check(r: dict | None) -> dict | None:
+    """The summary state() sends: counts plus the list (errors first)."""
+    if not r:
+        return None
+    iss = sorted(check(r), key=lambda x: x["level"] != "error")
+    n = sum(x["level"] == "error" for x in iss)
+    return {"errors": n, "warnings": len(iss) - n, "issues": iss}
+
+
 # ---------------------------------------------------------------- HTML (shared by preview and PDF)
 _FONT_CACHE: dict[str, tuple[Path, tuple] | None] = {}
 
@@ -258,6 +419,8 @@ li { margin: 0 0 ${li}pt 0; }
 .sub { color: #57606a; }
 .date, .c { white-space: nowrap; }
 .skill { margin: 0 0 ${li}pt 0; }
+.photo { margin: 0 0 ${half}pt 0; }
+table.hrow { width: 100%; border-collapse: collapse; } table.hrow td { padding: 0; vertical-align: middle; } td.ph { text-align: right; padding-left: 12pt; }
 """
 PDF_CSS = "table.row { width: 100%; border-collapse: collapse; } table.row td { padding: 0; vertical-align: top; } td.date { text-align: right; padding-left: 12pt; }"
 PREVIEW_CSS = ".row { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; } .row .date { flex: none; }"
@@ -313,13 +476,22 @@ def body_html(r: dict, pdf: bool = False, part: str = "") -> str:
     contact = [b["email"], b["phone"], joined(b["location"].get("city"), b["location"].get("countryCode")), bare(b["url"]),
                *[bare(p["url"]) for p in b["profiles"]]]
     sep = e(SEPARATORS.get(t, " | "))
+    ph, pic = _photo(r), ""
+    if ph:  # optional photo: top of the sidebar, centred above the name, or right of the header (a two-cell row, like dates)
+        w = PHOTO_PT.get(t, 64)
+        src = "photo.jpg" if pdf else "data:image/jpeg;base64," + base64.b64encode(ph).decode()
+        pic = f'<img class="pic" src="{src}" alt="" style="width:{w}pt;height:{w * 1.25:g}pt"/>'
     if part == "side":
-        h = [f'<div class="side"><div class="sec"><h2>{up("h2", "Contact")}</h2>' + "".join(f'<p class="c">{e(c)}</p>' for c in contact if c) + "</div>"]
+        h = [f'<div class="side">{f"<p class=photo>{pic}</p>" if pic else ""}<div class="sec"><h2>{up("h2", "Contact")}</h2>'
+             + "".join(f'<p class="c">{e(c)}</p>' for c in contact if c) + "</div>"]
     else:
-        h = [f'<div class="head"><h1>{e(up("h1", b["name"] or "Your Name"))}</h1>',
-             f'<p class="label">{e(b["label"])}</p>' if b["label"] else "",
-             "" if part else f'<p class="contact">{sep.join(f"<span class=c>{e(c)}</span>" for c in contact if c)}</p>',
-             '</div><div class="main">']
+        top = "".join([f'<h1>{e(up("h1", b["name"] or "Your Name"))}</h1>',
+                       f'<p class="label">{e(b["label"])}</p>' if b["label"] else "",
+                       "" if part else f'<p class="contact">{sep.join(f"<span class=c>{e(c)}</span>" for c in contact if c)}</p>'])
+        if pic and not part:
+            top = (f'<p class="photo">{pic}</p>{top}' if t in CENTRED
+                   else f'<table class="hrow"><tr><td>{top}</td><td class="ph" style="width:{PHOTO_PT.get(t, 64) + 14}pt">{pic}</td></tr></table>')
+        h = [f'<div class="head">{top}</div><div class="main">']
     for sec in m["sections"]:
         if part and (sec in SIDE) != (part == "side"):
             continue
@@ -386,7 +558,12 @@ def pdf_bytes(r: dict) -> bytes:
     m, t = r["meta"], r["meta"]["template"]
     found = font_files(OLD_FONTS.get(m["font"], m["font"])) if OLD_FONTS.get(m["font"], m["font"]) in FONTS else None
     css = _css(m, True)
-    story = lambda part: pymupdf.Story(html=body_html(r, True, part), user_css=css, archive=pymupdf.Archive(str(found[0])) if found else None)  # noqa: E731
+    arch, ph = pymupdf.Archive(), _photo(r)
+    if found:
+        arch.add(str(found[0]))
+    if ph:
+        arch.add((ph, "photo.jpg"))
+    story = lambda part: pymupdf.Story(html=body_html(r, True, part), user_css=css, archive=arch if found or ph else None)  # noqa: E731
     buf = io.BytesIO()  # in memory: on Windows the writer keeps a file locked until it is garbage-collected
     writer = pymupdf.DocumentWriter(buf)
     mx, my = MARGINS[t]
@@ -517,7 +694,13 @@ def _docx(r: dict, path: Path) -> None:
     align = WD_ALIGN_PARAGRAPH.CENTER if centred else None
     contact = SEPARATORS[t].join(c for c in [b["email"], b["phone"], ", ".join(x for x in (b["location"].get("city"), b["location"].get("countryCode")) if x),
                                             bare(b["url"]), *[bare(p["url"]) for p in b["profiles"]]] if c)
-    lines = [para(b["name"] or "Your Name", bold=t != "elegant", color=ink, pt=size * (2.4 if t == "elegant" else 2.2 if t != "compact" else 2.0),
+    ph = _photo(r)
+    lines = []
+    if ph:  # optional photo on its own line above the name (Word has no reliable float), centred like the header
+        pp = para(align=align or WD_ALIGN_PARAGRAPH.LEFT, after=4)
+        pp.add_run().add_picture(io.BytesIO(ph), width=Pt(PHOTO_PT.get(r["meta"]["template"], 64)))
+        lines.append(pp)
+    lines += [para(b["name"] or "Your Name", bold=t != "elegant", color=ink, pt=size * (2.4 if t == "elegant" else 2.2 if t != "compact" else 2.0),
                   align=align)]
     if b["label"]:
         lines.append(para(b["label"], italic=t == "elegant", bold=t == "modern", color="#ffffff" if t == "modern" else accent if t != "compact" else "#57606a",
@@ -784,7 +967,7 @@ def rating(S: dict) -> dict:
     v, r = S["v2"], get_resume(S)
     keep = {k: x for k, x in r.items() if k != "meta"}
     m = r["meta"]
-    key = hashlib.sha1(json.dumps([keep, [m.get(k) for k in ("template", "font", "size", "spacing", "sections")], v.get("selected")],
+    key = hashlib.sha1(json.dumps([keep, [m.get(k) for k in ("template", "font", "size", "spacing", "sections", "photo")], v.get("selected")],
                                   sort_keys=True, default=str).encode()).hexdigest()
     hit = v.get("rating_cache")
     if hit and hit[0] == key:
@@ -849,10 +1032,52 @@ def resume_preview(id: str, x_passcode: str | None = Header(None)):
     return HTMLResponse(preview_html(get_resume(session(id, x_passcode))))
 
 
+def _no_errors(r: dict) -> None:
+    n = sum(x["level"] == "error" for x in check(r))
+    if n:
+        raise HTTPException(409, f"Fix the {n} error{'s' if n > 1 else ''} listed beside the preview before exporting your CV.")
+
+
+@router.post("/api/v2/resume/photo")
+def resume_photo(id: str = Form(...), photo: UploadFile = File(...), x_passcode: str | None = Header(None)):
+    """Optional photo: validated and re-encoded in code, kept with the session's other files."""
+    S = session(id, x_passcode)
+    r = get_resume(S)
+    try:
+        data = clean_photo(photo.file.read(PHOTO_MAX + 1))
+    except ValueError as ex:
+        raise HTTPException(400, str(ex))
+    d = agent.OUT / S["id"]
+    d.mkdir(parents=True, exist_ok=True)
+    name = f"photo-{hashlib.sha1(data).hexdigest()[:10]}.jpg"
+    with agent._files_lock:
+        (d / name).write_bytes(data)
+        S["files"].add(name)
+        _drop_photo(S, r, keep=name)
+        r["meta"]["photo"] = f"{S['id']}/{name}"
+    return state(S)
+
+
+def _drop_photo(S: dict, r: dict, keep: str = "") -> None:
+    old = (r["meta"].pop("photo", "") or "").split("/")[-1]
+    if old and old != keep:
+        (agent.OUT / S["id"] / old).unlink(missing_ok=True)
+        S["files"].discard(old)
+
+
+@router.post("/api/v2/resume/photo/remove")
+def resume_photo_remove(b: Ref, x_passcode: str | None = Header(None)):
+    S = session(b.id, x_passcode)
+    with agent._files_lock:
+        _drop_photo(S, get_resume(S))
+    return state(S)
+
+
 @router.post("/api/v2/resume/render")
 def resume_render(b: Ref, x_passcode: str | None = Header(None)):
     S = session(b.id, x_passcode)
     r = get_resume(S)
+    _no_errors(r)
     d = agent.OUT / S["id"]
     d.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^a-z0-9]+", "-", (r["basics"]["name"] or "resume").lower()).strip("-")[:30] or "resume"
@@ -877,7 +1102,7 @@ def resume_thumb(id: str, template: str, x_passcode: str | None = Header(None)):
     r = get_resume(S)
     font, accent = PRESETS[template]
     rr = {**r, "meta": {**r["meta"], "template": template, "font": font, "accent": accent}}
-    key = hashlib.sha1(json.dumps({k: v for k, v in rr.items() if k != "meta"} | {"m": [rr["meta"].get(k) for k in ("template", "size", "spacing", "sections")]},
+    key = hashlib.sha1(json.dumps({k: v for k, v in rr.items() if k != "meta"} | {"m": [rr["meta"].get(k) for k in ("template", "size", "spacing", "sections", "photo")]},
                                   sort_keys=True, default=str).encode()).hexdigest()
     cache = S["v2"].setdefault("thumbs", {})
     if cache.get(template, ("",))[0] != key:
@@ -888,7 +1113,9 @@ def resume_thumb(id: str, template: str, x_passcode: str | None = Header(None)):
 
 @router.get("/api/v2/resume/json")
 def resume_json(id: str, x_passcode: str | None = Header(None)):
-    r = {k: v for k, v in get_resume(session(id, x_passcode)).items() if k != "meta"}
+    full = get_resume(session(id, x_passcode))
+    _no_errors(full)
+    r = {k: v for k, v in full.items() if k != "meta"}
     r["$schema"] = "https://raw.githubusercontent.com/jsonresume/resume-schema/v1.0.0/schema.json"
     return Response(json.dumps(r, ensure_ascii=False, indent=2), media_type="application/json",
                     headers={"Content-Disposition": 'attachment; filename="resume.json"'})
@@ -934,7 +1161,7 @@ def xray_compare(S: dict, job_id: str = "") -> dict:
         reason = "You didn't upload a CV, so there's no original file to read. Here's how a hiring system reads the CV Jia built for you."
     keep = {k: x for k, x in r.items() if k != "meta"}
     m = r["meta"]
-    key = "p:" + hashlib.sha1(json.dumps([keep, [m.get(k) for k in ("template", "font", "size", "spacing", "sections")], sk],
+    key = "p:" + hashlib.sha1(json.dumps([keep, [m.get(k) for k in ("template", "font", "size", "spacing", "sections", "photo")], sk],
                                          sort_keys=True, default=str).encode()).hexdigest()
 
     def jia_side() -> dict:

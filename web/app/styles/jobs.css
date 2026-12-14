@@ -13,9 +13,13 @@
 .sel-all[aria-pressed="true"] .tri, .sel-all[aria-pressed="mixed"] .tri { background: var(--brand); border-color: var(--brand); }
 [data-theme="dark"] .sel-all .tri { color: #0d0d12; }
 
-/* Sticky selection bar: count + batch on one line, one short hint below */
-.jb-bar-text { display: grid; gap: 2px; min-width: 0; }
-.jb-bar-text .hint { display: flex; align-items: center; gap: 6px; font-size: var(--t-13); color: var(--muted); flex-wrap: wrap; }
+/* Sticky selection bar: count, pill and hint on one row; the hint text shortens with an ellipsis, never wraps */
+.jb-bar-text { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.jb-bar-text > .small { flex: none; white-space: nowrap; }
+.jb-bar-text .hint { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: var(--t-13); color: var(--muted); }
+.jb-bar-text .hint .pill { flex: none; white-space: nowrap; }
+.jb-bar-text .hint .t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) { .jb-bar-text .hint .t { display: none; } }
 
 /* Batch progress: one segment per batch */
 .batch-strip { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; padding: var(--s3) var(--s4); border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
@@ -38,9 +42,32 @@
 .plan-actions .rec-tag { font-size: var(--t-12); padding: 0 8px; border-radius: 99px; background: color-mix(in srgb, currentColor 16%, transparent); font-weight: 700; }
 
 /* Market facts on the Jobs board: counted from the listings (Jobs.tsx MarketFacts). .rt-src/.rt-kind come from cv.css. */
-.mk { display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-ctl); }
-.mk-list { margin: 0; padding-left: 18px; display: grid; gap: 2px; color: var(--ink-2); }
-.mk-list b { color: var(--ink); }
+.stage-head:has(+ .mk) { margin-bottom: calc(var(--s3) - var(--s6)); }  /* the facts sit right under the header */
+.mk { display: grid; gap: var(--s3); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--panel); }
+.mk-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.mk-floors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.mk-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); }
+.mk-tile { display: grid; align-content: start; gap: var(--s2); min-width: 0; }
+.mk-tile + .mk-tile { border-left: 1px solid var(--line); padding-left: var(--s4); }
+.mk-t { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-13); font-weight: 650; color: var(--ink-2); }
+.mk-t svg { color: var(--brand); }
+.mk-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mk-bars li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 2.5ch; align-items: center; gap: var(--s2); font-size: var(--t-12); }
+.mk-bars .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.mk-bars .track { height: 8px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.mk-bars .track i { display: block; height: 100%; border-radius: inherit; background: var(--brand); transform-origin: left; }
+.mk-bars b { text-align: right; color: var(--ink); }
+.mk-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.mk-big b { font-size: var(--t-20); font-weight: 750; letter-spacing: -0.02em; }
+.mk-range { position: relative; height: 10px; margin-top: 6px; border-radius: 99px; background: var(--bg-2); }
+.mk-range .band { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 99px; background: color-mix(in srgb, var(--mint) 55%, transparent); }
+.mk-range .floor { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--muted); }
+.mk-range .med { position: absolute; top: 50%; width: 14px; height: 14px; translate: -50% -50%; border-radius: 50%; background: var(--mint-ink); border: 2px solid var(--panel); }
+.mk-axis { display: flex; justify-content: space-between; }
+@media (max-width: 900px) {
+  .mk-grid { grid-template-columns: 1fr; }
+  .mk-tile + .mk-tile { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: var(--s3); }
+}
 
 /* Job card: why this skill fit / chance (Jobs.tsx Reasons), for the active sort */
 .job .why { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--t-12); color: var(--ink-2); }
@@ -54,3 +81,38 @@
 .cx-menu .cx-empty { color: var(--muted); cursor: default; }
 
 @media (prefers-reduced-motion: reduce) { .sel-all .tri { transition: none; } }
+
+.mk-axis { flex-wrap: wrap; gap: 2px var(--s2); }
+
+/* Skill check as its own section (Analysis.tsx SkillCheck + ProofChart): the check on the left, what proof is worth on the right */
+.vf-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; gap: var(--s5);
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--line)); box-shadow: 0 0 0 4px var(--brand-soft); }
+.vf-hero.collapsed { box-shadow: none; }
+.vf-main { display: grid; gap: var(--s3); min-width: 0; }
+.pf { margin: 0; display: grid; gap: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-ctl); background: var(--panel-2); border: 1px solid var(--line); min-width: 0; }
+.pf-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.pf-t { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-13); font-weight: 650; color: var(--ink-2); }
+.pf-t svg { color: var(--brand); }
+.pf-big { display: inline-flex; align-items: center; gap: var(--s2); color: var(--muted); }
+.pf-big b { font-size: var(--t-24); font-weight: 750; letter-spacing: -0.02em; }
+.pf-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pf-rows li { display: grid; grid-template-columns: minmax(0, 8em) minmax(0, 1fr) 7ch; align-items: center; gap: var(--s3); font-size: var(--t-12); }
+.pf-rows .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+.pf-rows .num { text-align: right; white-space: nowrap; }
+.pf-track { position: relative; height: 14px; }
+.pf-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; translate: 0 -50%; border-radius: 99px; background: var(--bg-2); }
+.pf-span { position: absolute; top: 50%; height: 4px; translate: 0 -50%; border-radius: 99px; background: linear-gradient(90deg, var(--red), var(--mint)); }
+.pf-dot { position: absolute; top: 50%; width: 12px; height: 12px; translate: -50% -50%; border-radius: 50%; border: 2px solid var(--panel); }
+.pf-dot.bad { background: var(--red); }
+.pf-dot.good { background: var(--mint); }
+.pf-now { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--ink); }
+.pf-key { display: flex; flex-wrap: wrap; gap: 4px var(--s4); }
+.pf-key span { display: inline-flex; align-items: center; gap: 6px; }
+.pf-key .pf-dot, .pf-key .pf-now { position: static; translate: none; display: inline-block; }
+.pf-key .pf-now { height: 12px; }
+@media (max-width: 900px) { .vf-hero { grid-template-columns: 1fr; } }
+
+/* "Select recommended": each card glows as its choice is set */
+.decision.flash { animation: dec-flash 0.6s var(--ease); }
+@keyframes dec-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 55%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@media (prefers-reduced-motion: reduce) { .decision.flash { animation: none; } }

@@ -179,7 +179,7 @@ def _job_brief(j: dict) -> dict:
     return {"id": j["id"], "title": j["title"], "company": j["company"], "location": j["location"],
             "distance_km": j.get("distance_km"), "remote": bool(j.get("remote")), "fit": j.get("fit"),
             "have": [nice(s) for s in j.get("have", [])], "missing": [nice(s) for s in j.get("missing", [])],
-            "scam_flags": j.get("flags", []), "url": j["url"] if re.match(r"https?://", j["url"] or "") else "",
+            "scam_flags": j.get("flags", []), **jobsdb.listing(j),
             "source": j["source"], "salary": j.get("salary", ""), "posted": (j.get("posted") or "")[:10],
             "logo": j["logo"] if re.match(r"https://", j.get("logo") or "") else ""}
 

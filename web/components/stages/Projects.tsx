@@ -216,10 +216,21 @@ function Visual({ v }: { v: HandbookT["visual"] }) {
 
 /* ---------------------------------------------------------------- the handbook: a table of contents and one section at a time */
 const SECTIONS = [
-  ["build", "What you'll build", "sparkle"], ["stack", "Stack and data", "globe"], ["steps", "Milestones", "check"],
-  ["repo", "Repo structure", "file"], ["stretch", "Stretch ideas", "up"], ["present", "Present it", "chat"], ["yours", "Make it yours", "sparkle"],
+  ["build", "What you'll build", "target"], ["stack", "Stack and data", "database"], ["steps", "Milestones", "flag"],
+  ["repo", "Repo structure", "code"], ["stretch", "Stretch ideas", "rocket"], ["present", "Present it", "chat"], ["yours", "Make it yours", "bulb"],
 ] as const;
 type Sec = (typeof SECTIONS)[number][0];
+/** Written in part 2 of the handbook: shown as skeletons while the server writes them (the page polls). */
+const LATER = new Set<Sec>(["steps", "stretch", "present", "yours"]);
+
+function Pending() {
+  return (
+    <div className="hb-pending" role="status">
+      <span className="skel" /><span className="skel" /><span className="skel short" />
+      <p className="small">Jia is still writing this section. It will appear here in a moment.</p>
+    </div>
+  );
+}
 
 function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
   const skills = new Set(p.skills.map((s) => s.toLowerCase()));
@@ -293,7 +304,7 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
   }
 }
 
-function Handbook({ p, h }: { p: UnlockProject; h: HandbookT }) {
+function Handbook({ p, h, drafting }: { p: UnlockProject; h: HandbookT; drafting: boolean }) {
   const [tab, setTab] = useState(0);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const reduce = useReducedMotion();
@@ -305,24 +316,45 @@ function Handbook({ p, h }: { p: UnlockProject; h: HandbookT }) {
     e.preventDefault(); pick((to + n) % n, true);
   };
   const [k, label] = SECTIONS[tab];
+  const later = (s: Sec) => drafting && LATER.has(s);
+  const { act } = useJia();
+  const [saving, setSaving] = useState(false);
+  const pdf = async () => {
+    setSaving(true);
+    const b = await act(() => api.projectPdf(p.id));
+    if (b) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(b); a.download = `${slug(p.title)}-handbook.pdf`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+    setSaving(false);
+  };
   return (
-    <section className="hb" aria-labelledby={`${p.id}-hb`}>
+    <motion.section className="hb" aria-labelledby={`${p.id}-hb`} initial={reduce ? false : { opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
       <div className="hb-toc">
-        <h4 id={`${p.id}-hb`} className="pj-label"><Icon name="file" size={14} />Project handbook</h4>
-        <div role="tablist" aria-orientation="vertical" aria-labelledby={`${p.id}-hb`}>
+        <h4 id={`${p.id}-hb`} className="pj-label"><Icon name="book" size={14} />Project handbook</h4>
+        <div role="tablist" aria-orientation="vertical" aria-labelledby={`${p.id}-hb`} aria-busy={drafting}>
           {SECTIONS.map(([s, l, icon], i) => (
             <button key={s} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`${p.id}-t-${s}`} aria-controls={`${p.id}-panel`}
-              aria-selected={i === tab} tabIndex={i === tab ? 0 : -1} onClick={() => pick(i)} onKeyDown={(e) => keys(e, i)}>
-              <Icon name={icon} size={14} /><span>{l}</span>
+              aria-selected={i === tab} tabIndex={i === tab ? 0 : -1} onClick={() => pick(i)} onKeyDown={(e) => keys(e, i)} className={later(s) ? "later" : ""}>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span key={later(s) ? "w" : "r"} className="hb-ico" initial={reduce ? false : { opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.25, delay: reduce ? 0 : LATER.has(s) ? [...LATER].indexOf(s) * 0.12 : 0 }}>
+                  {later(s) ? <span className="spin" aria-hidden /> : <Icon name={icon} size={14} />}
+                </motion.span>
+              </AnimatePresence>
+              <span>{l}</span>{later(s) && <span className="sr-only"> (still being written)</span>}
             </button>
           ))}
         </div>
+        <Button size="sm" className="hb-pdf" onClick={pdf} disabled={drafting || saving}>
+          {saving ? <Working label="Making the PDF…" /> : <><Icon name="download" size={14} />Download PDF</>}
+        </Button>
       </div>
       <div className="hb-panel" role="tabpanel" id={`${p.id}-panel`} aria-labelledby={`${p.id}-t-${k}`} tabIndex={0}>
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={k} className="hb-sec" initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
+          <motion.div key={`${k}-${later(k)}`} className="hb-sec" initial={reduce ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? undefined : { opacity: 0, y: -4 }} transition={{ duration: 0.22 }}>
             <h3 className="h4 hb-title"><span className="hb-num">{tab + 1}/{SECTIONS.length}</span>{label}</h3>
-            <Section k={k} p={p} h={h} />
+            {later(k) ? <Pending /> : <Section k={k} p={p} h={h} />}
           </motion.div>
         </AnimatePresence>
         <div className="hb-nav">
@@ -330,7 +362,7 @@ function Handbook({ p, h }: { p: UnlockProject; h: HandbookT }) {
           {tab < SECTIONS.length - 1 && <Button size="sm" onClick={() => pick(tab + 1)}>Next: {SECTIONS[tab + 1][1]}<Icon name="arrow" size={14} /></Button>}
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }
 
@@ -339,8 +371,10 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
   const [sheet, setSheet] = useState<"starter" | "done" | null>(null);
   const [rewriting, setRewriting] = useState(false);
   const [err, setErr] = useState("");
-  const h = p.handbook;
   const writing = rewriting || !!p.writing; // only while a request or the server's writer is really running: it always ends
+  const h = p.handbook ?? (writing ? p.draft : undefined); // part 1 shows while part 2 is still being written
+  const drafting = !p.handbook && !!h;
+  const reduce = useReducedMotion();
   const rewrite = async () => {
     setRewriting(true); setErr("");
     await act(() => api.projectBrief(p.id), { onError: (m) => setErr(m) });
@@ -364,15 +398,21 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
 
       <div className="pj-body">
         <div className="pj-plan">
-          {h ? (<>
+          {h ? (<motion.div className="pj-plan" initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
             <p className="pj-brief">{h.overview}</p>
-            {h.goal && <p className="pj-goal"><Icon name="check" size={16} /><span><b>Why it matters:</b> {h.goal}</span></p>}
+            {h.goal && <p className="pj-goal"><Icon name="target" size={16} /><span><b>Why it matters:</b> {h.goal}</span></p>}
             <ul className="pj-glance" aria-label="At a glance">
-              <li><b className="num">{h.milestones.length}</b><span>milestones</span></li>
-              <li><b className="num">~{h.hours}</b><span>hours (estimate)</span></li>
+              <li><b className="num">{drafting ? <span className="skel pj-skel-num" aria-label="still being written" /> : h.milestones.length}</b><span>milestones</span></li>
+              <li><b className="num">{drafting ? <span className="skel pj-skel-num" aria-label="still being written" /> : `~${h.hours}`}</b><span>hours (estimate)</span></li>
               <li><b className="num">{h.sources.length}</b><span>data source{h.sources.length === 1 ? "" : "s"}</span></li>
             </ul>
-          </>) : writing ? <Working label="Jia is writing your project handbook…" /> : (
+            {drafting && <Working label="Writing the milestones and the rest…" />}
+          </motion.div>) : writing ? (
+            <div className="pj-plan" aria-busy>
+              <Working label="Jia is writing your project handbook…" />
+              <span className="skel pj-skel" /><span className="skel pj-skel" /><span className="skel pj-skel short" />
+            </div>
+          ) : (
             <div className="row" role={problem ? "alert" : undefined}>
               {problem && <span className="small" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {problem}</span>}
               <Button size="sm" onClick={rewrite}>{problem ? "Try again" : "Write the handbook"}</Button>
@@ -383,7 +423,7 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
         {p.unlock && <UnlockMeter u={p.unlock} done={built} />}
       </div>
 
-      {h && <Handbook p={p} h={h} />}
+      {h && <Handbook p={p} h={h} drafting={drafting} />}
 
       <footer className="pj-foot">
         <div className="row">

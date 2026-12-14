@@ -79,6 +79,9 @@ C.llm.chat = lambda msgs, *a, **k: (_ for _ in ()).throw(TimeoutError()) if "doc
 out = C.build_modules({"id": "t"}, "j", ["python", "sql", "docker"], {"python": "advanced", "sql": "beginner", "docker": "beginner"})
 assert [m["key"] for m in out] == ["python", "sql"] and out[0]["level"] == "advanced" and not list(C.CACHE.iterdir()), out
 assert "ADVANCED" not in str(C.PITCH["beginner"])
+seen = []  # streaming: every skill is reported as its call ends, a failed one as None
+C.build_modules({"id": "t"}, "j", ["python", "sql", "docker"], None, lambda i, m: seen.append((i, m and m["key"])))
+assert sorted(seen) == [(0, "python"), (1, "sql"), (2, None)], seen
 print("test_course: parallel build checks passed")
 
 # --- interactive moments: classmates' questions, the practice lab and the closing debate are validated in code

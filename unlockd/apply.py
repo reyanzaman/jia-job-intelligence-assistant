@@ -356,15 +356,17 @@ AGGREGATOR = re.compile(r"jobleads|jooble|trabajo|bebee|expertini|talent\.com|re
 
 def targets(job: dict, j: dict | None) -> list[str]:
     """Where to apply, best first: the employer's own site or ATS, then other links, aggregators last (they often
-    block automated browsers). Older stored rows only have the one listing link."""
+    block automated browsers). Re-posting sites are left out (see jobs.listing). Older stored rows only have one link."""
     raw = (j or {}).get("apply_links") or "[]"
     links = (json.loads(raw) if isinstance(raw, str) else raw) + [{"url": job.get("url") or (j or {}).get("url") or ""}]
     seen, out = set(), []
     for o in links:
         u = o.get("url") or ""
-        if re.match(r"https?://", u) and u not in seen:
+        hostname = urllib.parse.urlparse(u).hostname or ""
+        # Re-posting sites can show a different job once the original is gone, and a search page has no form: never fill them
+        if re.match(r"https?://", u) and u not in seen and not jobsdb.REPOSTER.search(hostname) and not re.search(r"(^|\.)google\.", hostname):
             seen.add(u)
-            agg = bool(AGGREGATOR.search(urllib.parse.urlparse(u).hostname or ""))
+            agg = bool(AGGREGATOR.search(hostname))
             out.append((0 if (o.get("direct") or ATS.search(u)) and not agg else 2 if agg else 1, len(out), u))
     return [u for *_, u in sorted(out)]
 
@@ -730,3 +732,56 @@ def set_status(b: Status, x_passcode: str | None = Header(None)):
     with _lock:
         rescore(S)
     return state(S)
+
+
+# ---------------------------------------------------------------- download: the packs (or everything) as one ZIP
+class Bundle(BaseModel):
+    id: str
+    everything: bool = False
+
+
+def _safe(name: str) -> str:
+    return re.sub(r'[\\/:*?"<>|\r\n]+', " ", name).strip()[:80] or "file"
+
+
+@router.post("/api/v2/apply/zip")
+def bundle(b: Bundle, x_passcode: str | None = Header(None)):
+    """One ZIP the student keeps: per job a folder with the tailored CV (PDF, Word), cover letter, answers and the listing
+    link. With everything=True also every file Jia made this session (CVs, handbooks, ...) and the session's data as
+    JSON, so the work survives the server's in-memory sessions."""
+    import zipfile
+    S = session(b.id, x_passcode)
+    d = agent.OUT / S["id"]
+    d.mkdir(parents=True, exist_ok=True)
+    name = f"Jia-{'everything' if b.everything else 'applications'}-{int(time.time()) % 100000}.zip"
+    apps = S["v2"]["applications"]
+    st = state(S)
+    with zipfile.ZipFile(d / name, "w", zipfile.ZIP_DEFLATED) as z:
+        lines = ["# Your applications\n"]
+        for jid, a in apps.items():
+            job = a.get("job") or {}
+            folder = "Applications/" + _safe(f"{job.get('company', '')} - {job.get('title', '')}") + "/"
+            lines.append(f"- **{job.get('title')}** at {job.get('company')}: {a.get('status')}  \n  {job.get('url', '')}")
+            for kind, label in (("pdf", "Tailored CV.pdf"), ("docx", "Tailored CV.docx")):
+                f = (a.get("files") or {}).get(kind)
+                if f and f in S["files"] and (d / f).is_file():
+                    z.write(d / f, folder + label)
+            if a.get("cover_letter"):
+                z.writestr(folder + "Cover letter.txt", a["cover_letter"])
+            if a.get("answers"):
+                z.writestr(folder + "Application answers.txt", "\n\n".join(f"{x['field']}\n{x['value']}" for x in a["answers"]))
+            e = a.get("email") or {}
+            if e.get("to"):
+                z.writestr(folder + "Email.txt", f"To: {e['to']}\nSubject: {e.get('subject', '')}\n\n{e.get('body', '')}")
+            note = ("\nThis job was found on a site that re-posts listings, so the link is a Google Jobs search for the original."
+                    if job.get("reposted") else "")
+            z.writestr(folder + "Listing link.txt", f"{job.get('title')} at {job.get('company')}, {job.get('location', '')}\n{job.get('url', '')}{note}\n")
+        z.writestr("README.md", "\n".join(lines) + "\n\nNothing here was sent for you: you submit each application yourself.\n")
+        if b.everything:
+            packed = {f for a in apps.values() for f in (a.get("files") or {}).values() if f}
+            for f in sorted(S["files"]):
+                if not f.startswith("shot-") and f not in packed and (d / f).is_file():
+                    z.write(d / f, "Files/" + f)
+            z.writestr("jia-session.json", json.dumps({k: v for k, v in st.items() if k != "steps"}, indent=2, default=str, ensure_ascii=False))
+    S["files"].add(name)
+    return {"file": name}

@@ -61,6 +61,16 @@
 .hb-num { font-size: var(--fs-caption); font-weight: 600; color: var(--faint); font-variant-numeric: tabular-nums; }
 .hb-h { margin: var(--s2) 0 0; font-size: var(--t-13); font-weight: 650; color: var(--muted); letter-spacing: .02em; }
 .hb-lead { margin: 0; line-height: 1.55; color: var(--ink-2); }
+.hb-toc [role="tab"].later { color: var(--faint); }
+.hb-ico { display: inline-grid; place-items: center; width: 14px; height: 14px; flex: none; }
+.hb-ico .spin { width: 12px; height: 12px; border-width: 1.5px; }
+.hb-pdf { justify-self: start; margin-top: var(--s2); }
+/* skeletons while part 2 of the handbook is written (.skel shimmer from globals.css; still under reduced motion) */
+.hb-pending { display: grid; gap: var(--s2); }
+.hb-pending .skel, .pj-skel { display: block; height: 12px; border-radius: 6px; }
+.hb-pending .skel.short, .pj-skel.short { width: 60%; }
+.hb-pending .small { margin: var(--s2) 0 0; color: var(--muted); }
+.pj-skel-num { display: inline-block; width: 1.6em; height: .9em; border-radius: 6px; vertical-align: middle; }
 .hb-nav { display: flex; justify-content: space-between; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line); }
 @media (max-width: 760px) {
   .hb { grid-template-columns: 1fr; padding: var(--s3); }

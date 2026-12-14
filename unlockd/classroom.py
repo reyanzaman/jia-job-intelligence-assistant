@@ -7,6 +7,7 @@ roundtable debate, and one small call gives the counsellor's feedback on the stu
 import hashlib
 import json
 import re
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
@@ -268,10 +269,11 @@ def _cache_path(job_id: str, skills: list[str], per: dict) -> Path:
     return CACHE / f"{h}.json"
 
 
-def build_modules(S: dict, job_id: str, skills: list[str], per: dict | None = None) -> list[dict]:
+def build_modules(S: dict, job_id: str, skills: list[str], per: dict | None = None, on_module=None) -> list[dict]:
     """One structured LLM call per module, run in parallel (a 5-module, 30-slide course in ONE call outgrew LLM_TIMEOUT),
     cached on disk by job, skills, levels and model (course text holds nothing personal). A module whose call fails is
-    left out; the course fails only when every module does."""
+    left out; the course fails only when every module does. on_module(i, module or None) is called from the worker
+    thread as each skill's call ends, so the page can show module 1 while the others are still being written."""
     per = per or {k: "intermediate" for k in skills}
     path = _cache_path(job_id, skills, per)
     try:
@@ -301,8 +303,14 @@ def build_modules(S: dict, job_id: str, skills: list[str], per: dict | None = No
             return None
         return {**got[0], "level": per.get(k, "intermediate")} if got else None
 
+    def each(ik: tuple[int, str]) -> dict | None:
+        m = one(ik[1])
+        if on_module:
+            on_module(ik[0], m)
+        return m
+
     with ThreadPoolExecutor(min(5, len(skills)) or 1) as pool:
-        got = list(pool.map(one, skills))
+        got = list(pool.map(each, enumerate(skills)))
     mods = [m for m in got if m]
     if not mods:
         raise RuntimeError("the AI returned no usable modules")
@@ -321,19 +329,36 @@ def _builtin(S: dict, job_id: str) -> None:
     if not skills:
         raise RuntimeError("this job lists no skills Jia can teach")
     level, per = levels(S, job_id, skills)
-    co.update(status="running", source="jia", phase="slides", progress=30, level=level,
+    j = jobsdb.get(job_id) or {}
+    co.update(status="running", source="jia", phase="slides", progress=30, level=level, modules=[],
+              outline=[{"key": k, "skill": nice(k)} for k in skills], job_title=j.get("title", ""), company=j.get("company", ""),
               message=f"{co['cast']['maya']} is preparing {level} modules on {', '.join(nice(s) for s in skills)}")
-    mods = build_modules(S, job_id, skills, per)
     # checkpoint answer keys stay on the server; the page gets the questions only. The practice lab's keys go to the
     # page: it is practice that counts toward nothing, marked in the browser.
+    pub1 = lambda m: {**{k: v for k, v in m.items() if k != "debate"}, "quiz": [{"q": q["q"], "options": q["options"]} for q in m["quiz"]]}  # noqa: E731
+    S["v2"]["course_keys"] = []
+    done: dict[int, dict | None] = {}
+    lock = threading.Lock()
+
+    def ready(i: int, m: dict | None) -> None:
+        """Publish modules as they are written, in course order and append-only (the page and the checkpoint route
+        address modules by index): a finished module waits until every module before it has finished or failed."""
+        with lock:
+            done[i] = m
+            have = [done[k] for k in range(len(skills)) if k in done]
+            n = next((k for k in range(len(skills)) if k not in done), len(skills))  # the finished prefix
+            out = [x for x in (done[k] for k in range(n)) if x]
+            S["v2"]["course_keys"] = [x["quiz"] for x in out]
+            co.update(modules=[pub1(x) for x in out], progress=30 + int(70 * len(have) / len(skills)),
+                      debate=next((x["debate"] for x in out if x.get("debate")), None),
+                      message=f"{len(out)} of {len(skills)} modules ready · {co['cast']['maya']} is writing the rest")
+
+    mods = build_modules(S, job_id, skills, per, ready)
     S["v2"]["course_keys"] = [m["quiz"] for m in mods]
-    pub = [{**{k: v for k, v in m.items() if k != "debate"}, "quiz": [{"q": q["q"], "options": q["options"]} for q in m["quiz"]]}
-           for m in mods]
+    pub = [pub1(m) for m in mods]
     debate = next((m["debate"] for m in mods if m.get("debate")), None)
     n = sum(len(m["slides"]) for m in mods)
-    j = jobsdb.get(job_id) or {}
-    co.update(status="succeeded", phase="ready", progress=100, modules=pub, slides=[], scenes=n, url="", embed_url="",
-              job_title=j.get("title", ""), company=j.get("company", ""), debate=debate,
+    co.update(status="succeeded", phase="ready", progress=100, modules=pub, slides=[], scenes=n, url="", embed_url="", debate=debate,
               message=f"{len(mods)} module{'s' if len(mods) != 1 else ''} · {n} slides · classmates' questions, a practice "
                       f"lab and a checkpoint in each" + (" · a closing debate" if debate else "")
                       + ("" if are_gaps else " · you already qualify, so this sharpens what the job values most"))

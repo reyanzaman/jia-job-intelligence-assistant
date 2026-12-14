@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, asState } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { useJia } from "@/lib/store";
@@ -17,9 +17,10 @@ import { CoursePlayer } from "./CoursePlayer";
 /** The real phases of a course build, as a checklist. */
 function courseSteps(c: Course, names?: CastNames): LoadStep[] {
   const done = c.status === "succeeded";
+  const plan = c.outline ?? [];
   return [
-    { label: "Picking the skills to teach", detail: "From this job's listing and your gaps", state: "done" },
-    { label: `${castName("maya", names)} writes your modules`, detail: "Slides, classmates' questions and a practice lab", state: done ? "done" : "doing" },
+    { label: "Picking the skills to teach", detail: plan.length ? plan.map((o) => o.skill).join(", ") : "From this job's listing and your gaps", state: plan.length ? "done" : "doing" },
+    { label: `${castName("maya", names)} writes your modules`, detail: "Module 1 opens here as soon as it is written; the rest keep loading", state: done ? "done" : plan.length ? "doing" : "todo" },
     { label: "A checkpoint after each module", state: done ? "done" : "todo" },
   ];
 }
@@ -32,6 +33,7 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
   const [busy, setBusy] = useState<"" | "quiz" | "grade">("");
   const [err, setErr] = useState("");
   const off = notReady.has("/api/v2/quiz") || notReady.has("/api/v2/checkpoint");
+  const uid = useId();
   const writing = useCycle([`Writing questions about ${skill}…`, "Checking each answer key…", "Adding an interview-style question…"], busy === "quiz", 2600);
   const grading = useCycle(["Marking your multiple-choice answers…", "Grading your written answer…", "Writing feedback…"], busy === "grade", 2400);
 
@@ -87,8 +89,8 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
         ) : qs ? (
           <motion.div key="q" className="stack" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             {qs.map((q, i) => (
-              <fieldset key={i} className="quiz-q" style={{ margin: 0 }}>
-                <legend className="small" style={{ fontWeight: 650, color: "var(--ink)", padding: 0, marginBottom: 6 }}>{i + 1}. {q.q}</legend>
+              <div key={i} role="group" aria-labelledby={`${uid}q${i}`} className="quiz-q">
+                <p id={`${uid}q${i}`} className="small cs-q">{i + 1}. {q.q}</p>
                 {q.kind === "mcq" && q.options?.length ? (
                   <div className="stack" style={{ gap: 6 }}>
                     {q.options.map((o) => <button type="button" key={o} className="opt-btn" aria-pressed={ans[i] === o} onClick={() => setAns((a) => ({ ...a, [i]: o }))}>{o}</button>)}
@@ -96,7 +98,7 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
                 ) : (
                   <textarea className="textarea" style={{ minHeight: 80 }} aria-label={`Answer ${i + 1}`} value={ans[i] ?? ""} onChange={(e) => setAns((a) => ({ ...a, [i]: e.target.value }))} />
                 )}
-              </fieldset>
+              </div>
             ))}
             {busy === "grade" ? <Working label={grading} /> : (
               <Button variant="primary" onClick={submit}>{err ? "Submit again" : "Submit for grading"}</Button>
@@ -206,7 +208,7 @@ export function Prepare() {
               </div>
             )}
           </div>
-          {off ? <ComingOnline what="The classroom" /> : sameJob && course?.status === "succeeded" && course.modules?.length ? (
+          {off ? <ComingOnline what="The classroom" /> : sameJob && course && course.status !== "failed" && course.status !== "idle" && course.modules?.length ? (
             <div className="stack">
               <div className="stack" style={{ gap: 2 }}>
                 <p className="small">{course.message}</p>
@@ -214,12 +216,16 @@ export function Prepare() {
               </div>
               <CoursePlayer key={course.job_id} modules={course.modules} checkpoints={course.checkpoints ?? {}} people={course.people ?? {}}
                 names={names} debate={course.debate} onSpeaker={setTalker} onProven={after} onFinish={() => go("projects")}
-                level={course.level} job={[course.job_title, course.company].filter(Boolean).join(" at ")} courseKey={`${course.job_id}-${course.level ?? ""}`} />
+                pending={course.status === "succeeded" ? [] : (course.outline ?? []).filter((o) => !course.modules!.some((m) => m.key === o.key))}
+                level={course.level} jobTitle={course.job_title} company={course.company}
+                job={[course.job_title, course.company].filter(Boolean).join(" at ")} courseKey={`${course.job_id}-${course.level ?? ""}`} />
               <p className="tiny row" style={{ gap: 6 }}><Icon name="chat" size={14} /> This class includes your classmates&apos; questions, a practice lab in every module{course.debate ? " and a closing debate" : ""}.</p>
             </div>
           ) : course && (course.status === "running" || course.status === "queued") ? (
-            <StepLoader title={`Building your ${byId[course.job_id ?? ""]?.company ?? ""} course`.replace("  ", " ")} steps={courseSteps(course, names)}
-              note={<span className="small">Usually under a minute. You can take the checkpoints below meanwhile.</span>} />
+            <div className="cs-building">
+              <StepLoader title={`Building your ${byId[course.job_id ?? ""]?.company ?? ""} course`.replace("  ", " ")} steps={courseSteps(course, names)}
+                note={<span className="small">The first module usually opens in under a minute. You can take the checkpoints below meanwhile.</span>} />
+            </div>
           ) : (
             <div className="stack">
               {sameJob && (course?.status === "failed" || startErr || (course?.status === "succeeded" && !course.modules?.length)) && (

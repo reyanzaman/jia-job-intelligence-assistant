@@ -23,7 +23,7 @@ export interface Profile {
 
 export interface JobCard {
   id: string; title: string; company: string; logo: string; location: string; country: string;
-  lat?: number | null; lon?: number | null; distance_km: number | null; remote: boolean; url: string;
+  lat?: number | null; lon?: number | null; distance_km: number | null; remote: boolean; url: string; reposted?: boolean; listed_on?: string;
   source: string; posted: string; salary: string; fit: number; have: string[]; missing: string[];
   scam_flags: string[]; chance: number; band: Band; grade: number; stops: string[];
   apply_kind: "form" | "email" | "external";
@@ -74,6 +74,8 @@ export interface Course {
   debate?: CourseDebate | null;
   /** The course's level, computed in code from the gap analysis (and a skill check when there is one). */
   level?: CourseLevel; job_title?: string; company?: string;
+  /** Every module planned, in order; modules stream in while the course is running (append-only, by index). */
+  outline?: { key: string; skill: string }[];
 }
 export type CourseLevel = "beginner" | "intermediate" | "advanced";
 
@@ -112,6 +114,7 @@ export interface Project {
   kind?: "gap" | "showcase"; error?: string;
   data?: { name: string; url: string }; accept?: string[]; ideas?: string[];
   handbook?: Handbook; writing?: boolean; // writing: the server is writing the handbook right now
+  draft?: Handbook; // part 1 of the handbook while part 2 is still being written (no milestones yet)
 }
 // Project handbook: words from one cached LLM call; sources, visual kind and repo tree come from code
 export type VisualKind = "dashboard" | "flow" | "chat" | "app" | "mobile" | "report" | "camera";
@@ -141,7 +144,9 @@ export interface Resume {
   };
   work: ResumeItemWork[]; education: ResumeItemEdu[]; projects: ResumeItemProject[];
   skills: ResumeItemSkill[]; certificates: ResumeItemCert[]; languages: ResumeItemLang[];
-  meta: { template: Template; accent: string; font: string; size: number; spacing: number; sections: string[]; job_id: string; ats?: number };
+  meta: { template: Template; accent: string; font: string; size: number; spacing: number; sections: string[]; job_id: string; ats?: number;
+    /** Optional photo, "<session>/<file>", set only by POST /api/v2/resume/photo. */
+    photo?: string };
 }
 
 export type AppStatus = "draft" | "filling" | "awaiting_approval" | "submitted" | "failed" | "manual" | "interview" | "offer" | "rejected";
@@ -172,6 +177,8 @@ export interface JiaState {
   queue?: string[]; batch?: Batch;
   /** Counted in code from the listings in scope (unlockd/engine.market). */
   market?: Market | null;
+  /** CV problems found in code (resume.check); errors block export. null until the CV exists. */
+  cv_check?: CvCheck | null;
 }
 
 /** Analysis runs `size` jobs at a time: batch n of `of`; `left` picked jobs still queued; `unplanned` analysed jobs with no plan yet. */
@@ -189,6 +196,8 @@ export interface CheckpointResult { score: number; feedback: { q: string; correc
 /** Skill check (unlockd/verify.py): questions without their keys; results graded in code. */
 export interface VerifyQuestion { skill: string; name: string; q: string; kind: "mcq" | "short"; difficulty: "easy" | "medium" | "hard"; options?: string[] }
 export interface Verified { level: "beginner" | "intermediate" | "advanced"; score: number; claimed: string; verdict: "verified" | "partly verified" | "not verified" }
+export interface CvIssue { level: "error" | "warning"; section: string; id: string; msg: string }
+export interface CvCheck { errors: number; warnings: number; issues: CvIssue[] }
 export interface RenderResult { pdf: string; docx: string; ats?: number | { score?: number }; xray?: { issues: string[] } }
 
 // Competitive interview (unlockd/arena.py)
@@ -214,6 +223,8 @@ export interface ArenaRound {
   /** Everyone's measured delivery this round; the rivals' draws, voice instructions and "could you repeat that?" moments. */
   signals?: Record<string, ArenaDelivery>; perf?: Record<string, ArenaPerf>; voice?: Record<string, string>;
   repeats?: Record<string, { ask: string; again: string }>;
+  /** The interviewer's spoken reaction to the student's answer, its verdict and their mood after it (decided per answer). */
+  react?: string; verdict?: string; mood?: ArenaMood["level"]; skipped?: boolean;
 }
 export interface ArenaBoardRow { key: string; name: string; you: boolean; total: number; criteria: { key: string; label: string; score: number }[]; strength: string; weakness: string; notes?: string[]; tips?: string[];
   /** Points added in code for questions between candidates (declined: negative; answered well: positive). */
@@ -222,12 +233,14 @@ export interface ArenaBoardRow { key: string; name: string; you: boolean; total:
   parts?: ArenaPart[]; signals?: ArenaSignals; events?: string[] }
 export interface ArenaResult { winner: string; you_won: boolean; rank: number; market_note: string; board: ArenaBoardRow[]; why: { vs: string; you: boolean; margin: number; edges: string[] }[];
   weights?: { key: string; label: string; weight: number }[]; feedback?: string[] }
+/** The interviewer's patience (0-100, kept in code) and the mood it maps to. */
+export interface ArenaMood { patience: number; level: "calm" | "impatient" | "irritated" | "fed_up"; label: string }
 export interface Arena {
   job_id: string; title: string; company: string; where: string; year: string;
-  interviewer: { name: string; title: string; style: string; voice: string; gender?: "m" | "f"; face?: string; voice_style?: string };
+  interviewer: { name: string; title: string; style: string; voice: string; gender?: "m" | "f"; face?: string; voice_style?: string; mood_style?: string };
   candidates: ArenaCandidate[]; questions: ArenaQuestion[]; turn: number;
   status: "answering" | "judging" | "done"; rounds: ArenaRound[]; result: ArenaResult | null;
-  est_minutes?: number; asks_left?: number; probes_left?: number;
+  est_minutes?: number; asks_left?: number; probes_left?: number; mood?: ArenaMood;
 }
 
 // "Try with a sample student" (GET /api/v2/sample): a random fictional persona matching the country

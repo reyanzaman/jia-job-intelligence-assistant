@@ -97,8 +97,8 @@ export function Interview() {
             <span className="label" id="ij">Job</span>
             <div className="chips" role="radiogroup" aria-labelledby="ij">
               {jobs.map((j) => (
-                <button key={j.id} type="button" role="radio" aria-checked={jobId === j.id} aria-pressed={jobId === j.id} className="chip" style={{ minHeight: 48, paddingLeft: 6 }} onClick={() => setJobId(j.id)}>
-                  <Logo job={j} size={32} /><span style={{ textAlign: "left", lineHeight: 1.2 }}>{j.title}<span className="tiny" style={{ display: "block" }}>{j.company}</span>
+                <button key={j.id} type="button" role="radio" aria-checked={jobId === j.id} aria-pressed={jobId === j.id} className="chip iv-job" onClick={() => setJobId(j.id)}>
+                  <Logo job={j} size={32} /><span className="iv-job-text">{j.title}<span className="tiny" style={{ display: "block" }}>{j.company}</span>
                     <span className={`iv-state ${done(j.id) ? "done" : "todo"}`}>{done(j.id) ? <><Icon name="check" size={12} />Done</> : "Not done"}</span></span>
                 </button>
               ))}

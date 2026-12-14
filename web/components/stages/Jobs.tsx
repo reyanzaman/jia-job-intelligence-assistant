@@ -52,26 +52,75 @@ const MYSIP = "https://www.nst.com.my/amp/business/home/2024/03/1028999/hr-minis
 const GLC = "https://mof.gov.my/portal/en/news/press-citations/glcs-gov-t-offices-to-pay-minimum-rm800-in-apprenticeship-allowance-anwar";
 const rm = (n?: number) => `RM${(n ?? 0).toLocaleString()}`;
 
-/** What the listings themselves say, counted in code (unlockd/engine.market), plus the official allowance floor for context. */
+/** What the listings themselves say, counted in code (unlockd/engine.market), drawn small; the official floors as chips. */
 function MarketFacts({ m }: { m: Market }) {
   const p = m.pay;
+  const most = Math.max(1, ...m.top_skills.map((s) => s.count));
+  // Pay scale spans the stated range and both official floors, so the median can be read against them.
+  const lo = Math.min(p.low ?? 500, 500), hi = Math.max(p.high ?? 800, 800) * 1.05;
+  const at = (v = 0) => `${((v - lo) / (hi - lo)) * 100}%`;
+  const fresh = m.dated ? m.fresh_14d / m.dated : 0;
+  const C = 2 * Math.PI * 15;
   return (
     <section className="mk" aria-label="What these listings say">
-      <span className="section-label" style={{ margin: 0 }}>From the {m.listings} listings in your search</span>
-      <ul className="mk-list small">
-        {m.top_skills.length > 0 && <li><b>Most asked:</b> {m.top_skills.map((s) => `${s.skill} (${s.count})`).join(", ")}</li>}
-        <li><b>Pay:</b> {p.stated
-          ? <>{p.stated} of {m.listings} state an allowance, {p.low === p.high ? rm(p.low) : `${rm(p.low)}–${rm(p.high)}`} a month (median {rm(p.median)}).</>
-          : <>none of them state an allowance; ask before you accept.</>}</li>
-        {m.median_age_days != null && <li><b>Freshness:</b> {m.fresh_14d} of {m.dated} posted in the last 14 days; median age {m.median_age_days} days. Older posts are more likely filled.</li>}
-      </ul>
-      <span className="tiny">For context, official floors in Malaysia:</span>
-      <a className="rt-src" href={MYSIP} target="_blank" rel="noreferrer noopener">
-        <span className="rt-kind official">official</span>MySIP internships: at least RM600 a month (degree), RM500 (diploma). HR Ministry via NST, 2024<Icon name="ext" size={12} />
-      </a>
-      <a className="rt-src" href={GLC} target="_blank" rel="noreferrer noopener">
-        <span className="rt-kind official">official</span>Government offices and GLCs: at least RM800 a month. Ministry of Finance, 2023<Icon name="ext" size={12} />
-      </a>
+      <div className="mk-head">
+        <span className="section-label" style={{ margin: 0 }}>From the {m.listings} listings in your search</span>
+        <span className="mk-floors">
+          <span className="tiny">Official floors (MY):</span>
+          <a className="rt-src" href={MYSIP} target="_blank" rel="noreferrer noopener" aria-label="MySIP internships: at least RM600 a month for degree, RM500 for diploma. HR Ministry via NST, 2024 (opens in a new tab)">
+            <span className="rt-kind official">official</span>MySIP ≥ RM600<Icon name="ext" size={12} />
+          </a>
+          <a className="rt-src" href={GLC} target="_blank" rel="noreferrer noopener" aria-label="Government offices and GLCs: at least RM800 a month. Ministry of Finance, 2023 (opens in a new tab)">
+            <span className="rt-kind official">official</span>GLC ≥ RM800<Icon name="ext" size={12} />
+          </a>
+        </span>
+      </div>
+      <div className="mk-grid">
+        {m.top_skills.length > 0 && (
+          <div className="mk-tile">
+            <span className="mk-t"><Icon name="bars" size={15} />Most asked</span>
+            <ul className="mk-bars">
+              {m.top_skills.map((s, i) => (
+                <li key={s.skill} aria-label={`${s.skill}: ${s.count} of ${m.listings} listings`}>
+                  <span className="lbl">{s.skill}</span>
+                  <span className="track" aria-hidden><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: s.count / most }} transition={stagger(i, 0.05)} /></span>
+                  <b className="num">{s.count}</b>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="mk-tile">
+          <span className="mk-t"><Icon name="wallet" size={15} />Pay a month</span>
+          {p.stated ? (
+            <>
+              <div className="mk-big"><b className="num">{rm(p.median)}</b><span className="tiny">median · {p.stated} of {m.listings} state it</span></div>
+              <div className="mk-range" role="img" aria-label={`Stated pay ${rm(p.low)} to ${rm(p.high)} a month, median ${rm(p.median)}; official floors RM600 and RM800`}>
+                <span className="band" style={{ left: at(p.low), width: `calc(${at(p.high)} - ${at(p.low)})` }} />
+                <span className="floor" style={{ left: at(600) }} title="MySIP floor RM600" />
+                <span className="floor" style={{ left: at(800) }} title="GLC floor RM800" />
+                <span className="med" style={{ left: at(p.median) }} />
+              </div>
+              <div className="mk-axis tiny" aria-hidden><span>{p.low === p.high ? rm(p.low) : `${rm(p.low)}–${rm(p.high)}`} stated</span><span>dashes: RM600 / RM800 floors</span></div>
+            </>
+          ) : <p className="small" style={{ margin: 0 }}>None of them state an allowance; ask before you accept.</p>}
+        </div>
+        {m.median_age_days != null && (
+          <div className="mk-tile mk-fresh">
+            <span className="mk-t"><Icon name="clock" size={15} />Freshness</span>
+            <div className="row tight" style={{ flexWrap: "nowrap", gap: 12 }}>
+              <svg viewBox="0 0 36 36" width="56" height="56" role="img" aria-label={`${m.fresh_14d} of ${m.dated} posted in the last 14 days`}>
+                <circle cx="18" cy="18" r="15" fill="none" stroke="var(--bg-2)" strokeWidth="5" />
+                <motion.circle cx="18" cy="18" r="15" fill="none" stroke="var(--mint)" strokeWidth="5" strokeLinecap="round" transform="rotate(-90 18 18)"
+                  strokeDasharray={C} initial={{ strokeDashoffset: C }} animate={{ strokeDashoffset: C * (1 - fresh) }} transition={{ ...spring, duration: 0.9 }} />
+                <text x="18" y="21" textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--ink)">{Math.round(fresh * 100)}%</text>
+              </svg>
+              <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{m.fresh_14d} of {m.dated}</b> from the last 14 days<br />
+                <span className="tiny">median age {m.median_age_days} days; older posts fill up</span></span>
+            </div>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -228,8 +277,8 @@ export function Jobs() {
             <span className="jb-bar-text" aria-live="polite">
               <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{n}</b> selected{batches > 1 && <> · <b style={{ color: "var(--ink)" }}>batch {batchNo} of {batches}</b></>}</span>
               {queued > 0
-                ? <span className="hint">Jia analyses {BATCH} at a time for sharper results. {queued} more follow next.</span>
-                : <span className="hint"><span className="pill brand">Recommended</span>Apply to about 3 at a time, each one tailored.</span>}
+                ? <span className="hint"><span className="t">Jia analyses {BATCH} at a time for sharper results. {queued} more follow next.</span></span>
+                : <span className="hint"><span className="pill brand">Recommended</span><span className="t">Apply to about 3 at a time, each one tailored.</span></span>}
             </span>
             <Button variant="primary" onClick={analyse} disabled={pending} loading={analysing} loadingLabel={`Analysing ${now} job${now === 1 ? "" : "s"}…`}>
               {queued > 0 ? `Analyse first ${now}` : `Analyse ${now} job${now === 1 ? "" : "s"}`}<Icon name="arrow" />

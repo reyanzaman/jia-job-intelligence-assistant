@@ -24,11 +24,23 @@ type Person = { key: string; name: string; you?: boolean; voice?: string; gender
 const askedText = (q: { lead?: string; text: string }) => `${q.lead ?? ""} ${q.text}`.trim();
 type Phase = "idle" | "starting" | "sending" | "playback" | "review" | "judging";
 /** The interviewer as a speaker: the same voice and style the server used to prepare their clips. */
-const ivPerson = (a: Arena | null | undefined): Person => ({ key: "interviewer", name: a?.interviewer.name ?? "Interviewer", voice: a?.interviewer.voice || "Achird", gender: a?.interviewer.gender, face: a?.interviewer.face, voice_style: a?.interviewer.voice_style });
+/** The interviewer's mood (patience kept in code): tints their seat and labels the chip. */
+const MOOD_TINT: Record<string, string> = { calm: COLORS.interviewer, impatient: "#b06a00", irritated: "#c2410c", fed_up: "#c0262d" };
+const ctrlEnter = (fn: () => void) => (e: React.KeyboardEvent) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); fn(); } };
+/** "What worked" / "What hurt you": labelled, never a bare + or −. */
+function Verdict({ good, text, who = "you" }: { good: boolean; text: string; who?: string }) {
+  return (
+    <div className={`ar-verdict ${good ? "good" : "bad"}`}>
+      <span className="ar-tag"><Icon name={good ? "thumbsUp" : "thumbsDown"} size={14} />{good ? "What worked" : `What hurt ${who}`}</span>
+      <span className="small">{text || "Nothing noted."}</span>
+    </div>
+  );
+}
+const ivPerson = (a: Arena | null | undefined): Person => ({ key: "interviewer", name: a?.interviewer.name ?? "Interviewer", voice: a?.interviewer.voice || "Achird", gender: a?.interviewer.gender, face: a?.interviewer.face, voice_style: a?.interviewer.mood_style || a?.interviewer.voice_style });
 
-function Seat({ c, speaking, thinking, answered, size = 64, label = true }: { c: { key: string; name: string; you?: boolean; face?: string }; speaking: boolean; thinking?: boolean; answered?: boolean; size?: number; label?: boolean }) {
+function Seat({ c, speaking, thinking, answered, size = 64, label = true, tint }: { c: { key: string; name: string; you?: boolean; face?: string }; speaking: boolean; thinking?: boolean; answered?: boolean; size?: number; label?: boolean; tint?: string }) {
   const reduce = useReducedMotion();
-  const color = COLORS[c.key] ?? "#5848e0";
+  const color = tint ?? COLORS[c.key] ?? "#5848e0";
   return (
     <div style={{ display: "grid", justifyItems: "center", gap: 6, position: "relative", minWidth: 0 }}>
       <div style={{ position: "relative", width: size, height: size }}>
@@ -125,8 +137,8 @@ function Result({ a, onAgain, onApply, onNext, nextLabel, busy: starting }: { a:
             <div className="stack" style={{ gap: 12 }}>
               <span className="label">Do this next time</span>
               {user.tips?.length ? <ol className="ar-tips">{user.tips.map((t) => <li key={t}>{t}</li>)}</ol> : <p className="small">The panel gave no extra tips.</p>}
-              <div className="small"><span className="pill have">+</span> {user.strength || "—"}</div>
-              <div className="small"><span className="pill miss">−</span> {user.weakness || "—"}</div>
+              <Verdict good text={user.strength} />
+              <Verdict good={false} text={user.weakness} />
               {!r.you_won && winner && (
                 <div className="ar-callout">
                   <b className="small" style={{ color: "var(--ink)" }}>What {first(winner.name)} did better</b>
@@ -166,10 +178,10 @@ function Result({ a, onAgain, onApply, onNext, nextLabel, busy: starting }: { a:
           <section className="card stack" aria-labelledby="sw-h">
             <h3 id="sw-h" className="card-title">The rivals</h3>
             {board.filter((b) => !b.you).map((b) => (
-              <div key={b.key} className="small" style={{ display: "grid", gap: 2 }}>
+              <div key={b.key} className="small" style={{ display: "grid", gap: 6 }}>
                 <b style={{ color: "var(--ink)" }}>{b.name}</b>
-                <span><span className="pill have">+</span> {b.strength}</span>
-                <span><span className="pill miss">−</span> {b.weakness}</span>
+                <Verdict good text={b.strength} />
+                <Verdict good={false} text={b.weakness} who="them" />
               </div>
             ))}
           </section>
@@ -208,6 +220,9 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
   const [peerShown, setPeerShown] = useState(false); // this round's rival-to-rival question is on screen
   const [vs, setVs] = useState<VoiceState>("idle");
   useEffect(() => onVoice(setVs), []);
+  const reduce = useReducedMotion();
+  const [mod, setMod] = useState("Ctrl"); // ⌘ on a Mac (read after mount, so server and client render the same first)
+  useEffect(() => { if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) setMod("⌘"); }, []);
   const spokenRef = useRef<{ t0: number; secs: number | null; spoken: boolean; last?: number; silences?: number }>({ t0: 0, secs: null, spoken: false });
   const stopRef = useRef<() => void>(() => {});
   const cut = useRef<() => void>(() => {}); // ends whatever line is being spoken, right now
@@ -280,6 +295,7 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
     // Fetch every clip of the round now, in speaking order: each one downloads while the one before it plays.
     const st = (k: string) => round.voice?.[k] || who(k)?.voice_style || ""; // this round's mood for each rival
     if (soundRef.current) {
+      if (round.react) prefetchVoice(round.react, iv.voice, iv.voice_style);
       for (const r of rv) {
         const rp = round.repeats?.[r.key];
         if (rp) { prefetchVoice(rp.ask, r.voice, st(r.key)); prefetchVoice(rp.again, iv.voice, iv.voice_style); }
@@ -295,6 +311,7 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
     skip.current = "none";
     setReview(idx); setShown(0); setProbeAt(-1); setPeerShown(false); setAsking(null); setConfirmSkip(false); setPhase("playback");
     const live = () => my === runId.current && skip.current !== "all";
+    if (round.react && live()) await say(iv, round.react); // their reaction to your answer, in their current mood
     for (let i = 0; i < rv.length && live(); i++) {
       skip.current = "none";
       setShown(i + 1);
@@ -341,20 +358,21 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
     setPhase("idle");
   }, [call, save]);
 
-  const send = async () => {
+  /** skipped: an honest "I don't know this one" is sent for the student (the server writes it); it counts against them. */
+  const send = async (skipped = false) => {
     const ans = text.trim();
-    if (!ans || !a || phase === "sending") return;
+    if ((!ans && !skipped) || !a || phase === "sending") return;
     if (listening) stopRef.current();
     cut.current();
     const idx = a.turn;
     const meta = spokenRef.current;
     setPhase("sending");
-    const s = await call(() => api.arenaAnswer(ans, meta.spoken ? meta.secs : null, meta.spoken, !!probe, meta.spoken ? meta.silences ?? 0 : 0));
+    const s = await call(() => api.arenaAnswer(ans, meta.spoken ? meta.secs : null, meta.spoken, !!probe, meta.spoken ? meta.silences ?? 0 : 0, skipped));
     if (!s?.arena) { setPhase("idle"); return; } // busy: the typed answer stays in the box
     save(s);
     if (s.probe) { // the interviewer cuts in: keep the answer, let the user add to it
       setPhase("idle"); setProbe(s.probe);
-      void say(interviewer, s.probe);
+      void say(ivPerson(s.arena), s.probe); // in the mood the answer just put them in
       return;
     }
     setText(""); setProbe(""); spokenRef.current = { t0: 0, secs: null, spoken: false };
@@ -488,8 +506,14 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
           </div>
         </div>
         <div style={{ display: "grid", justifyItems: "center", gap: 8 }}>
-          <Seat c={{ key: "interviewer", name: a.interviewer.name, face: a.interviewer.face }} speaking={speaker === "interviewer" && !preparing} thinking={speaker === "interviewer" && preparing} size={72} />
+          <Seat c={{ key: "interviewer", name: a.interviewer.name, face: a.interviewer.face }} speaking={speaker === "interviewer" && !preparing} thinking={speaker === "interviewer" && preparing} size={72} tint={MOOD_TINT[a.mood?.level ?? "calm"]} />
           <span className="tiny">{a.interviewer.title} · interviewer</span>
+          {a.mood && (
+            <motion.span key={a.mood.level} className={`iv-mood ${a.mood.level}`} role="status" aria-live="polite" title={`Patience ${a.mood.patience} of 100: drops with vague or skipped answers, recovers with strong ones`}
+              initial={reduce ? false : { scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={spring}>
+              <Icon name="gauge" size={14} />Mood: {a.mood.label}
+            </motion.span>
+          )}
           <AnimatePresence mode="wait">
             <motion.blockquote key={question?.text} initial={{ opacity: 0, y: 10, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, y: -10 }} transition={spring}
               aria-live="polite" className="ar-question">
@@ -517,8 +541,10 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
           <div className="stack" style={{ gap: 10 }}>
             {cur!.probes?.user && <div className="ar-cut"><b>{first(a.interviewer.name)} cut in:</b> {cur!.probes.user.q}</div>}
             <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} className="ar-bubble me">{cur!.answers.user}</motion.div>
+            {cur!.skipped && <span className="ar-adj minus" style={{ justifySelf: "end" }}>Skipped: counts against you</span>}
+            {cur!.react && <div className={`ar-cut iv-react ${cur!.mood ?? "calm"}`}><b>{first(a.interviewer.name)}:</b> {cur!.react}</div>}
             {cur!.challenge?.a != null && chFrom && (
-              <div className="ar-thread"><span className="ar-cut"><b>{first(chFrom.name)} asked you:</b> {cur!.challenge.q}</span>{cur!.challenge.declined ? <span className="ar-adj minus">You skipped this question</span> : <div className="ar-bubble me">{cur!.challenge.a}</div>}</div>
+              <div className="ar-thread"><span className="ar-cut"><b>{first(chFrom.name)} asked you:</b> {cur!.challenge.q}</span><div className="ar-bubble me">{cur!.challenge.a}</div>{cur!.challenge.declined && <span className="ar-adj minus">Skipped: counts against you</span>}</div>
             )}
             <AnimatePresence>
               {rivals.slice(0, shown).map((c, i) => {
@@ -577,12 +603,14 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
                 <b>{chFrom.name} turns to you:</b>
                 <p className="small" style={{ color: "var(--ink)" }}>&ldquo;{ch.q}&rdquo;</p>
                 <label className="sr-only" htmlFor="ch-reply">Your reply to {chFrom.name}</label>
-                <textarea id="ch-reply" className="textarea" rows={3} maxLength={800} value={reply.text} disabled={reply.busy} onChange={(e) => { setReply({ ...reply, text: e.target.value }); if (speaker === chFrom.key) cut.current(); }} placeholder="Reply calmly. The panel hears this too." />
-                {confirmSkip && <p className="ar-warn" role="alert"><Icon name="alert" size={16} />Skipping may cost you points with the panel.</p>}
+                <textarea id="ch-reply" className="textarea" rows={3} maxLength={800} value={reply.text} disabled={reply.busy} aria-keyshortcuts="Control+Enter Meta+Enter"
+                  onKeyDown={ctrlEnter(() => { if (reply.text.trim().split(/\s+/).length >= 2) void sendReply(false); })} onChange={(e) => { setReply({ ...reply, text: e.target.value }); if (speaker === chFrom.key) cut.current(); }} placeholder="Reply calmly. The panel hears this too." />
+                {confirmSkip && <p className="ar-warn" role="alert"><Icon name="alert" size={16} />Skipping sends &ldquo;I&apos;m not sure&rdquo; for you, and the panel counts it against you.</p>}
                 <div className="row">
                   <Button size="sm" variant="primary" type="submit" disabled={!reply.busy && reply.text.trim().split(/\s+/).length < 2} {...busy(reply.busy)}>{reply.busy ? <Working label={retrying || "Sending…"} /> : "Reply"}</Button>
                   <Button size="sm" variant={confirmSkip ? "danger" : "ghost"} onClick={() => sendReply(true)} disabled={reply.busy}>{confirmSkip ? "Skip anyway" : "Skip this question"}</Button>
-                  {confirmSkip && <Button size="sm" variant="ghost" onClick={() => setConfirmSkip(false)} disabled={reply.busy}>Answer instead</Button>}
+                  {confirmSkip && <Button size="sm" onClick={() => setConfirmSkip(false)} disabled={reply.busy}><Icon name="pen" size={14} />Answer instead</Button>}
+                  <span className="tiny"><kbd className="iv-kbd">{mod}</kbd> + <kbd className="iv-kbd">Enter</kbd> to reply</span>
                 </div>
               </motion.form>
             )}
@@ -628,7 +656,7 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
             )}
           </AnimatePresence>
           {listening && <Waveform active tone="red" bars={28} />}
-          <textarea className="textarea" aria-label="Your answer" value={text} onChange={(e) => { setText(e.target.value); if (!listening) spokenRef.current.spoken = spokenRef.current.spoken && !!e.target.value; }}
+          <textarea className="textarea" aria-label="Your answer" value={text} aria-keyshortcuts="Control+Enter Meta+Enter" onKeyDown={ctrlEnter(() => void send())} onChange={(e) => { setText(e.target.value); if (!listening) spokenRef.current.spoken = spokenRef.current.spoken && !!e.target.value; }}
             placeholder={speechSupported() ? "Tap the mic and answer out loud, or type here" : "Type your answer"} disabled={phase === "sending"} />
           <div className="row" style={{ alignItems: "center" }}>
             {speechSupported() && (
@@ -636,9 +664,11 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
                 <Icon name="mic" />{listening ? "Stop" : "Answer by voice"}{!listening && <span className="rec-badge">Recommended</span>}
               </Button>
             )}
-            <Button variant="primary" onClick={send} disabled={!text.trim() && phase !== "sending"} {...busy(phase === "sending")}>{phase === "sending" ? <Working label={retrying || sendLabel} /> : <><Icon name="send" />{failed ? "Send again" : "Send answer"}</>}</Button>
+            <Button variant="primary" onClick={() => send()} disabled={!text.trim() && phase !== "sending"} {...busy(phase === "sending")}>{phase === "sending" ? <Working label={retrying || sendLabel} /> : <><Icon name="send" />{failed ? "Send again" : "Send answer"}</>}</Button>
+            <Button onClick={() => send(true)} disabled={phase === "sending"} title="Sends an honest 'I don't know this one' as your answer. The panel counts it against you."><Icon name="skip" />Skip question</Button>
             {speaker === "interviewer" && <Button size="sm" variant="ghost" onClick={() => cut.current()}>Skip the reading</Button>}
           </div>
+          <p className="tiny" style={{ margin: 0 }}><kbd className="iv-kbd">{mod}</kbd> + <kbd className="iv-kbd">Enter</kbd> sends your answer · Skip sends &ldquo;I don&apos;t know this one&rdquo; for you and counts against you.</p>
           {err && <p className="err" role="alert">{err}</p>}
         </section>
       )}

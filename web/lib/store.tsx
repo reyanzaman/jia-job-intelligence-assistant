@@ -10,7 +10,7 @@ export function friendly(e: unknown): string {
   if (e instanceof ApiError) {
     const m = e.message || "";
     if (e.status === 401) return "Jia needs the demo passcode. Enter it to continue.";
-    if (e.status === 402) return /session/i.test(m) ? "This session hit its AI spending limit. Press Reset cost in the header, then retry."
+    if (e.status === 402) return /session/i.test(m) ? "This session hit its AI spending limit. Press Start over in the header to begin a new session."
       : "The demo's overall AI budget is used up, so AI features are paused.";
     if (e.status === 503 || e.status === 504 || e.status === 429) return "The AI is busy right now. Wait a few seconds and retry.";
     if (e.status === 502) return m && !/bad gateway/i.test(m) ? m : "A service Jia relies on didn't answer. Please retry.";

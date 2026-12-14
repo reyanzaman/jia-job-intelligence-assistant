@@ -62,6 +62,13 @@ def _key_index() -> int:
     return ready[0] if ready else min(range(len(KEYS)), key=lambda i: _key_cool.get(i, 0))
 
 
+def reload_keys() -> None:
+    """After a key changed in the environment (Settings in the interface): rebuild the key list and drop cached clients."""
+    KEYS[:] = [k for k in (os.getenv("LLM_API_KEY"), os.getenv("LLM_API_KEY_BACKUP")) if k]
+    _clients.clear()
+    _key_cool.clear()
+
+
 def client(i: int | None = None) -> OpenAI:
     i = _key_index() if i is None else i
     if i not in _clients:

@@ -4,6 +4,7 @@ The session keeps v1's shape (agent.SESSIONS) and adds S["v2"]; every screen ren
 Routes for later stages (course, projects, resume, apply) live in prep.py and share the helpers here.
 """
 import json
+import os
 import re
 import sys
 import threading
@@ -75,7 +76,7 @@ AI_LABELS = {"prep.quiz": "Writing a checkpoint quiz", "prep.checkpoint": "Marki
              "prep.fill_brief": "Writing the project brief", "apply.prepare_one": "Writing why you fit the job",
              "classroom._builtin": "Writing the classroom slides", "classroom.debate": "Counsellor feedback on your debate",
              "arena._rival_answers": "Writing the other candidates' answers", "arena.start": "Setting up the interview panel",
-             "arena._challenge": "Interviewer follow-up question", "arena.ask": "The panel answers your question",
+             "arena._challenge": "Interviewer follow-up question", "arena.assess": "The interviewer weighs your answer", "arena.ask": "The panel answers your question",
              "arena.reply": "Interviewer reply", "arena._judge": "Judging the interview",
              "agent._one_pack": "Writing the cover letter and email", "agent.turn": "Thinking about your message",
              "agent.run_mission": "Summing up the mission", "cv.extract_profile": "Structuring your CV",
@@ -200,7 +201,14 @@ def state(S: dict) -> dict:
     return {**{k: v[k] for k in ("stage", "busy", "jobs", "selected", "analysis", "plan", "course", "projects", "resume",
                                  "applications", "interview")}, "market": v.get("market"),
             "steps": S["live"], "profile": prof, "spend_usd": round(llm.spent(S["id"]), 4), "model": llm.MODEL,
-            "fresh": S.get("fresh_v2", {}), "arena": v.get("arena"), "queue": v.get("queue") or [], "batch": batch(v)}
+            "fresh": S.get("fresh_v2", {}), "arena": v.get("arena"), "queue": v.get("queue") or [], "batch": batch(v),
+            "cv_check": _cv_check(v.get("resume"))}
+
+
+def _cv_check(r: dict | None) -> dict | None:
+    """{errors, warnings, issues} for the CV (resume.check, code only); errors block export. None before the CV exists."""
+    from .resume import cv_check  # resume imports this module, so import late
+    return cv_check(r)
 
 
 def _unlock_all(S: dict) -> None:
@@ -741,17 +749,53 @@ def set_stage(b: Stage, x_passcode: str | None = Header(None)):
     return state(S)
 
 
-# ---------------------------------------------------------------- small actions: reset cost, add a skill
+# ---------------------------------------------------------------- small actions: add a skill
 class Id(BaseModel):
     id: str
 
 
-@router.post("/api/v2/reset-cost")
-def reset_cost(b: Id, x_passcode: str | None = Header(None)):
-    """'Reset cost': this session's figure and per-session cap restart at zero. No rows are deleted and the overall cap still applies."""
-    S = session(b.id, x_passcode)
-    llm.reset_session(S["id"])
-    return state(S)
+# Settings: API keys typed in the interface override the .env ones for this server process only. Nothing is written to
+# disk, so after a restart the .env keys are used again. Keys are never sent back to the page, only their last 4 characters.
+# ponytail: one set of keys for the whole server, not per session; per-session keys if several teams share one server.
+KEY_NAMES = {"LLM_API_KEY": "AI model key", "JSEARCH_KEY": "Job search key (JSearch / OpenWebNinja)", "OPENAI_API_KEY": "Voice key (OpenAI, optional: otherwise the AI model key is used)"}
+_ENV_KEYS = {n: os.getenv(n) or "" for n in KEY_NAMES}  # what .env gave at start-up (server.py loads it before importing this)
+
+
+def _keys_view() -> list[dict]:
+    out = []
+    for n, label in KEY_NAMES.items():
+        v = os.getenv(n) or ""
+        out.append({"name": n, "label": label, "set": bool(v), "ends": v[-4:] if len(v) >= 12 else "",
+                    "source": "none" if not v else "interface" if v != _ENV_KEYS[n] else ".env"})
+    return out
+
+
+class Keys(BaseModel):
+    id: str
+    keys: dict[str, str]  # name -> new key; "" = go back to the .env key
+
+
+@router.get("/api/v2/settings/keys")
+def get_keys(id: str, x_passcode: str | None = Header(None)):
+    session(id, x_passcode)
+    return {"keys": _keys_view()}
+
+
+@router.post("/api/v2/settings/keys")
+def set_keys(b: Keys, x_passcode: str | None = Header(None)):
+    session(b.id, x_passcode)
+    for n, v in b.keys.items():
+        v = (v or "").strip()
+        if n not in KEY_NAMES:
+            raise HTTPException(400, f"Unknown key: {n}")
+        if v and (len(v) > 300 or not re.fullmatch(r"[\x21-\x7e]+", v)):
+            raise HTTPException(400, f"{KEY_NAMES[n]}: that doesn't look like an API key (no spaces, at most 300 characters).")
+        if v or _ENV_KEYS[n]:
+            os.environ[n] = v or _ENV_KEYS[n]
+        else:
+            os.environ.pop(n, None)
+    llm.reload_keys()
+    return {"keys": _keys_view()}
 
 
 @router.get("/api/v2/skills")
@@ -809,14 +853,16 @@ SAMPLE_PAY = {"malaysia": 1200, "singapore": 1000}  # sample student's own floor
 
 
 def sample_persona(country: str, rng=None) -> dict:
-    """A random fictional student whose name matches the country (Malay, Chinese or Indian names for Malaysia).
+    """A random fictional student whose name matches the country (a Malaysian Chinese name for Malaysia).
     Contacts are example.com / octocat only; the experience is ordinary and believable for a Year 2 student."""
     import random
     from .arena import cast  # the same per-country name pools as the interview panel
     rng = rng or random.Random()
+    my_names = ["Tan Wei Ling", "Lim Jia Hui", "Ong Kai Xuan", "Chong Mei Yee", "Lee Zhi Hao", "Goh Shu Ting",  # fictional
+                "Wong Jun Kit", "Ng Hui Min", "Teh Zi Yang", "Chan Xin Yi", "Yap Jia Wen", "Low Kah Meng"]
     c = country.strip().lower() if country.strip().lower() in SAMPLE_PLACES else "malaysia"
     try:
-        who = cast(c, n=1, rng=rng)[0]
+        who = {"name": rng.choice(my_names), "origin": "Chinese"} if c == "malaysia" else cast(c, n=1, rng=rng)[0]
     except Exception:  # noqa: BLE001  the pools belong to another module: never break the sample on them
         who = {"name": rng.choice(["Nur Aisyah", "Tan Wei Ming", "Kavitha Raj"]), "origin": "Malay"}
     city, uni = rng.choice(SAMPLE_PLACES[c])

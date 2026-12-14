@@ -2,10 +2,10 @@
 import { motion, useReducedMotion } from "motion/react";
 import { CountUp } from "../ui/CountUp";
 
-/** Half-dial for an interview-callback chance estimate (scale tops out at 50%; chance.py caps estimates at 45%). */
+/** Half-dial for an interview-callback chance estimate (scale tops out at 80%; chance.py never reaches 75%). */
 export function ChanceDial({ value, label, tone = "brand", range, layoutId }: { value: number; label: string; tone?: "brand" | "mint" | "muted"; range?: [number, number]; layoutId?: string }) {
   const reduce = useReducedMotion();
-  const max = 50, v = Math.max(0, Math.min(max, value)) / max;
+  const max = 80, v = Math.max(0, Math.min(max, value)) / max;
   const L = Math.PI * 70;
   const color = tone === "mint" ? "var(--mint)" : tone === "muted" ? "var(--faint)" : "var(--brand)";
   return (

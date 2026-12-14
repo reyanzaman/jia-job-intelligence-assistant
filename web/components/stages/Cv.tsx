@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, fileUrl, NotReadyError, SessionExpiredError, asState } from "@/lib/api";
 import { spring } from "@/lib/motion";
 import { useJia } from "@/lib/store";
-import type { CvRating, RenderResult, Resume, Template } from "@/lib/types";
+import type { CvCheck, CvIssue, CvRating, JiaState, RenderResult, Resume, Template } from "@/lib/types";
 import { AtsXrayPanel } from "../graphics/AtsXray";
 import { CvRatingPanel } from "../graphics/CvRating";
 import { PaperPreview } from "../graphics/PaperPreview";
@@ -48,7 +48,7 @@ const FONTS = [
   { value: "Segoe UI", label: "Segoe UI", hint: "Sans · modern" }, { value: "Trebuchet MS", label: "Trebuchet MS", hint: "Sans · friendly" },
 ];
 const ACCENTS = ["#1f3a5f", "#1d4ed8", "#0f766e", "#7a2e3a", "#5848e0", "#b45309", "#be185d", "#334155"];
-const SECTION_NAMES: Record<string, string> = { summary: "Summary", work: "Experience", projects: "Projects", education: "Education", skills: "Skills", languages: "Languages", certificates: "Certificates" };
+const SECTION_NAMES: Record<string, string> = { basics: "Basics", ats: "ATS check", summary: "Summary", work: "Experience", projects: "Projects", education: "Education", skills: "Skills", languages: "Languages", certificates: "Certificates" };
 const DRAFT = "jia-cv-draft"; // unsaved edits survive a failed save or a reload (this tab only)
 
 // ---- validation (inline, before export)
@@ -116,14 +116,38 @@ function Input({ f, value, onChange, id, err }: { f: Field; value: unknown; onCh
 
 const FieldErr = ({ id, err }: { id: string; err?: string }) => err ? <p className="err" id={`${id}-err`}>{err}</p> : null;
 
-function ListEditor({ k, items, onChange, errs }: { k: ListKey; items: Record<string, unknown>[]; onChange: (v: Record<string, unknown>[]) => void; errs: Errors }) {
+/** A collapsible editor section: a real button with aria-expanded, an animated chevron, and a height animation
+ *  (instant under prefers-reduced-motion). The body unmounts when closed, so jump() opens it before focusing. */
+function Fold({ k, title, count, bad, open, onToggle, children }: { k: string; title: string; count?: number; bad?: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  const reduce = useReducedMotion();
+  const t = reduce ? { duration: 0 } : spring;
+  return (
+    <div className="cv-fold" id={`sec-${k}`}>
+      <h3 className="cv-fold-h">
+        <button type="button" aria-expanded={open} aria-controls={open ? `sec-${k}-body` : undefined} onClick={onToggle}>
+          <span className="cv-fold-t">{title}</span>
+          {count != null && <span className="tiny num">{count}</span>}
+          {bad ? <span className="pill warn">{bad} to fix</span> : null}
+          <motion.span className="cv-chev" aria-hidden animate={{ rotate: open ? 180 : 0 }} transition={t}><Icon name="chevron" size={18} /></motion.span>
+        </button>
+      </h3>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div key="body" id={`sec-${k}-body`} className="cv-fold-body" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }} transition={t}>
+            <div className="stack">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function ListEditor({ k, items, onChange, errs, open, onToggle, bad }: { k: ListKey; items: Record<string, unknown>[]; onChange: (v: Record<string, unknown>[]) => void; errs: Errors; open: boolean; onToggle: () => void; bad: number }) {
   const spec = SPECS[k];
-  const bad = items.some((_, i) => spec.fields.some((f) => errs[`${k}-${i}-${f.k}`]));
   const move = (i: number, d: number) => { const n = [...items]; const [x] = n.splice(i, 1); n.splice(i + d, 0, x); onChange(n); };
   return (
-    <details className="sec" open={k === "work" || k === "projects" || bad}>
-      <summary>{spec.title} <span className="tiny" style={{ marginLeft: 8, marginRight: "auto" }}>{items.length}</span>{bad && <span className="pill warn" style={{ marginRight: 8 }}>Check</span>}</summary>
-      <div className="stack">
+    <Fold k={k} title={spec.title} count={items.length} bad={bad} open={open} onToggle={onToggle}>
         {items.map((it, i) => (
           <motion.div key={i} className="item" layout="position" transition={spring}>
             <div className="item-head">
@@ -147,8 +171,77 @@ function ListEditor({ k, items, onChange, errs }: { k: ListKey; items: Record<st
           </motion.div>
         ))}
         <Button size="sm" onClick={() => onChange([...items, { ...spec.blank }])}><Icon name="plus" size={16} />Add {spec.title.toLowerCase().replace(/s$/, "")}</Button>
+    </Fold>
+  );
+}
+
+/** Optional photo: checked here for a quick answer, then validated, cropped and re-encoded by the server. */
+function PhotoField({ photo, onDone }: { photo?: string; onDone: (s: JiaState) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const run = async (fn: () => Promise<JiaState>) => {
+    setBusy(true); setErr("");
+    try { onDone(await fn()); } catch (e) { setErr(why(e)); } finally { setBusy(false); if (input.current) input.current.value = ""; }
+  };
+  const pick = (f?: File | null) => {
+    if (!f) return;
+    if (!/^image\/(jpeg|png)$/.test(f.type)) { setErr("Please choose a JPG or PNG photo."); return; }
+    if (f.size > 3_000_000) { setErr("That photo is over 3 MB. Please choose a smaller one."); return; }
+    void run(() => api.resumePhoto(f));
+  };
+  return (
+    <div className="cv-photo">
+      <div className="cv-photo-frame">{photo ? <img src={fileUrl(photo.split("/").pop() ?? "")} alt="Your CV photo" /> : <Icon name="user" size={28} />}</div>
+      <div className="cv-photo-text">
+        <span className="label">Photo <span className="opt">optional</span></span>
+        <div className="row tight">
+          <Button size="sm" onClick={() => input.current?.click()} disabled={busy}><Icon name="image" size={16} />{photo ? "Change photo" : "Add photo"}</Button>
+          {photo && <Button size="sm" variant="ghost" onClick={() => void run(api.resumePhotoRemove)} disabled={busy}><Icon name="trash" size={16} />Remove photo</Button>}
+          {busy && <Working label="Saving photo…" />}
+        </div>
+        <p className="tiny cv-photo-note"><Icon name="info" size={14} />JPG or PNG, up to 3 MB. Every design places it to suit its layout. A photo is optional: some employers and most hiring systems prefer CVs without one.</p>
+        {err && <p className="err" role="alert">{err}</p>}
+        <input ref={input} type="file" accept="image/jpeg,image/png" hidden aria-label="Choose a photo" onChange={(e) => pick(e.target.files?.[0])} />
       </div>
-    </details>
+    </div>
+  );
+}
+
+/** The checks beside the preview (resume.check on the server): errors block export, warnings don't. */
+function Issues({ check, pending, onJump }: { check?: CvCheck | null; pending: boolean; onJump: (i: CvIssue) => void }) {
+  const [open, setOpen] = useState(true);
+  if (!check) return null;
+  const { errors, warnings, issues } = check;
+  return (
+    <section className={`cv-issues${errors ? " bad" : warnings ? " meh" : " ok"}`} aria-labelledby="cv-issues-h">
+      <div className="cv-issues-head">
+        <Icon name={errors ? "alert" : warnings ? "info" : "check"} size={16} />
+        <h2 id="cv-issues-h" aria-live="polite">
+          {errors ? `${errors} error${errors > 1 ? "s" : ""} to fix` : "No errors"}
+          {warnings ? <span className="cv-issues-w"> · {warnings} warning{warnings > 1 ? "s" : ""}</span> : null}
+        </h2>
+        {pending && <Working label="Checking…" />}
+        {issues.length > 0 && (
+          <Button size="sm" variant="ghost" className="cv-issues-tog" aria-expanded={open} aria-controls="cv-issues-list" onClick={() => setOpen((o) => !o)}>
+            {open ? "Hide" : "Show"}<Icon name="chevron" size={14} className={open ? "flip" : undefined} />
+          </Button>
+        )}
+      </div>
+      {open && issues.length > 0 && (
+        <ul id="cv-issues-list" className="cv-issues-list">
+          {issues.map((x, i) => (
+            <li key={`${x.id}-${i}`}>
+              <button type="button" className={`cv-issue ${x.level}`} onClick={() => onJump(x)}>
+                <span className="cv-issue-tag">{x.level === "error" ? "Error" : "Warning"}</span>
+                <span className="cv-issue-msg">{x.msg}</span>
+                <span className="cv-issue-sec">{SECTION_NAMES[x.section] ?? x.section}<Icon name="chevronRight" size={14} /></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -227,6 +320,8 @@ export function CvBuilder() {
   const [problem, setProblem] = useState<Problemo>(null);
   const [note, setNote] = useState("");
   const [showErrs, setShowErrs] = useState(false);
+  const [open, setOpen] = useState<Record<string, boolean>>({ basics: true, summary: true, work: true, projects: true });
+  const toggle = (k: string) => setOpen((o) => ({ ...o, [k]: !o[k] }));
   const [html, setHtml] = useState("");
   const [previewing, setPreviewing] = useState(false);
   const dirty = useRef(false);
@@ -294,6 +389,7 @@ export function CvBuilder() {
     setProblem(null);
     try {
       const r = await api.resume();
+      api.state().then((st) => { if (alive.current) setState(st); }).catch(() => {}); // the CV now exists, so the state carries its cv_check
       const draft = readDraft();
       if (draft && JSON.stringify(clean(draft)) !== JSON.stringify(clean(r))) { setCv(draft); dirty.current = true; edits.current++; setNote("Jia restored edits that hadn't been saved yet."); }
       else { writeDraft(null); setCv(r); }
@@ -311,7 +407,8 @@ export function CvBuilder() {
     const n = edits.current;
     setSave({ s: "saving" });
     try {
-      await api.saveResume(clean(r));
+      const st = asState(await api.saveResume(clean(r)));
+      if (st && alive.current) setState(st); // carries cv_check, the server's list of problems
       if (edits.current === n) { dirty.current = false; writeDraft(null); }
       if (alive.current) { setSave({ s: "saved" }); setVer((v) => v + 1); }
       return true;
@@ -356,6 +453,27 @@ export function CvBuilder() {
   const valueOf = (id: string) => { const [k, i, f] = id.split("-"); return k === "b" ? (cv.basics as unknown as Record<string, unknown>)[i] : ((cv as unknown as Record<string, Record<string, unknown>[]>)[k]?.[+i]?.[f]); };
   const shownErrs: Errors = showErrs ? errs : Object.fromEntries(Object.entries(errs).filter(([id]) => String(valueOf(id) ?? "").trim()));
   const errCount = Object.keys(errs).length;
+  const check = state?.cv_check;
+  const blockN = check?.errors || errCount; // the server's checks, or the editor's own while a save is on its way
+  const blocked = blockN > 0;
+  const sectionErrs = (k: string) => (check?.issues ?? []).filter((x) => x.level === "error" && x.section === k).length;
+  /** Open the section, then bring the field (or the section) into view and focus it. */
+  const jump = (id: string, section: string) => {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (section === "ats") { document.getElementById("ats-xray")?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" }); return; }
+    setShowErrs(true);
+    setOpen((o) => ({ ...o, [section]: true }));
+    setTimeout(() => {
+      const el = (id && document.getElementById(id)) || document.querySelector<HTMLElement>(`#sec-${section} button`);
+      el?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+      el?.focus({ preventScroll: true });
+    }, reduce ? 30 : 380); // after the section's open animation
+  };
+  const photoDone = (s: JiaState) => {
+    setState(s);
+    setCv((r) => (r ? { ...r, meta: { ...r.meta, photo: s.resume?.meta.photo } } : r)); // not an edit: the server already has it
+    setVer((v) => v + 1); setThumbVer((v) => v + 1);
+  };
 
   const pickDesign = (d: (typeof DESIGNS)[number]) => {
     const old = DESIGNS.find((x) => x.id === meta.template);
@@ -397,11 +515,10 @@ export function CvBuilder() {
 
   const render = async () => {
     if (busy) return;
-    if (errCount) {
-      setShowErrs(true);
-      setProblem({ what: "render", msg: `Fix ${errCount} highlighted field${errCount > 1 ? "s" : ""} first, so the PDF is right.` });
-      const id = Object.keys(errs)[0];
-      setTimeout(() => { const el = document.getElementById(id); el?.closest("details")?.setAttribute("open", ""); el?.focus(); el?.scrollIntoView({ block: "center", behavior: "smooth" }); }, 50);
+    if (blocked) {
+      const first = check?.issues.find((x) => x.level === "error");
+      const id = first?.id ?? Object.keys(errs)[0] ?? "";
+      jump(id, first?.section ?? (id.startsWith("b-") ? "basics" : id.split("-")[0]));
       return;
     }
     setBusy("render"); setProblem(null);
@@ -420,7 +537,7 @@ export function CvBuilder() {
   };
 
   const exportJson = async () => {
-    if (busy) return;
+    if (busy || blocked) return;
     setBusy("json"); setProblem(null);
     try {
       await saveNow();
@@ -536,7 +653,9 @@ export function CvBuilder() {
           </section>
 
           <section className="card stack" aria-labelledby="basics-h">
-            <h2 id="basics-h" className="card-title">Basics</h2>
+            <h2 id="basics-h" className="card-title">Your details</h2>
+            <div className="cv-folds">
+            <Fold k="basics" title="Basics" bad={sectionErrs("basics")} open={!!open.basics} onToggle={() => toggle("basics")}>
             <div className="grid-2" style={{ gap: 12 }}>
               {(["name", "label", "email", "phone", "url"] as const).map((k) => {
                 const id = `b-${k}`;
@@ -550,24 +669,32 @@ export function CvBuilder() {
               })}
               <div className="field"><label htmlFor="b-city">City</label>
                 <input id="b-city" className="input" autoComplete="address-level2" value={cv.basics.location?.city ?? ""} onChange={(e) => edit((r) => ({ ...r, basics: { ...r.basics, location: { ...r.basics.location, city: e.target.value } } }))} /></div>
-              <div className="field" style={{ gridColumn: "1 / -1" }}><label htmlFor="b-sum">Summary</label>
-                <textarea id="b-sum" className="textarea" value={cv.basics.summary ?? ""} onChange={(e) => edit((r) => ({ ...r, basics: { ...r.basics, summary: e.target.value } }))} /></div>
             </div>
+            <PhotoField photo={meta.photo} onDone={photoDone} />
+            </Fold>
+            <Fold k="summary" title="Summary" bad={sectionErrs("summary")} open={!!open.summary} onToggle={() => toggle("summary")}>
+              <div className="field"><label htmlFor="b-sum">Summary <span className="opt">one or two lines</span></label>
+                <textarea id="b-sum" className="textarea" value={cv.basics.summary ?? ""} onChange={(e) => edit((r) => ({ ...r, basics: { ...r.basics, summary: e.target.value } }))} /></div>
+            </Fold>
             {(Object.keys(SPECS) as ListKey[]).map((k) => (
-              <ListEditor key={k} k={k} errs={shownErrs} items={((cv as unknown as Record<string, Record<string, unknown>[]>)[k]) ?? []} onChange={(v) => edit((r) => ({ ...r, [k]: v }))} />
+              <ListEditor key={k} k={k} errs={shownErrs} open={!!open[k]} onToggle={() => toggle(k)} bad={sectionErrs(k)}
+                items={((cv as unknown as Record<string, Record<string, unknown>[]>)[k]) ?? []} onChange={(v) => edit((r) => ({ ...r, [k]: v }))} />
             ))}
+            </div>
           </section>
 
           <section className="card stack" aria-labelledby="json-h">
             <h2 id="json-h" className="card-title">Take it elsewhere</h2>
             <p className="small" style={{ margin: 0 }}>A JSON Resume file works with any résumé tool that imports the open jsonresume.org format.</p>
             <div className="row">
-              <Button onClick={exportJson} disabled={!!busy}>{busy === "json" ? <Working label="Preparing the file…" /> : <><Icon name="download" />Download JSON Resume</>}</Button>
+              <Button onClick={exportJson} disabled={!!busy || blocked} aria-describedby={blocked ? "cv-block-json" : undefined}>{busy === "json" ? <Working label="Preparing the file…" /> : <><Icon name="download" />Download JSON Resume</>}</Button>
             </div>
+            {blocked && <p className="small cv-block" id="cv-block-json"><Icon name="lock" size={14} />Fix the {blockN} error{blockN > 1 ? "s" : ""} beside the preview to export.</p>}
           </section>
         </div>
 
         <div className="preview cv-side">
+          <Issues check={check} pending={save.s === "saving"} onJump={(x) => jump(x.id, x.section)} />
           <AnimatePresence>
             {save.s === "error" && <Problem key="save" msg={`Your last edits aren't saved yet: ${save.msg} They're kept in this tab.`} onRetry={() => void saveNow()} />}
             {problem && problem.what !== "load" && (problem.what !== "tailor" || !jobs.length) && <Problem key={problem.what} msg={problem.msg} onRetry={problem.retry} />}
@@ -585,11 +712,12 @@ export function CvBuilder() {
           </>} />
           <div className="cv-actions">
             {busy === "render" ? <span className="btn cv-wait"><Working label={renderLabel} /></span>
-              : <Button variant={files ? "default" : "primary"} onClick={render} disabled={!!busy}><Icon name="file" />{files ? "Remake PDF + Word" : "Make PDF + Word"}</Button>}
-            {files?.pdf && <a className="btn" href={fileUrl(files.pdf)} download><Icon name="download" />PDF</a>}
-            {files?.docx && <a className="btn" href={fileUrl(files.docx)} download><Icon name="download" />Word</a>}
+              : <Button variant={files ? "default" : "primary"} onClick={render} disabled={!!busy || blocked} aria-describedby={blocked ? "cv-block" : undefined}><Icon name="file" />{files ? "Remake PDF + Word" : "Make PDF + Word"}</Button>}
+            {files?.pdf && (blocked ? <span className="btn cv-off" aria-disabled="true"><Icon name="download" />PDF</span> : <a className="btn" href={fileUrl(files.pdf)} download><Icon name="download" />PDF</a>)}
+            {files?.docx && (blocked ? <span className="btn cv-off" aria-disabled="true"><Icon name="download" />Word</span> : <a className="btn" href={fileUrl(files.docx)} download><Icon name="download" />Word</a>)}
             <Button variant={files ? "primary" : "default"} className="cv-next" onClick={() => go("interview")} disabled={busy === "tailor"}>Continue to interview<Icon name="arrow" /></Button>
           </div>
+          {blocked && <p className="small cv-block" id="cv-block" role="status"><Icon name="lock" size={14} />Export is locked until the {blockN} error{blockN > 1 ? "s" : ""} above {blockN > 1 ? "are" : "is"} fixed. Warnings don&apos;t block it.</p>}
           <Button size="sm" variant="ghost" className="cv-xray-link" onClick={() => document.getElementById("ats-xray")?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" })}>
             <Icon name="down" size={14} />See how a hiring system reads it{files?.xray?.issues?.length ? ` (${files.xray.issues.length} note${files.xray.issues.length > 1 ? "s" : ""})` : ""}</Button>
         </div>

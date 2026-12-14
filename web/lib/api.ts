@@ -62,7 +62,11 @@ async function j<T>(path: string, b: Body = {}): Promise<T> {
 const id = () => sid.get();
 const q = (path: string) => `${path}?id=${encodeURIComponent(id())}`;
 
+export type ApiKey = { name: string; label: string; set: boolean; ends: string; source: "none" | "interface" | ".env" };
+
 export const api = {
+  keys: () => j<{ keys: ApiKey[] }>(q("/api/v2/settings/keys")),
+  setKeys: (keys: Record<string, string>) => j<{ keys: ApiKey[] }>("/api/v2/settings/keys", { json: { id: id(), keys } }),
   newSession: async () => {
     const r = await j<{ id: string }>("/api/session", { method: "POST" });
     sid.set(r.id);
@@ -89,7 +93,6 @@ export const api = {
   search: (remove: string[]) => j<JiaState>("/api/v2/search", { json: { id: id(), remove } }),
   knownSkills: async () => (await j<{ skills: string[] }>(q("/api/v2/skills"))).skills,
   addSkill: (skill: string) => j<JiaState>("/api/v2/skills", { json: { id: id(), skill } }),
-  resetCost: () => j<JiaState>("/api/v2/reset-cost", { json: { id: id() } }),
   select: (job_ids: string[]) => j<JiaState>("/api/v2/select", { json: { id: id(), job_ids } }),
   plan: (choices: Record<string, Choice>) => j<JiaState>("/api/v2/plan", { json: { id: id(), choices } }),
   nextBatch: () => j<JiaState>("/api/v2/next-batch", { json: { id: id() } }),
@@ -116,6 +119,8 @@ export const api = {
     j<JiaState>("/api/v2/projects/starter", { json: { id: id(), project_id, token, repo, private: isPrivate } }),
   /** The same starter as a zip, for students without a GitHub token. */
   starterZip: async (project_id: string) => (await raw("/api/v2/projects/starter", { json: { id: id(), project_id } })).blob(),
+  /** The project handbook as an A4 PDF (rendered in code; needs X-Passcode, so fetched as a blob). */
+  projectPdf: async (project_id: string) => (await raw(`${q("/api/v2/projects/pdf")}&project_id=${encodeURIComponent(project_id)}`)).blob(),
   projectDone: (project_id: string, repo_url: string) =>
     j<JiaState>("/api/v2/projects/done", { json: { id: id(), project_id, repo_url } }),
 
@@ -127,18 +132,22 @@ export const api = {
   previewHtml: async () => (await raw(q("/api/v2/resume/preview"))).text(),
   jsonResume: async () => (await raw(q("/api/v2/resume/json"))).blob(),
   /** Page one of the student's CV in a design, as an object URL (needs X-Passcode, so fetched, not linked). */
+  /** Optional CV photo (JPG/PNG); the server validates, crops and re-encodes it. */
+  resumePhoto: (photo: File) => { const f = new FormData(); f.set("id", id()); f.set("photo", photo); return j<JiaState>("/api/v2/resume/photo", { form: f }); },
+  resumePhotoRemove: () => j<JiaState>("/api/v2/resume/photo/remove", { json: { id: id() } }),
   resumeThumb: async (template: string) => URL.createObjectURL(await (await raw(`${q("/api/v2/resume/thumb")}&template=${encodeURIComponent(template)}`)).blob()),
 
   applyPrepare: (job_ids: string[]) => j<JiaState>("/api/v2/apply/prepare", { json: { id: id(), job_ids } }),
   applyFill: (job_id: string) => j<JiaState>("/api/v2/apply/fill", { json: { id: id(), job_id } }),
   applySubmit: (job_id: string) => j<JiaState>("/api/v2/apply/submit", { json: { id: id(), job_id } }),
   applyStatus: (job_id: string, status: Application["status"]) => j<JiaState>("/api/v2/apply/status", { json: { id: id(), job_id, status } }),
+  applyZip: (everything = false) => j<{ file: string }>("/api/v2/apply/zip", { json: { id: id(), everything } }),
   /** Draft (never send) the application email for a job that takes applications by email: one AI call. */
   applyEmail: (job_id: string) => j<JiaState>("/api/v2/apply/email", { json: { id: id(), job_id } }),
 
   arenaStart: (job_id: string) => j<JiaState>("/api/v2/arena/start", { json: { id: id(), job_id } }),
-  arenaAnswer: (answer: string, seconds: number | null, spoken: boolean, probed = false, silences = 0) =>
-    j<JiaState & { probe?: string; finished?: boolean }>("/api/v2/arena/answer", { json: { id: id(), answer, seconds: seconds ?? undefined, spoken, probed, silences } }),
+  arenaAnswer: (answer: string, seconds: number | null, spoken: boolean, probed = false, silences = 0, skipped = false) =>
+    j<JiaState & { probe?: string; finished?: boolean }>("/api/v2/arena/answer", { json: { id: id(), answer, seconds: seconds ?? undefined, spoken, probed, silences, skipped } }),
   arenaJudge: () => j<JiaState>("/api/v2/arena/judge", { json: { id: id() } }),
   arenaGet: () => j<{ arena: Arena | null }>(q("/api/v2/arena")),
   arenaAsk: (key: string, question: string) => j<JiaState>("/api/v2/arena/ask", { json: { id: id(), key, question } }),

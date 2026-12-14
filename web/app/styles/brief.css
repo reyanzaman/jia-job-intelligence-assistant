@@ -77,16 +77,17 @@
   height: max(500px, calc(100dvh - var(--chrome)));
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: var(--s6); align-items: stretch;
 }
-.srch-vis { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--s4); justify-items: center; align-items: center;
+/* One explicit column: an implicit auto column grew to the globe's square size and pushed it (and the stats) under the list. */
+.srch-vis { min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--s4); justify-items: center; align-items: center;
   padding: var(--s4); border-radius: var(--r-card); background: radial-gradient(120% 90% at 50% 40%, var(--brand-soft), transparent 70%); }
-.srch-globe { height: 100%; aspect-ratio: 1; max-width: 100%; min-height: 0; display: grid; place-items: center; }
+.srch-globe { width: 100%; height: 100%; min-height: 0; display: grid; place-items: center; }
 .srch-globe svg { width: 100%; height: 100% !important; }
 .srch-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s3); width: min(460px, 100%); }
 .srch-stats div { text-align: center; padding: var(--s2) var(--s3); border-radius: var(--r-ctl); background: var(--panel); border: 1px solid var(--line); }
 .srch-stats b { display: block; font-size: var(--t-24); font-weight: 750; letter-spacing: -0.02em; line-height: 1.2; }
 .srch-stats small { font-size: var(--t-13); color: var(--muted); }
 
-.srch-side { min-height: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; gap: var(--s4); }
+.srch-side { min-height: 0; min-width: 0; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; gap: var(--s4); }
 .srch-side h1 { font-size: clamp(1.5rem, 2.6vw, 2.125rem); line-height: 1.1; letter-spacing: -0.02em; }
 
 .srch-narr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); align-items: center; padding: var(--s3) var(--s4);
@@ -119,7 +120,7 @@
 @media (max-width: 900px) {
   .srch { --chrome: calc(var(--header-h) + 61px + var(--s5) * 2); grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: var(--s3); }
   .srch-vis { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: none; padding: var(--s2); gap: var(--s3); }
-  .srch-globe { height: clamp(96px, 18dvh, 160px); }
+  .srch-globe { width: clamp(96px, 18dvh, 160px); height: clamp(96px, 18dvh, 160px); }
   .srch-stats { grid-template-columns: 1fr; gap: 4px; }
   .srch-stats div { display: flex; align-items: baseline; gap: 8px; text-align: left; padding: 4px 10px; }
   .srch-stats b { font-size: var(--t-17); }

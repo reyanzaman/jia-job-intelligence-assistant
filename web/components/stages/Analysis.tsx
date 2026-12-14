@@ -1,10 +1,10 @@
 "use client";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api, verify } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { useJia } from "@/lib/store";
-import type { Choice, Decision, JobCard, Skill, Verified, VerifyQuestion } from "@/lib/types";
+import type { Chance, Choice, Decision, JobCard, Skill, Verified, VerifyQuestion } from "@/lib/types";
 import { ChanceDial } from "../graphics/ChanceDial";
 import { Radar } from "../graphics/Radar";
 import { Button } from "../ui/Button";
@@ -23,9 +23,9 @@ const TIER = ["", "preferred", "high", "critical"];
 const rec = (d: Decision): Choice => d.verdict ?? (d.gain >= 5 && !d.overqualified ? "prepare" : "apply");
 const times = (a: number, b: number) => (a >= 0.5 && b / a >= 1.15 ? ` (×${(b / a).toFixed(1)})` : "");
 
-function DecisionCard({ job, d, choice, onChoice, i, fresh }: { job: JobCard | undefined; d: Decision; choice: Choice; onChoice: (c: Choice) => void; i: number; fresh?: boolean }) {
+function DecisionCard({ job, d, choice, onChoice, i, fresh, flash }: { job: JobCard | undefined; d: Decision; choice: Choice; onChoice: (c: Choice) => void; i: number; fresh?: boolean; flash?: boolean }) {
   return (
-    <motion.article className="card decision" layoutId={job ? `job-${job.id}` : undefined} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={stagger(i, 0.08)}>
+    <motion.article className={`card decision${flash ? " flash" : ""}`} layoutId={job ? `job-${job.id}` : undefined} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={stagger(i, 0.08)}>
       <div className="row" style={{ flexWrap: "nowrap" }}>
         {job && <Logo job={job} size={44} />}
         <div style={{ minWidth: 0, flex: 1 }}>
@@ -111,8 +111,60 @@ function Report({ v, skills }: { v: Record<string, Verified>; skills: Skill[] })
   );
 }
 
+/** chance.py's own curve (CEILING 0.75, logistic around fit 87, stops cap at 1%), re-run with the "Proof of skills" factor
+ * at none vs all of the matched skills shown in real use. Same inputs as the server, so no number is invented. */
+const callback = (fit: number, stops: string[]) => (stops.length ? 1 : Math.max(1, Math.round(100 * 0.75 / (1 + Math.exp(-(fit - 87) / 7)))));
+function proof(c: Chance) {
+  const e = c.factors.find((f) => f.key === "evidence");
+  if (!e || c.stops.length) return null;
+  const base = c.fit - e.weight * e.score;
+  return { none: callback(base, c.stops), all: callback(base + e.weight, c.stops), now: c.chance, weight: e.weight };
+}
+
+/** What proof is worth, per job: a dumbbell from "nothing proven" to "everything proven", with today's chance marked. */
+function ProofChart({ decisions, byId }: { decisions: Record<string, Decision>; byId: Record<string, JobCard> }) {
+  const rows = Object.entries(decisions).flatMap(([id, d]) => { const p = proof(d.now); return p ? [{ id, job: byId[id], ...p }] : []; })
+    .sort((x, y) => (y.all - y.none) - (x.all - x.none));
+  if (!rows.length) return null;
+  const avg = (k: "none" | "all") => Math.round(rows.reduce((n, r) => n + r[k], 0) / rows.length);
+  const max = Math.max(10, ...rows.map((r) => r.all)) * 1.1;
+  const x = (v: number) => `${(v / max) * 100}%`;
+  const shown = rows.slice(0, 6);
+  return (
+    <figure className="pf" aria-labelledby="pf-h">
+      <figcaption id="pf-h" className="pf-head">
+        <span className="pf-t"><Icon name="gauge" size={16} />Unproven vs proven skills</span>
+        <span className="pf-big" aria-label={`Average callback chance ${avg("none")}% with no skill proven, ${avg("all")}% with all proven`}>
+          <b className="num" style={{ color: "var(--red-ink)" }}><CountUp to={avg("none")} suffix="%" /></b>
+          <Icon name="arrow" size={18} />
+          <b className="num" style={{ color: "var(--mint-ink)" }}><CountUp to={avg("all")} suffix="%" /></b>
+        </span>
+      </figcaption>
+      <ul className="pf-rows">
+        {shown.map((r, i) => (
+          <li key={r.id} aria-label={`${r.job?.title ?? "Job"}: ${r.none}% unproven, ${r.all}% proven, ${r.now}% now`}>
+            <span className="lbl" title={`${r.job?.title ?? ""} · ${r.job?.company ?? ""}`}>{r.job?.company || r.job?.title || "Job"}</span>
+            <span className="pf-track" aria-hidden>
+              <motion.i className="pf-span" style={{ left: x(r.none) }} initial={{ width: "0%" }} animate={{ width: x(r.all - r.none) }} transition={stagger(i, 0.06)} />
+              <i className="pf-dot bad" style={{ left: x(r.none) }} />
+              <motion.i className="pf-dot good" initial={{ left: x(r.none) }} animate={{ left: x(r.all) }} transition={stagger(i, 0.06)} />
+              <i className="pf-now" style={{ left: x(r.now) }} />
+            </span>
+            <span className="num tiny"><b style={{ color: "var(--red-ink)" }}>{r.none}</b> → <b style={{ color: "var(--mint-ink)" }}>{r.all}%</b></span>
+          </li>
+        ))}
+      </ul>
+      <div className="pf-key tiny" aria-hidden>
+        <span><i className="pf-dot bad" />Nothing proven</span><span><i className="pf-dot good" />All proven</span><span><i className="pf-now" />You now</span>
+        {rows.length > shown.length && <span>+{rows.length - shown.length} more jobs</span>}
+      </div>
+      <p className="tiny" style={{ margin: 0 }}>Proof of skills is {rows[0].weight} of 100 points in Jia&apos;s chance model. Computed in code from each job&apos;s own factors; a guide, not a promise.</p>
+    </figure>
+  );
+}
+
 /** Optional skill check: Jia writes the questions, the server keeps the keys and grades in code. */
-function SkillCheck({ skills }: { skills: Skill[] }) {
+function SkillCheck({ skills, decisions, byId }: { skills: Skill[]; decisions: Record<string, Decision>; byId: Record<string, JobCard> }) {
   const { act } = useJia();
   const [verified, setVerified] = useState<Record<string, Verified>>({});
   const [skipped, setSkipped] = useState(() => typeof window !== "undefined" && sessionStorage.getItem("jia-verify-skip") === "1");
@@ -127,7 +179,7 @@ function SkillCheck({ skills }: { skills: Skill[] }) {
     verify.get().then((r) => { setVerified(r.verified); if (r.questions.length) { setQs(r.questions); setAns(r.questions.map(() => null)); } }).catch(() => {});
   }, []);
   const has = Object.keys(verified).length > 0;
-  if (skipped && !has && !qs.length) return null;
+  const collapsed = skipped && !has && !qs.length;
 
   const start = async () => {
     setErr(""); setBusy("start");
@@ -151,22 +203,26 @@ function SkillCheck({ skills }: { skills: Skill[] }) {
   const last = i === qs.length - 1;
 
   return (
-    <section className="card vf-card" aria-labelledby="vf-h">
+    <section className={`card vf-card vf-hero${collapsed ? " collapsed" : ""}`} aria-labelledby="vf-h">
+      <div className="vf-main">
       <div className="row spread">
         <h2 id="vf-h" className="card-title" style={{ margin: 0 }}>
           <Icon name="check" size={18} />{has ? "Your skill check" : "Check my skills"}
-          {!has && <span className="pill brand">Recommended · ~3 min</span>}
-          {!has && <span className="bf-tag" style={{ marginLeft: 0 }}>optional</span>}
+          {!has && !collapsed && <span className="pill brand">Recommended · ~3 min</span>}
+          {collapsed && <span className="bf-tag" style={{ marginLeft: 0 }}>skipped</span>}
         </h2>
         <div className="row tight">
           {qs.length > 0 ? <Button variant="primary" onClick={() => { setDone(false); setOpen(true); }}>Resume the check<Icon name="arrow" /></Button>
             : <Button variant={has ? "default" : "primary"} onClick={start} loading={busy === "start"} loadingLabel="Jia is writing your questions…">{has ? "Check again" : "Check my skills"}</Button>}
-          {!has && !qs.length && <Button variant="ghost" onClick={skip} disabled={!!busy}>Skip</Button>}
+          {!has && !qs.length && !collapsed && <Button variant="ghost" onClick={skip} disabled={!!busy}>Skip</Button>}
         </div>
       </div>
       {has ? <Report v={verified} skills={skills} />
-        : <p className="small">About 4 questions on each of up to 5 skills from your CV, picked for your chosen jobs. Jia then shows how much of each claim holds up and your level. Every answer is graded in code.</p>}
+        : <p className="small">{collapsed ? "Skipped for now. Skills you only list on a CV count for less than skills you can show; the chart shows what that costs."
+          : "Employers test what a CV claims. About 4 questions on each of up to 5 skills from your CV, picked for your chosen jobs, show which claims hold up and your level, so you know what to prove before you apply. Every answer is graded in code."}</p>}
       {err && !open && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{err}</p>}
+      </div>
+      <ProofChart decisions={decisions} byId={byId} />
 
       <Sheet open={open} onClose={() => setOpen(false)} title={done ? "Your skill check" : "Skill check"}>
         {done ? (
@@ -222,6 +278,8 @@ export function AnalysisStage() {
   // Only the student's own picks live here; the rest come from the saved plan, then Jia's suggestion. A new batch merges in.
   const [picked, setPicked] = useState<Record<string, Choice>>({});
   const [saving, setSaving] = useState(false);
+  const [flash, setFlash] = useState<string | null>(null);
+  const reduce = useReducedMotion();
   if (!state || !a) {
     return <div className="soon"><p className="h4">No analysis yet</p><p className="small">Pick some jobs on the board first.</p></div>;
   }
@@ -233,7 +291,13 @@ export function AnalysisStage() {
   const ids = Object.keys(a.decisions).sort((x, y) => Number(x in planned) - Number(y in planned));
   const choices: Record<string, Choice> = Object.fromEntries(ids.map((id) => [id, picked[id] ?? planned[id] ?? rec(a.decisions[id])]));
   const prep = ids.filter((id) => choices[id] === "prepare").length;
-  const recommended = Object.fromEntries(ids.map((id) => [id, rec(a.decisions[id])])) as Record<string, Choice>;
+  // "Select recommended" (owner's rule): apply where the chance now is above 50%, prepare first everywhere else.
+  const recommended = Object.fromEntries(ids.map((id) => [id, a.decisions[id].now.chance > 50 ? "apply" : "prepare"])) as Record<string, Choice>;
+  const selectRecommended = () => {
+    if (reduce) { setPicked((x) => ({ ...x, ...recommended })); return; }
+    ids.forEach((id, k) => setTimeout(() => { setPicked((x) => ({ ...x, [id]: recommended[id] })); setFlash(id); }, k * 140));
+    setTimeout(() => setFlash(null), ids.length * 140 + 500);
+  };
   const allAs = (c: Choice | "rec") => setPicked(Object.fromEntries(ids.map((id) => [id, c === "rec" ? recommended[id] : c])));
   const every = (c: Choice | "rec") => ids.length > 0 && ids.every((id) => choices[id] === (c === "rec" ? recommended[id] : c));
   const lift = a.summary.avg_prepared - a.summary.avg_now;
@@ -253,7 +317,7 @@ export function AnalysisStage() {
         <div className="kpi"><b><CountUp to={a.summary.gaps} /></b><span>Missing skills</span></div>
         <div className="kpi"><b><CountUp to={a.summary.prep_days} /></b><span>Days to prepare, per job (Jia&apos;s estimate)</span></div>
       </div>
-      <SkillCheck skills={state.profile.skills} />
+      <SkillCheck skills={state.profile.skills} decisions={a.decisions} byId={byId} />
 
       <div className="an-top">
         <section className="card" aria-labelledby="radar-h">
@@ -296,9 +360,9 @@ export function AnalysisStage() {
         <div className="row spread">
           <h2 id="dec-h" className="h3">Apply now, or prepare first?</h2>
           <div className="plan-actions" role="group" aria-label="Choose for every job">
-            <Button size="sm" variant={every("rec") ? "primary" : "default"} aria-pressed={every("rec")} onClick={() => allAs("rec")}
-              title="Apply now where you are ready; prepare first where a key skill is missing and preparing adds 5+ points">
-              <Icon name="sparkle" />Apply ready, prepare the rest<span className="rec-tag">Recommended</span>
+            <Button size="sm" variant={every("rec") ? "primary" : "default"} aria-pressed={every("rec")} onClick={selectRecommended}
+              title="Apply now where your chance is above 50%; prepare first for every other job">
+              <Icon name="wand" />Select recommended
             </Button>
             <Button size="sm" variant={every("prepare") && !every("rec") ? "primary" : "default"} aria-pressed={every("prepare")} onClick={() => allAs("prepare")}>Prepare for all</Button>
             <Button size="sm" variant={every("apply") && !every("rec") ? "primary" : "default"} aria-pressed={every("apply")} onClick={() => allAs("apply")}>Apply to all</Button>
@@ -307,7 +371,7 @@ export function AnalysisStage() {
         <p className="small">Jia suggests preparing when a high or critical skill is missing, your chance now is under 25%, and preparing adds 5+ points. Days are Jia&apos;s estimate: about a week of evenings per skill, for up to 3 skills. When you apply, send about 3 at a time, each one tailored.</p>
         <div className="grid-2">
           {ids.map((id, i) => (
-            <DecisionCard key={id} job={byId[id]} d={a.decisions[id]} i={i} choice={choices[id]} fresh={!!b && b.n > 1 && !(id in planned)}
+            <DecisionCard key={id} job={byId[id]} d={a.decisions[id]} i={i} choice={choices[id]} fresh={!!b && b.n > 1 && !(id in planned)} flash={flash === id}
               onChoice={(c) => setPicked((x) => ({ ...x, [id]: c }))} />
           ))}
         </div>
@@ -317,7 +381,7 @@ export function AnalysisStage() {
         <motion.div className="footer-bar" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
           <span className="jb-bar-text">
             <span className="small">{prep ? `${prep} to prepare, ${ids.length - prep} to apply now` : "Apply to all now"}</span>
-            {b && b.left > 0 && <span className="hint">Batch {b.n} of {b.of}. Jia offers the next {Math.min(b.size, b.left)} after this.</span>}
+            {b && b.left > 0 && <span className="hint"><span className="t">Batch {b.n} of {b.of}. Jia offers the next {Math.min(b.size, b.left)} after this.</span></span>}
           </span>
           <Button variant="primary" disabled={pending} loading={saving} loadingLabel={prep ? "Planning your preparation…" : "Getting your applications ready…"}
             onClick={async () => { setSaving(true); await act(() => api.plan(choices)); setSaving(false); }}>

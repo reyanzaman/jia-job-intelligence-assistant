@@ -86,6 +86,34 @@
 .iv-state { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; font-weight: 600; }
 .iv-state.done { color: var(--mint-ink); }
 .iv-state.todo { color: var(--muted); }
+/* job selector: logo + three lines of text need room inside the rounded edge */
+.chip.iv-job { min-height: 60px; padding: 8px 20px 8px 10px; gap: 10px; border-radius: 18px; max-width: 100%; }
+.iv-job-text { display: grid; gap: 1px; text-align: left; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
+.iv-job .iv-state { margin-top: 2px; }
+
+/* the interviewer's mood (patience kept in code) */
+.iv-mood {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: var(--r-pill);
+  font-size: 0.8125rem; font-weight: 700; line-height: 20px; background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--line);
+}
+.iv-mood.impatient, .ar-cut.iv-react.impatient { background: var(--amber-soft); color: var(--amber-ink); border-color: transparent; }
+.iv-mood.irritated, .iv-mood.fed_up, .ar-cut.iv-react.irritated, .ar-cut.iv-react.fed_up { background: var(--red-soft); color: var(--red-ink); border-color: transparent; }
+.ar-cut.iv-react.calm { background: var(--panel-2); color: var(--ink-2); border: 1px solid var(--line); }
+
+/* panel feedback: labelled "What worked" / "What hurt you" instead of bare + and - */
+.ar-verdict { display: grid; gap: 4px; justify-items: start; }
+.ar-tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: var(--r-pill);
+  font-size: 0.8125rem; font-weight: 700; line-height: 20px; white-space: nowrap;
+}
+.ar-verdict.good .ar-tag { background: var(--mint-soft); color: var(--mint-ink); }
+.ar-verdict.bad .ar-tag { background: var(--red-soft); color: var(--red-ink); }
+
+/* keyboard hint */
+.iv-kbd {
+  display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line-2); border-bottom-width: 2px;
+  background: var(--panel); color: var(--ink-2); font-family: inherit; font-size: 0.75rem; font-weight: 600; line-height: 18px; text-align: center;
+}
 @media (max-width: 600px) {
   .ar-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
   .ar-rival { max-width: 100%; }
