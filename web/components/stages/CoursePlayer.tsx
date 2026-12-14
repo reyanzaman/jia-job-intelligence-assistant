@@ -327,7 +327,7 @@ function CourseDone({ modules, score, level, job, secs, name, labs, onCheckpoint
           <div><dt>Time spent</dt><dd className="num">{mins} min</dd></div>
           {Object.keys(labs).length > 0 && <div><dt>Practice labs</dt><dd className="num">{Object.values(labs).reduce((n, x) => n + x.right, 0)}/{Object.values(labs).reduce((n, x) => n + x.total, 0)}</dd></div>}
         </dl>
-        <p className="tiny">Issued by Jia from code-graded checkpoints. A practice record, not an accredited certificate.</p>
+        <p className="tiny">A practice record, not an accredited certificate.</p>
       </div>
       <section className="cs-panel">
         <h4>Every skill and score</h4>
@@ -584,7 +584,7 @@ function Cover({ modules, pending, level, jobTitle, company, debate, people, nam
         <section className="cs-panel" aria-label="What you will learn">
           <h4>What you&apos;ll learn</h4>
           <ul className="cs-learned">{learn.map((t, i) => <li key={i}><Icon name="check" size={14} />{t}</li>)}</ul>
-          <p className="tiny">Score 70+ in a module&apos;s checkpoint and Jia counts that skill as proven on your profile.</p>
+          <p className="tiny">70+ on a checkpoint proves the skill.</p>
         </section>
       </div>
       <div className="row"><Button variant="primary" size="lg" onClick={onStart}><Icon name="play" />Start the course</Button></div>

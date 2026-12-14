@@ -5,38 +5,34 @@ import { api, fileUrl } from "@/lib/api";
 import { spring } from "@/lib/motion";
 import { useJia } from "@/lib/store";
 import type { Application, AppStatus, JiaState } from "@/lib/types";
-import { StepLoader, useCycle, Working, type LoadStep } from "../ui/Controls";
+import { useCycle, Working } from "../ui/Controls";
 import { LanesArt } from "../graphics/StageArt";
 import { Button } from "../ui/Button";
 import { ComingOnline } from "../ui/ComingOnline";
 import { Icon, type IconName } from "../ui/Icon";
-import { Sheet } from "../ui/Sheet";
 import { StageHead } from "../ui/StageHead";
 import { firstName, Logo } from "./Jobs";
 import s from "./Apply.module.css";
 
 const SENT: AppStatus[] = ["submitted", "interview", "offer", "rejected"];
-/** The four steps every application moves through, shown as a tracker on the list and the detail. */
+/** The three steps every application moves through, shown as a tracker on the list and the detail. */
 const TRACK: { label: string; icon: IconName }[] = [
-  { label: "Pack ready", icon: "briefcase" }, { label: "Form filled", icon: "wand" }, { label: "Your review", icon: "eye" }, { label: "Sent", icon: "send" },
+  { label: "Pack ready", icon: "briefcase" }, { label: "You apply", icon: "copy" }, { label: "Sent", icon: "send" },
 ];
 
 /** What each status means to the student, and its pill colour. */
 const STATUS: Record<AppStatus, [string, string]> = {
   draft: ["Draft", "neutral"], filling: ["Auto-filling", "info"], awaiting_approval: ["Approve to send", "brand"],
-  manual: ["Apply yourself", "miss"], failed: ["Needs a retry", "warn"], submitted: ["Submitted", "have"],
+  manual: ["Your turn", "brand"], failed: ["Needs a retry", "warn"], submitted: ["Submitted", "have"],
   interview: ["Interview", "have"], offer: ["Offer", "have"], rejected: ["Not this time", "neutral"],
 };
-/** Auto-fill stepped aside (login, captcha, no form, slow or expired site): one calm message, not the details.
- *  "setup" (the host has no browser) is the owner's problem, so that one keeps its error text. */
-const selfServe = (a: Application) => a.status === "manual" || (a.status === "failed" && !!a.cover_letter && !!a.stop && a.stop !== "setup");
+/** The student applies themself with the pack (the owner removed auto-fill): any unsent application with a pack. */
+const selfServe = (a: Application) => !!a.cover_letter && !SENT.includes(a.status);
 
-/** How far along the tracker an application is: 0 = still drafting, 4 = sent. */
+/** How far along the tracker an application is: 0 = still drafting, 3 = sent. */
 function progress(a: Application): number {
-  if (SENT.includes(a.status)) return 4;
-  if (a.status === "awaiting_approval" || selfServe(a)) return 3;
-  if (a.status === "filling") return 2;
-  return a.cover_letter ? 1 : 0;
+  if (SENT.includes(a.status)) return 3;
+  return a.cover_letter ? (a.status === "manual" ? 2 : 1) : 0;
 }
 
 const host = (u?: string) => { try { return new URL(u ?? "").hostname.replace(/^www\./, ""); } catch { return "the site"; } };
@@ -54,15 +50,6 @@ function fieldIcon(f: string): IconName {
   if (t.includes("phone")) return "chat";
   if (t.includes("email")) return "mail";
   return "clipboard";
-}
-
-const FILL = [["launch", "Starting a private browser"], ["open", "Opening the listing"], ["find", "Finding the application form"],
-  ["fill", "Filling in your details and CV"], ["approval", "Waiting for your approval"]] as const;
-/** Auto-fill's real phases as a checklist; the last log line says what happened in the current one. */
-function fillSteps(app: Application): LoadStep[] {
-  const at = app.status === "awaiting_approval" ? 4 : Math.max(0, FILL.findIndex(([k]) => k === app.phase));
-  return FILL.map(([, label], i) => ({ label, state: i < at ? "done" : i === at ? "doing" : "todo",
-    detail: i === at ? (app.status === "awaiting_approval" ? "Nothing is sent until you press Approve" : app.log?.[app.log.length - 1]) : undefined }));
 }
 
 /** Copy text, and say "Copied" on the button for a moment. */
@@ -158,42 +145,20 @@ function EmailDraft({ id, app }: { id: string; app: Application }) {
   );
 }
 
-/** The browser's newest frame. One <img> whose src changes, so the old frame stays until the new one loads. */
-function LiveView({ app, company }: { app: Application; company: string }) {
-  const shot = app.screens?.[app.screens.length - 1];
-  const running = app.status === "filling";
-  return (
-    <div className="stack" style={{ gap: 8 }}>
-      <div className={s.live}>
-        {shot ? <img src={fileUrl(shot)} alt={`${running ? "Live view" : "Last frame"} of the ${company} site in Jia's browser`} />
-          : <div className={s.placeholder}><span className="spin" aria-hidden />Starting the browser…</div>}
-        <span className={s.tag}>{running ? <><span className={s.dot} aria-hidden />Live</> : "Last frame"}</span>
-      </div>
-      {app.log?.length > 0 && <ol className="log" aria-live="polite" aria-label="What Jia did">{app.log.map((l, i) => <li key={i}>{l}</li>)}</ol>}
-    </div>
-  );
-}
-
-/** Where the job really is. Re-posting sites can show other jobs once the original is gone, so for those the button
- *  searches Google Jobs for this exact title and company instead (see unlockd/jobs.py listing). */
+/** Re-posting sites are the only place some jobs are listed (unlockd/jobs.py listing); their copies can outlive the job. */
 function ListingNote({ app }: { app: Application }) {
   if (!app.job.reposted) return null;
-  return (
-    <p className={s.note}><Icon name="info" size={14} />
-      Jia found this job on {app.job.listed_on || "a job board"}, a site that copies listings from elsewhere and whose links can go stale.
-      “Find the original posting” searches Google Jobs for this exact job, so you see where it is still open, or that it has closed.</p>
-  );
+  return <p className={s.note}><Icon name="info" size={14} />{app.job.listed_on} copies listings. If it shows other jobs, this one has closed.</p>;
 }
 
 function Detail({ id, app }: { id: string; app: Application }) {
-  const { act, notReady, state } = useJia();
+  const { act, state } = useJia();
   const [err, setErr] = useState("");
   const drafting = (app.status === "draft" && !app.cover_letter && !!state?.busy);
   const draftLabel = useCycle([`Tailoring your CV to ${app.job.company}…`, "Writing the cover letter…", "Checking every claim against your CV…",
     "Answering the usual application questions…", "Rendering the PDF and DOCX…"], drafting, 3000);
   const [letter, setLetter] = useState(app.cover_letter);
   const [answers, setAnswers] = useState(app.answers);
-  const [confirm, setConfirm] = useState(false);
   const { done, copy } = useCopy();
   useEffect(() => { setLetter(app.cover_letter); setAnswers(app.answers); }, [app.cover_letter, app.answers]);
   const job = app.job;
@@ -207,18 +172,15 @@ function Detail({ id, app }: { id: string; app: Application }) {
   const cvErrors = cvErrorCount(state);
 
   const setStatus = (st: AppStatus) => act(() => api.applyStatus(id, st), { onError: setErr });
-  const fill = () => { setErr(""); return act(() => api.applyFill(id), { onError: (m) => setErr(`Auto-fill didn't start. ${m}`) }); };
-  const yourself = async () => { await setStatus("manual"); if (link && !isEmail) window.open(link, "_blank", "noopener"); };
-
+  // Opening the listing moves the tracker to "You apply"
   const openBtn = link && (
-    <a className="btn primary lg" href={link} target="_blank" rel="noopener noreferrer">
-      <Icon name={job.reposted ? "search" : "ext"} />{job.reposted ? "Find the original posting" : "Open the listing"}</a>
+    <a className="btn primary lg" href={link} target="_blank" rel="noopener noreferrer" onClick={() => { if (app.status !== "manual") void setStatus("manual"); }}>
+      <Icon name="ext" />Apply on {host(link)}</a>
   );
   const copyAll = everything && (
     <Button size="lg" onClick={() => copy("all", everything)}><Icon name={done === "all" ? "check" : "copy"} />{done === "all" ? "Copied" : "Copy all my answers"}</Button>
   );
   const fields = [...(letter ? [{ field: "Cover letter", value: letter }] : []), ...answers];
-  const blockedBy = host(app.tried?.[app.tried.length - 1]?.host ? `https://${app.tried[app.tried.length - 1].host}` : link);
 
   return (
     <motion.section key={id} className={`card pad-lg stack ${s.detail}`} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={spring} aria-labelledby="ad-h">
@@ -240,48 +202,23 @@ function Detail({ id, app }: { id: string; app: Application }) {
       )}
       {drafting && <Working label={draftLabel} />}
 
-      {app.status === "filling" && <><StepLoader title={`Auto-filling ${job.company}`} steps={fillSteps(app)} /><LiveView app={app} company={job.company} /></>}
-
-      {app.status === "awaiting_approval" && (
-        <>
-          <motion.div initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className={s.panel}>
-            <div className={s.turnHead}>
-              <span className={`${s.badge} ${s.mint}`}><Icon name="wand" size={22} /></span>
-              <div><h3>Jia filled the form and stopped</h3><p>Check the frame below. Nothing is sent until you approve.</p></div>
-            </div>
-            <div className={s.actions}>
-              <Button variant="go" size="lg" onClick={() => setConfirm(true)}><Icon name="send" />Approve &amp; submit</Button>
-              <Button size="lg" onClick={yourself}><Icon name="user" />I&apos;ll submit myself</Button>
-            </div>
-          </motion.div>
-          <LiveView app={app} company={job.company} />
-        </>
-      )}
-
       {isEmail && hasPack && !sent && <EmailDraft id={id} app={app} />}
 
-      {calm && (
+      {calm && !isEmail && (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring} className={s.panel} role="status">
           <div className={s.turnHead}>
-            <span className={`${s.badge} ${app.stop ? s.amber : s.brand}`}><Icon name={app.stop ? "lock" : "user"} size={22} /></span>
-            <div>
-              <h3>{app.stop ? "Jia couldn't auto-fill this one" : isEmail ? "Your turn to send it" : "Your turn to apply"}</h3>
-              <p>{app.stop
-                ? <>The {blockedBy} website restricts automated form filling (a sign-in, a robot check or no online form), so please fill it in yourself. Every answer is ready to copy below.</>
-                : isEmail ? "Send the email from your own inbox, then tell Jia." : "Open the listing, paste from your pack, and press submit yourself."}</p>
-            </div>
+            <span className={`${s.badge} ${s.brand}`}><Icon name="user" size={22} /></span>
+            <div><h3>Your turn to apply</h3></div>
           </div>
-          {!isEmail && (
-            <ol className={s.howto} aria-label="How to apply yourself">
-              {[["ext", job.reposted ? "Find the original posting" : "Open the listing"], ["copy", "Paste your answers"], ["send", "Submit on their site"], ["check", "Tell Jia it's sent"]].map(([ic, t], i) => (
-                <motion.li key={t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.06 * i }}>
-                  <span className={s.num}>{i + 1}</span><Icon name={ic} size={16} />{t}
-                </motion.li>
-              ))}
-            </ol>
-          )}
+          <ol className={s.howto} aria-label="How to apply">
+            {[["ext", "Open the listing"], ["copy", "Paste your answers"], ["send", "Submit on their site"], ["check", "Tell Jia it's sent"]].map(([ic, t], i) => (
+              <motion.li key={t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.06 * i }}>
+                <span className={s.num}>{i + 1}</span><Icon name={ic as IconName} size={16} />{t}
+              </motion.li>
+            ))}
+          </ol>
           <div className={s.actions}>
-            {!isEmail && openBtn}{copyAll}
+            {openBtn}{copyAll}
             <Button variant="go" size="lg" onClick={() => setStatus("submitted")}><Icon name="check" />I submitted it</Button>
           </div>
           {fields.length > 0 && (
@@ -297,23 +234,13 @@ function Detail({ id, app }: { id: string; app: Application }) {
         </motion.div>
       )}
 
-      {(app.status === "draft" || (app.status === "failed" && !calm)) && !drafting && (
-        <div className="stack" style={{ gap: 8 }}>
-          <div className={s.actions}>
-            {!hasPack ? (
-              <Button variant="primary" size="lg" onClick={async () => { setErr(""); await act(() => api.applyPrepare([id]), { onError: setErr }); }}><Icon name="reset" />Draft again</Button>
-            ) : isEmail ? (
-              <Button variant="go" size="lg" onClick={() => setStatus("submitted")}><Icon name="check" />I sent it</Button>
-            ) : job.reposted || !app.apply_url ? openBtn
-              : notReady.has("/api/v2/apply/fill") ? <span className="small">Auto-fill is coming online.</span> : link && (
-              <Button variant="primary" size="lg" onClick={fill}><Icon name="wand" />{app.status === "failed" ? "Try auto-fill again" : "Auto-fill the form"}</Button>
-            )}
-            {hasPack && !isEmail && <Button size="lg" onClick={yourself}><Icon name="user" />I&apos;ll apply myself</Button>}
-          </div>
-          {hasPack && !isEmail && (job.reposted || !app.apply_url
-            ? <ListingNote app={app} />
-            : <p className={s.note}><Icon name="info" size={14} />Auto-fill works on simple application forms only. If the company&apos;s site blocks it (sign-in, robot check, portals like Workday), Jia tells you straight away and you apply yourself with the answers below. It always stops before submit.</p>)}
+      {!hasPack && !drafting && (
+        <div className={s.actions}>
+          <Button variant="primary" size="lg" onClick={async () => { setErr(""); await act(() => api.applyPrepare([id]), { onError: setErr }); }}><Icon name="reset" />Draft again</Button>
         </div>
+      )}
+      {isEmail && hasPack && !sent && (
+        <div className={s.actions}><Button variant="go" size="lg" onClick={() => setStatus("submitted")}><Icon name="check" />I sent it</Button></div>
       )}
 
       {sent && (
@@ -340,7 +267,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
             {app.files?.pdf && <a className={s.file} href={fileUrl(app.files.pdf)} download><span className={s.red}><Icon name="file" /></span><span>Tailored CV<small>PDF</small></span></a>}
             {app.files?.docx && <a className={s.file} href={fileUrl(app.files.docx)} download><span className={s.skyTile}><Icon name="pen" /></span><span>Tailored CV<small>Word</small></span></a>}
             {letter && <a className={s.file} href={`data:text/plain;charset=utf-8,${encodeURIComponent(letter)}`} download={`Cover letter - ${job.company}.txt`}><span><Icon name="quote" /></span><span>Cover letter<small>Text</small></span></a>}
-            {app.status !== "manual" && link && <a className={s.file} href={link} target="_blank" rel="noopener noreferrer"><span className={s.mintTile}><Icon name={job.reposted ? "search" : "link"} /></span><span>{job.reposted ? "Find original" : "Listing"}<small>{job.reposted ? "Google Jobs" : host(link)}</small></span></a>}
+            {app.status !== "manual" && link && <a className={s.file} href={link} target="_blank" rel="noopener noreferrer"><span className={s.mintTile}><Icon name="link" /></span><span>Listing<small title={host(link)}>{host(link)}</small></span></a>}
           </div>
           <div className={s.qa}>
             <div className={s.row}><label htmlFor="cl"><Icon name="quote" size={14} /> Cover letter</label>
@@ -359,27 +286,12 @@ function Detail({ id, app }: { id: string; app: Application }) {
         </div>
       )}
 
-      <Sheet open={confirm} onClose={() => setConfirm(false)} title={`Submit to ${job.company}?`}>
-        <div className="stack">
-          {cvErrors > 0 && <p className={s.warn}><Icon name="alert" size={16} />Your CV still has {cvErrors} unfixed error{cvErrors === 1 ? "" : "s"}. You can submit anyway.</p>}
-          <p className="sub">Jia will press the final submit button on the {job.company} form for <b>{job.title}</b>. This sends your application and can&apos;t be undone.</p>
-          <div className="row">
-            <Button variant="go" size="lg" onClick={async () => { setConfirm(false); setErr(""); await act(() => api.applySubmit(id), { onError: (m) => setErr(`Not submitted. ${m}`) }); }}>Yes, submit to {job.company}</Button>
-            <Button size="lg" onClick={() => setConfirm(false)}>Cancel</Button>
-          </div>
-        </div>
-      </Sheet>
     </motion.section>
   );
 }
 
-/** Errors the CV step found and the student hasn't fixed (set by the CV step; 0 when unknown). */
-function cvErrorCount(st: JiaState | null): number {
-  const r = st?.resume as unknown as { issues?: { level?: string }[]; errors?: number } | null | undefined;
-  if (!r) return 0;
-  if (typeof r.errors === "number") return r.errors;
-  return (r.issues ?? []).filter((i) => i.level === "error").length;
-}
+/** Errors the CV step found and the student hasn't fixed (unlockd/v2.py _cv_check). */
+const cvErrorCount = (st: JiaState | null) => st?.cv_check?.errors ?? 0;
 
 /** Download a ZIP the server builds: every pack, or everything Jia made this session. */
 function useZip() {
@@ -459,15 +371,15 @@ export function Apply() {
   const counts = TRACK.map((_, i) => ids.filter((id) => progress(apps[id]) === i + 1).length);
   return (
     <div className="stack-lg">
-      <StageHead eyebrow="Step 8 · Apply" title="Send it, on your terms"
-        lead="A tailored pack for each job. Jia can fill the form, and always stops before submit." art={<LanesArt />} />
+      <StageHead eyebrow="Step 9 · Apply" title="Send it, on your terms"
+        lead="A tailored pack for each job. You apply; Jia keeps track." art={<LanesArt />} />
       <AnimatePresence>{allSent && <Celebration state={state} />}</AnimatePresence>
       {off ? <ComingOnline what="Applications" /> : (
         <div className={`card ${s.summary}`}>
           <div className={s.pipe} aria-label="Applications by step">
             {TRACK.map((t, i) => (
               <div key={t.label} className={s.pipeStep}>
-                <span className={`${s.badge} ${[s.brand, s.sky, s.amber, s.mint][i]}`}><Icon name={t.icon} size={18} /></span>
+                <span className={`${s.badge} ${[s.brand, s.amber, s.mint][i]}`}><Icon name={t.icon} size={18} /></span>
                 <motion.b key={counts[i]} initial={{ scale: 1.3, opacity: 0.4 }} animate={{ scale: 1, opacity: 1 }} transition={spring}>{counts[i]}</motion.b>
                 <span>{t.label}</span>
               </div>
@@ -476,7 +388,8 @@ export function Apply() {
           <div className={s.summaryAct}>
             {targets.length > 0 && <Working label={`Preparing ${targets.length} pack${targets.length === 1 ? "" : "s"}: ${targets.slice(0, 3).map((t) => byId[t]?.company).filter(Boolean).join(", ")}…`} />}
             <Button onClick={() => zip.get(false)} loading={zip.busy === "apps"} loadingLabel="Zipping…" disabled={!ids.some((i) => apps[i].cover_letter)}>
-              <Icon name="archive" />Download all packs (ZIP)</Button>
+              <Icon name="archive" />Download all (ZIP)</Button>
+            <span className={s.zipNote}>Per job: tailored CV (PDF + Word), cover letter, answers, listing link</span>
           </div>
         </div>
       )}

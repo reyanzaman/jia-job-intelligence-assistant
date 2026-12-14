@@ -116,3 +116,11 @@
 .decision.flash { animation: dec-flash 0.6s var(--ease); }
 @keyframes dec-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 55%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .decision.flash { animation: none; } }
+
+/* job card: two labelled numbers side by side, and a footer whose Listing link never wraps */
+.job .metrics { grid-template-columns: auto 1fr; }
+.job .metric { display: grid; justify-items: start; gap: 2px; }
+.job .metric:first-child { justify-items: center; padding-right: var(--s4); border-right: 1px solid var(--line); }
+.job-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-width: 0; }
+.job-foot .src { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-foot a { flex-shrink: 0; white-space: nowrap; }

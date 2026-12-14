@@ -26,7 +26,7 @@ export function NextBatch({ inline = false }: { inline?: boolean }) {
   const [hidden, setHidden] = useState("");  // "Later" hides it until the stage changes
   const [busy, setBusy] = useState(false);
   const b = state?.batch;
-  const show = !!state && !!b && b.left > 0 && b.unplanned === 0 && (inline || !["brief", "search", "jobs", "analysis"].includes(state.stage)) && hidden !== state.stage;
+  const show = !!state && !!b && b.left > 0 && b.unplanned === 0 && (inline || !["brief", "search", "jobs", "analysis", "decide"].includes(state.stage)) && hidden !== state.stage;
   const next = Math.min(b?.size ?? 15, b?.left ?? 0);
   const go = async () => { setBusy(true); await act(() => api.nextBatch()); setBusy(false); };
   return (

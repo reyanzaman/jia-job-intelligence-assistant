@@ -67,8 +67,9 @@
 
 .cx-tip { position: relative; display: inline-flex; vertical-align: middle; }
 .cx-tip > button { width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--faint); cursor: help; margin: -4px 0; }
-.cx-tip > button:hover { color: var(--brand-ink); }
-.cx-tipbox { position: absolute; z-index: 70; bottom: calc(100% + 8px); left: 50%; translate: -50% 0; width: max-content; max-width: 260px;
+.cx-tip > button:hover, .cx-tip > button[aria-expanded="true"] { color: var(--brand-ink); }
+/* Portalled and placed (top/left) by InfoTip in Controls.tsx. pointer-events: none so it never blocks what it sits over. */
+.cx-tipbox { position: fixed; z-index: 1000; top: 0; left: 0; width: max-content; max-width: min(280px, calc(100vw - 16px)); pointer-events: none;
   padding: 10px 12px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: var(--t-13); font-weight: 400; line-height: 1.4; box-shadow: var(--shadow-2); text-transform: none; letter-spacing: 0; }
 
 .cx-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

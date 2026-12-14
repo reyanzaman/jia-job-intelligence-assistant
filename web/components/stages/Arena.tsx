@@ -471,8 +471,8 @@ export function ArenaPanel({ jobId, onNext, nextLabel }: { jobId: string; onNext
           ))}
         </div>
         <h3 className="h3">Four candidates. One offer.</h3>
-        <p className="sub" style={{ maxWidth: 560 }}>You and three AI rivals answer the same four questions. Candidates may question each other. A blind panel scores everyone; code picks the winner.</p>
-        <p className="small">4 questions · about 16 minutes · voice answers recommended</p>
+        <p className="sub" style={{ maxWidth: 560 }}>You and three AI rivals, same questions, blind panel.</p>
+        <p className="small">4 questions · about 16 minutes</p>
         <Button variant="primary" size="lg" onClick={start} {...busy(phase === "starting")}>{phase === "starting" ? <Working label={retrying || startLabel} /> : <><Icon name="play" />Enter the panel room</>}</Button>
         {err && <p className="err" role="alert">{err}</p>}
       </div>

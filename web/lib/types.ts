@@ -1,6 +1,6 @@
 // Types for GET /api/v2/state and the v2 actions (docs/specs/api-v2.md).
 
-export type Stage = "brief" | "search" | "jobs" | "analysis" | "prepare" | "projects" | "cv" | "interview" | "apply";
+export type Stage = "brief" | "search" | "jobs" | "analysis" | "decide" | "prepare" | "projects" | "cv" | "interview" | "apply";
 export type StepState = "running" | "done" | "error" | "blocked";
 export type Band = "Strong apply" | "Apply" | "Maybe" | "Skip";
 export type JobType = "internship" | "full-time" | "part-time" | "any";

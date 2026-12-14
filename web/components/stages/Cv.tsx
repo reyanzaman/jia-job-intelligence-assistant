@@ -200,7 +200,7 @@ function PhotoField({ photo, onDone }: { photo?: string; onDone: (s: JiaState) =
           {photo && <Button size="sm" variant="ghost" onClick={() => void run(api.resumePhotoRemove)} disabled={busy}><Icon name="trash" size={16} />Remove photo</Button>}
           {busy && <Working label="Saving photo…" />}
         </div>
-        <p className="tiny cv-photo-note"><Icon name="info" size={14} />JPG or PNG, up to 3 MB. Every design places it to suit its layout. A photo is optional: some employers and most hiring systems prefer CVs without one.</p>
+        <p className="tiny cv-photo-note"><Icon name="info" size={14} />Optional. JPG or PNG, up to 3 MB. Most hiring systems prefer no photo.</p>
         {err && <p className="err" role="alert">{err}</p>}
         <input ref={input} type="file" accept="image/jpeg,image/png" hidden aria-label="Choose a photo" onChange={(e) => pick(e.target.files?.[0])} />
       </div>
@@ -435,7 +435,7 @@ export function CvBuilder() {
   if (missing || notReady.has("/api/v2/resume")) {
     return (
       <div className="stack-lg">
-        <StageHead eyebrow="Step 6 · CV" title="Your CV, made to be read" art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PaperPreview template="modern" accent="#1d4ed8" width={110} /></div>} />
+        <StageHead eyebrow="Step 7 · CV" title="Your CV, made to be read" art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PaperPreview template="modern" accent="#1d4ed8" width={110} /></div>} />
         <ComingOnline what="The CV builder"><Button onClick={load}>Try again</Button></ComingOnline>
       </div>
     );
@@ -556,15 +556,15 @@ export function CvBuilder() {
 
   return (
     <div className="stack-lg">
-      <StageHead eyebrow="Step 6 · CV" title="Your CV, made to be read"
-        lead="ATS-safe designs for online portals, designed ones for email and print. Edit on the left, see the real PDF layout on the right. Jia never adds a skill you can't back up."
+      <StageHead eyebrow="Step 7 · CV" title="Your CV, made to be read"
+        lead="Edit on the left, see the real PDF on the right. Jia never adds a skill you can't back up."
         art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PaperPreview template={meta.template} accent={meta.accent} width={110} /></div>} />
       <div className="cv-grid">
         <div className="stack">
           {jobs.length > 0 && (
             <section className="card stack" aria-labelledby="tailor-h">
               <h2 id="tailor-h" className="card-title">Tailor to a job</h2>
-              <p className="small" style={{ margin: 0 }}>Jia reorders and rewords your real experience around the job&apos;s keywords. Nothing new is invented.</p>
+              <p className="small" style={{ margin: 0 }}>Rewords your real experience for the job. Nothing invented.</p>
               <div className="row tight">
                 <div style={{ flex: 1, minWidth: 200 }}>
                   <Select label="Job to tailor to" placeholder="Choose a job…" value={tailorJob} onChange={setTailorJob} disabled={busy === "tailor"}
@@ -592,7 +592,7 @@ export function CvBuilder() {
                       <b>{p.title}</b>
                       {pending ? <Working label="Writing your CV line…" />
                         : p.cv_line ? <span className="cv-pj-line">{p.cv_line}</span>
-                        : <span className="small">No CV line yet. Open the project to write its plan.</span>}
+                        : <span className="small">No CV line yet.</span>}
                       {!pending && p.cv_line && <span className={`pill ${onCv ? "have" : "neutral"}`}>{onCv ? "On your CV" : "Added when you finish it"}</span>}
                     </li>
                   );
@@ -609,7 +609,7 @@ export function CvBuilder() {
               <div key={String(designed)} className="cv-tpl-group">
                 <h3 className="cv-tpl-head" id={`tpl-${designed ? "designed" : "ats"}`}>
                   <span className={`pill ${designed ? "brand" : "have"}`}>{designed ? "Designed" : "ATS-safe"}</span>
-                  {designed ? "Stand out by email or in print. Hiring software may misread them." : "Best for online portals: hiring software reads every line."}
+                  {designed ? "For email or print. Hiring software may misread them." : "For online portals."}
                 </h3>
                 <div className="tpl-grid" role="group" aria-labelledby={`tpl-${designed ? "designed" : "ats"}`}>
                   {DESIGNS.filter((d) => !!d.designed === designed).map((d) => (
@@ -685,7 +685,7 @@ export function CvBuilder() {
 
           <section className="card stack" aria-labelledby="json-h">
             <h2 id="json-h" className="card-title">Take it elsewhere</h2>
-            <p className="small" style={{ margin: 0 }}>A JSON Resume file works with any résumé tool that imports the open jsonresume.org format.</p>
+            <p className="small" style={{ margin: 0 }}>Open JSON Resume format, for other résumé tools.</p>
             <div className="row">
               <Button onClick={exportJson} disabled={!!busy || blocked} aria-describedby={blocked ? "cv-block-json" : undefined}>{busy === "json" ? <Working label="Preparing the file…" /> : <><Icon name="download" />Download JSON Resume</>}</Button>
             </div>

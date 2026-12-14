@@ -45,14 +45,14 @@ function Regular({ jobId }: { jobId: string }) {
       <div className="grid-2" style={{ alignItems: "center", gap: 24 }}>
         <div className="stack">
           <h3 className="h3">Mock interview with Jia</h3>
-          <p className="sub" style={{ fontSize: "1rem" }}>A strict interviewer for {job ? `${job.title} at ${job.company}` : "this job"} asks five questions, presses on vague answers and scores each one.</p>
+          <p className="sub" style={{ fontSize: "1rem" }}>Five strict questions for {job ? `${job.title} at ${job.company}` : "this job"}, each scored.</p>
           <div className="row">
             <Button variant="primary" size="lg" onClick={() => ask(job ? `Run a mock interview for ${job.title} at ${job.company}` : "Run a mock interview for my top job", { voice: true })}><Icon name="play" />Start mock interview</Button>
             {speechSupported() && <Button size="lg" variant={listening ? "danger" : "default"} onClick={mic} aria-pressed={listening}><Icon name="mic" />{listening ? "Stop" : "Answer by voice"}{!listening && <span className="rec-badge">Recommended</span>}</Button>}
           </div>
           <p className="small" aria-live="polite">{vs === "preparing" && !listening ? <Working label={`${who} is thinking…`} />
             : vs === "text" ? "Voice unavailable for this reply: read it in the chat."
-            : heard || (speechSupported() ? "Voice works in Chrome and Edge. Replies are spoken aloud." : "Voice input needs Chrome or Edge; typing works everywhere.")}</p>
+            : heard || (speechSupported() ? "" : "Voice input needs Chrome or Edge.")}</p>
         </div>
         <div className="stack" style={{ justifyItems: "center" }}>
           <Waveform active={listening || vs === "speaking"} tone={listening ? "red" : "brand"} bars={28} />
@@ -77,11 +77,11 @@ export function Interview() {
   const goNext = next ? () => { setJobId(next.id); window.scrollTo({ top: 0, behavior: "smooth" }); } : undefined;
   return (
     <div className="stack-lg iv-area">
-      <StageHead eyebrow="Step 7 · Interview" title="Practise until it's easy"
-        lead="A competitive panel against three AI rivals, or a one-to-one with a strict interviewer. Both use your real jobs."
+      <StageHead eyebrow="Step 8 · Interview" title="Practise until it's easy"
+        lead="A panel against AI rivals, or one-to-one. Both use your real jobs."
         art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><Waveform active bars={18} /></div>} />
       {!jobs.length ? (
-        <div className="soon"><p className="h4">Pick some jobs first</p><p className="small">Interviews are tailored to the jobs you selected on the board.</p></div>
+        <div className="soon"><p className="h4">Pick some jobs first</p><p className="small">Interviews follow the jobs you pick.</p></div>
       ) : (
         <>
           {jobs.length > 1 && (
@@ -90,7 +90,6 @@ export function Interview() {
                 <b>{doneCount === jobs.length ? "Every interview done. Nice work." : `${doneCount} of ${jobs.length} interviews done`}</b>
                 {next && <Button size="sm" variant="primary" onClick={goNext}>Next interview<Icon name="arrow" size={14} /></Button>}
               </div>
-              {doneCount < jobs.length && <span className="small">Do them all: each job has its own panel and questions.</span>}
             </div>
           )}
           <div className="stack" style={{ gap: 8 }}>

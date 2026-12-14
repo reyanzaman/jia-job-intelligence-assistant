@@ -282,23 +282,21 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
             return <li key={r.path}><code><span className="dim">{r.path.slice(0, cut)}</span>{r.path.slice(cut)}</code><span>{r.what}</span></li>;
           })}
         </ul>
-        <p className="small">“Create starter” makes exactly this: the plan and empty files with a TODO per milestone. You write the code.</p>
       </>);
     case "stretch":
       return <ul className="hb-ticks up">{h.stretch.map((s) => <li key={s}><Icon name="up" size={14} />{s}</li>)}</ul>;
     case "present":
       return (<>
         {h.cv_tips.length > 0 && <><h4 className="hb-h">On your CV</h4><ul className="hb-ticks">{h.cv_tips.map((t) => <li key={t}><Icon name="file" size={14} />{t}</li>)}</ul></>}
-        <p className="small">When Jia has checked your repo, the project goes onto your CV on the CV step.</p>
         {h.interview.length > 0 && <><h4 className="hb-h">In the interview</h4>
           <ul className="hb-qa">{h.interview.map((x) => <li key={x.q}><p className="hb-q"><Icon name="chat" size={14} />“{x.q}”</p>{x.hint && <p className="small">{x.hint}</p>}</li>)}</ul></>}
       </>);
     default:
       return (<>
-        <p className="hb-lead">This plan is a starting point, not a script. Pick your own angle, theme or extra feature: the more of you there is in it, the better the story you&apos;ll tell in an interview.</p>
+        <p className="hb-lead">A starting point, not a script. Make it yours.</p>
         <ul className="hb-yours">
           {h.yours.map((y) => <li key={y.h}><Icon name="sparkle" size={16} /><b>{y.h}</b>{y.d && <span className="small">{y.d}</span>}</li>)}
-          <li className="own"><Icon name="plus" size={16} /><b>Your own idea</b><span className="small">Change the data, the users or the question, and write it in your README.</span></li>
+          <li className="own"><Icon name="plus" size={16} /><b>Your own idea</b><span className="small">Change the data, users or question.</span></li>
         </ul>
       </>);
   }
@@ -458,14 +456,14 @@ export function Projects() {
   if (!state) return null;
   return (
     <div className="stack-lg">
-      <StageHead eyebrow="Step 5 · Projects" title="Prove it with a project"
-        lead="One small project you build yourself covers your biggest gaps. Jia counts, in code, how many listings it opens up."
+      <StageHead eyebrow="Step 6 · Projects" title="Prove it with a project"
+        lead="One small project that covers your biggest gaps."
         art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PublishTick size={130} /></div>} />
       {state.projects.length ? (
         <div className="stack-lg">{state.projects.map((p, i) => <ProjectCard key={p.id} p={p} i={i} />)}</div>
       ) : (
-        <div className="soon"><p className="h4">No project yet</p><p className="small">Choose your jobs and plan on the Analysis step, and Jia will suggest a portfolio project for them.</p>
-          <Button onClick={() => go("analysis")}>Go to Analysis</Button></div>
+        <div className="soon"><p className="h4">No project yet</p><p className="small">Choose your plan on the Apply or prepare step first.</p>
+          <Button onClick={() => go("decide")}>Choose your plan</Button></div>
       )}
       <div className="row"><Button variant="primary" size="lg" onClick={() => go("cv")}>Next: your CV<Icon name="arrow" /></Button></div>
     </div>

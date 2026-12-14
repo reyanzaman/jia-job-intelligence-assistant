@@ -83,7 +83,8 @@
   --s9: 64px;
 
   --rail-w: 232px;
-  --header-h: 64px;
+  --header-full: 64px;
+  --header-h: var(--header-full); /* 0 while the top bar is hidden, so sticky offsets and paddings follow it */
   color-scheme: light;
 }
 
@@ -166,13 +167,22 @@ details.sec > summary:focus-visible { outline-offset: 4px; }
 .num { font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------------------ shell */
-.shell { min-height: 100dvh; display: grid; grid-template-rows: var(--header-h) 1fr; }
+.shell { min-height: 100dvh; display: grid; grid-template-rows: var(--header-h) 1fr; transition: grid-template-rows var(--dur-3) var(--ease); }
+/* Solid, never see-through. No transform/filter at rest: either would trap the header's fixed sheets inside it. */
 .header {
-  position: sticky; top: 0; z-index: 40; height: var(--header-h);
+  position: sticky; top: 0; z-index: 40; height: var(--header-full);
   display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s5);
-  background: var(--material); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-  border-bottom: 1px solid var(--line);
+  background: var(--panel); border-bottom: 1px solid var(--line);
+  transition: transform var(--dur-3) var(--ease), visibility 0s;
 }
+:root[data-header="hidden"] { --header-h: 0px; }
+:root[data-header="hidden"] .header { transform: translateY(-100%); visibility: hidden; transition: transform var(--dur-3) var(--ease), visibility 0s var(--dur-3); }
+.header-handle {
+  position: fixed; z-index: 45; top: 0; left: 50%; translate: -50% 0; min-height: 32px; min-width: 56px; display: grid; place-items: center;
+  border: 1px solid var(--line-2); border-top: 0; border-radius: 0 0 12px 12px; background: var(--panel); color: var(--ink-2); box-shadow: var(--shadow-1); cursor: pointer;
+}
+.header-handle:hover { color: var(--brand-ink); }
+@media (prefers-reduced-motion: reduce) { .shell, .header, :root[data-header="hidden"] .header { transition: none; } }
 .brand { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .brand b { font-size: var(--t-17); letter-spacing: -0.01em; }
 .brand small { display: block; font-size: var(--t-12); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -214,7 +224,7 @@ details.sec > summary:focus-visible { outline-offset: 4px; }
 
 @media (max-width: 900px) {
   .body { grid-template-columns: 1fr; }
-  .rail { position: sticky; top: var(--header-h); z-index: 30; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: var(--s2) var(--s3); background: var(--material); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); overflow-x: auto; scrollbar-width: none; }
+  .rail { position: sticky; top: var(--header-h); z-index: 30; height: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: var(--s2) var(--s3); background: var(--panel); overflow-x: auto; scrollbar-width: none; }
   .rail::-webkit-scrollbar { display: none; }
   .rail-title, .rail .line { display: none; }
   .rail ol { display: flex; gap: 4px; }
@@ -365,12 +375,12 @@ details.sec > summary:focus-visible { outline-offset: 4px; }
 input[type="range"] { width: 100%; accent-color: var(--brand); min-height: var(--touch); }
 
 /* ------------------------------------------------------------------ sheets & toasts */
-.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.32); z-index: 80; }
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 80; }
 .sheet {
   position: fixed; z-index: 90; left: 50%; bottom: 0; width: min(560px, 100%);
   max-height: 90dvh; overflow: auto; translate: -50% 0;
-  background: var(--material-strong); backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-  border: 1px solid var(--line); border-radius: 24px 24px 0 0; padding: var(--s6) var(--s5) var(--s5); box-shadow: var(--shadow-3);
+  background: var(--panel); /* solid: page content never shows through */
+  border: 1px solid var(--line-2); border-radius: 24px 24px 0 0; padding: var(--s6) var(--s5) var(--s5); box-shadow: var(--shadow-3);
 }
 @media (min-width: 700px) { .sheet { bottom: auto; top: 12vh; border-radius: 24px; } }
 .sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--line-2); margin: -16px auto var(--s4); }

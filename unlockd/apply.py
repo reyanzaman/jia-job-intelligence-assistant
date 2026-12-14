@@ -773,7 +773,7 @@ def bundle(b: Bundle, x_passcode: str | None = Header(None)):
             e = a.get("email") or {}
             if e.get("to"):
                 z.writestr(folder + "Email.txt", f"To: {e['to']}\nSubject: {e.get('subject', '')}\n\n{e.get('body', '')}")
-            note = ("\nThis job was found on a site that re-posts listings, so the link is a Google Jobs search for the original."
+            note = (f"\nListed on {job.get('listed_on')}, a site that copies listings: if the page shows other jobs, this one has closed."
                     if job.get("reposted") else "")
             z.writestr(folder + "Listing link.txt", f"{job.get('title')} at {job.get('company')}, {job.get('location', '')}\n{job.get('url', '')}{note}\n")
         z.writestr("README.md", "\n".join(lines) + "\n\nNothing here was sent for you: you submit each application yourself.\n")

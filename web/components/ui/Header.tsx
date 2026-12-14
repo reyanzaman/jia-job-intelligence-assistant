@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { JiaAvatar } from "../graphics/JiaAvatar";
 import { api, type ApiKey } from "@/lib/api";
 import { useJia } from "@/lib/store";
@@ -22,8 +22,27 @@ export function Header() {
     if (!ok) { setRestarting(false); setAsking(false); }
   };
   const started = !!state && (state.stage !== "brief" || state.profile.skills.length > 0);
+  // Top bar can be hidden; the choice is remembered. Focus follows the toggle so keyboard users never land on a hidden button.
+  const [hidden, setHidden] = useState(false);
+  const toggled = useRef(false);
+  const hideBtn = useRef<HTMLButtonElement>(null), showBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { try { if (localStorage.getItem("jia-header") === "hidden") setHidden(true); } catch { /* private mode */ } }, []);
+  useEffect(() => {
+    if (hidden) document.documentElement.dataset.header = "hidden"; else delete document.documentElement.dataset.header;
+    if (!toggled.current) return;
+    try { localStorage.setItem("jia-header", hidden ? "hidden" : "shown"); } catch { /* private mode: just won't persist */ }
+    (hidden ? showBtn : hideBtn).current?.focus();
+  }, [hidden]);
+  const flipBar = () => { toggled.current = true; setHidden((h) => !h); };
   return (
-    <header className="header">
+    <>
+    {hidden && (
+      <button ref={showBtn} type="button" className="header-handle" onClick={flipBar} aria-expanded={false} aria-controls="app-header"
+        aria-label="Show top bar" title="Show top bar">
+        <Icon name="chevron" size={18} />
+      </button>
+    )}
+    <header className="header" id="app-header">
       <div className="brand">
         <JiaAvatar mood={mood} size={40} badge />
         <div style={{ minWidth: 0 }}>
@@ -45,13 +64,17 @@ export function Header() {
           <Icon name="shield" size={16} /><span className="hide-sm">Settings</span>
         </Button>
         <ThemeToggle />
+        <Button ref={hideBtn} size="sm" variant="ghost" icon onClick={flipBar} aria-expanded={!hidden} aria-controls="app-header"
+          aria-label="Hide top bar" title="Hide top bar">
+          <Icon name="up" size={16} />
+        </Button>
       </div>
       <KeySettings open={settings} onClose={() => setSettings(false)} />
       <Sheet open={asking} onClose={restarting ? undefined : () => setAsking(false)} title="Start over?">
         <div className="stack">
           <p className="small">
-            {started ? "Jia forgets this student: the brief, jobs, analysis, CV edits, interview results and chat. " : "Jia starts a fresh, empty session. "}
-            You go back to step 1 with a new session. Your passcode stays, and files you downloaded stay on your device.
+            {started ? "Jia forgets this student: brief, jobs, analysis, CV edits, interview results and chat. " : "Jia starts a fresh, empty session. "}
+            Your passcode and downloaded files stay.
           </p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <Button variant="ghost" onClick={() => setAsking(false)} disabled={restarting}>Keep going</Button>
@@ -62,6 +85,7 @@ export function Header() {
         </div>
       </Sheet>
     </header>
+    </>
   );
 }
 
@@ -93,8 +117,7 @@ function KeySettings({ open, onClose }: { open: boolean; onClose: () => void }) 
   return (
     <Sheet open={open} onClose={busy ? undefined : onClose} title="Settings: API keys">
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (Object.keys(typed).length) save(typed); }}>
-        <p className="small">Jia uses the keys in the server&apos;s <code>.env</code> file by default. A key you type here replaces it on this server
-          until it restarts; it isn&apos;t saved to disk, and everyone using this server shares it. Keys are never shown again, only their last 4 characters.</p>
+        <p className="small">Replaces the <code>.env</code> key until the server restarts. Not saved to disk, shared by everyone on this server, never shown again.</p>
         {!keys && !msg && <p className="small"><span className="spin" aria-hidden /> Loading…</p>}
         {keys?.map((k) => (
           <div className="field" key={k.name}>

@@ -20,11 +20,6 @@
 .month-pick { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s2); }
 .add-skill { margin-top: var(--s5); max-width: 480px; }
 
-/* skill evidence tooltip (skill check) */
-.tip-host { position: relative; }
-.tip { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 20; width: max-content; max-width: 280px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: var(--fs-caption, 13px); line-height: 1.4; box-shadow: var(--shadow-2); opacity: 0; pointer-events: none; transform: translateY(4px); transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease); }
-.tip-host:hover .tip, .tip-host:focus-within .tip { opacity: 1; transform: none; }
-
 /* jobs toolbar */
 .top-n { display: flex; align-items: center; gap: var(--s2); }
 .top-n .cx-number { width: 132px; min-height: 40px; }

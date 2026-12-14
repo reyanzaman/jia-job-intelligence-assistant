@@ -3,6 +3,7 @@
 The session keeps v1's shape (agent.SESSIONS) and adds S["v2"]; every screen renders GET /api/v2/state.
 Routes for later stages (course, projects, resume, apply) live in prep.py and share the helpers here.
 """
+import hashlib
 import json
 import os
 import re
@@ -400,8 +401,15 @@ def brief(id: str = Form(...), prefs: str = Form("{}"), github: str = Form(""), 
              remote_ok=bool(pr.get("remote_ok", True)), start_date=str(pr.get("start_date") or "flexible"),
              work_status=", ".join(pr.get("work_rights") or []) or "Not stated", confirmed=False,
              target_role=", ".join(pr["roles"]))
+    # "Edit brief" sends the same files and text again: anything already read is not read (or paid for) twice.
+    seen = v.setdefault("read", {})
     for f, kind in ((cv, "CV"), (linkedin, "LinkedIn profile"), (extra, "profile")):
         if f and f.filename:
+            digest = hashlib.sha1(f.file.read()).hexdigest()
+            f.file.seek(0)
+            if seen.get(kind) == digest:
+                continue
+            seen[kind] = digest
             e = step(S, "read_cv", f"Reading your {kind}")
             try:
                 note = agent.add_cv(S, _save_upload(S, f, kind.split()[0].lower()), kind)
@@ -414,12 +422,14 @@ def brief(id: str = Form(...), prefs: str = Form("{}"), github: str = Form(""), 
     agent.t_update_profile(S, skills=typed)
     if not p["cv"]:
         agent.manual_cv(S, pr.get("name", ""), pr.get("email", ""), pr.get("phone", ""), pr.get("education", ""))
-    if experience.strip():
+    if experience.strip() and seen.get("experience") != experience.strip():
+        seen["experience"] = experience.strip()
         e = step(S, "experience", "Reading the experience you typed")
         e.update(state="done", summary=_experience(S, experience))
     for val, fn, tool, label in ((github, _github, "review_repo", "Reading your GitHub"),
                                  (portfolio, _portfolio, "portfolio", "Reading your portfolio")):
-        if val.strip():
+        if val.strip() and seen.get(tool) != val.strip():
+            seen[tool] = val.strip()
             e = step(S, tool, label)
             try:
                 e.update(state="done", summary=fn(S, val.strip()))
@@ -744,7 +754,7 @@ class Stage(BaseModel):
 def set_stage(b: Stage, x_passcode: str | None = Header(None)):
     """Journey rail: revisit any stage."""
     S = session(b.id, x_passcode)
-    if b.stage in {"brief", "search", "jobs", "analysis", "prepare", "projects", "cv", "interview", "apply"}:
+    if b.stage in {"brief", "search", "jobs", "analysis", "decide", "prepare", "projects", "cv", "interview", "apply"}:
         S["v2"]["stage"] = b.stage
     return state(S)
 

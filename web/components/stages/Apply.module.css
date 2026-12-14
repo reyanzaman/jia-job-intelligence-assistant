@@ -51,6 +51,8 @@
 .pipeStep b { font-size: var(--fs-h4); line-height: 1; color: var(--ink); }
 .pipeStep span:last-child { font-size: var(--fs-caption); color: var(--muted); }
 .summaryAct { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; }
+.summaryAct { flex-direction: column; align-items: flex-end; gap: 4px; }
+.zipNote { font-size: var(--t-12); color: var(--muted); max-width: 32ch; text-align: right; }
 
 /* List of applications + detail */
 .board { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: var(--s4); align-items: start; }
@@ -93,7 +95,8 @@
   background: var(--panel); color: var(--ink); text-decoration: none; font-size: var(--fs-secondary); font-weight: 600; }
 .file:hover { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
 .file:focus-visible { outline: none; box-shadow: var(--ring); }
-.file small { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.file small { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file > span:last-child { min-width: 0; }
 .file > span:first-child { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-ink); flex: none; }
 .file > span.red { background: var(--red-soft); color: var(--red-ink); }
 .file > span.skyTile { background: var(--sky-soft); color: var(--sky-ink); }

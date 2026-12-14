@@ -71,7 +71,7 @@ Then open http://localhost:7860, or the server's address. The image includes OCR
 | `unlockd/cv.py`, `unlockd/resume.py` | CV reading (PDF, Word, OCR), tailoring with a no-invention check, PDF and Word output, ATS X-ray |
 | `unlockd/classroom.py` | The interactive class |
 | `unlockd/arena.py` | The competitive interview against AI rivals |
-| `unlockd/apply.py` | Application packs and form auto-fill |
+| `unlockd/apply.py` | Application packs (the student applies themself; no auto-fill) |
 | `unlockd/llm.py` | Model calls with spending caps, retries, fallback and voice |
 
 Design and API notes: [docs/specs](docs/specs).
@@ -90,7 +90,7 @@ python tests\e2e_browser.py all              # clicks through the real app (need
 - JSearch and Real-Time Indeed Data by OpenWebNinja (Google Jobs and Indeed), Adzuna, Remotive, Arbeitnow, Greenhouse public boards, GitHub public API
 - Tesseract OCR, PyMuPDF, python-docx
 - Python, FastAPI, SQLite; Next.js, React, CopilotKit and the AG-UI protocol; Web Speech API (voice input)
-- Playwright (browser tests and form auto-fill), Docker (optional), ngrok (optional sharing)
+- Playwright (browser tests), Docker (optional), ngrok (optional sharing)
 - Claude Code (Anthropic), running Claude Opus, used to develop the project
 
 Only fictional people appear in the samples and tests.

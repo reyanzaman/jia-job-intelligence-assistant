@@ -118,13 +118,13 @@ export function ActivityButton() {
                 <Button size="sm" variant="ghost" icon onClick={close} aria-label="Close the activity log"><Icon name="x" size={18} /></Button>
               </div>
               <p className="ap-legend tiny">
-                <span className="ap-badge code">Code</span> computes the facts: matching, scores, chances, the Unlock counts.{" "}
+                <span className="ap-badge code">Code</span> computes the facts.{" "}
                 <span className="ap-badge ai"><Icon name="sparkle" size={11} />AI</span> writes the words{t?.model ? ` (${t.model})` : ""}.
               </p>
               {err && <p className="small ap-err" role="alert"><Icon name="alert" size={14} /> {err}</p>}
               <ol ref={list} className="ap-list" tabIndex={0} aria-label="Steps, oldest first">
                 {steps.map((s, i) => <Row key={`${s.at}-${i}`} s={s} last={i === steps.length - 1} />)}
-                {t && !steps.length && <li className="ap-empty small">Nothing yet. Steps appear here as Jia reads your brief, searches and scores.</li>}
+                {t && !steps.length && <li className="ap-empty small">Nothing yet.</li>}
               </ol>
             </motion.div>
           </>

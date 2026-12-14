@@ -7,7 +7,8 @@ import type { Stage } from "@/lib/types";
 export const JOURNEY: { stage: Stage; label: string }[] = [
   { stage: "brief", label: "Brief" },
   { stage: "jobs", label: "Jobs" },
-  { stage: "analysis", label: "Analysis" },
+  { stage: "analysis", label: "Skills" },
+  { stage: "decide", label: "Apply or prepare" },
   { stage: "prepare", label: "Prepare" },
   { stage: "projects", label: "Projects" },
   { stage: "cv", label: "CV" },
@@ -15,7 +16,7 @@ export const JOURNEY: { stage: Stage; label: string }[] = [
   { stage: "apply", label: "Apply" },
 ];
 
-/** Where a server stage sits on the 8-step rail ("search" belongs to Jobs). */
+/** Where a server stage sits on the 9-step rail ("search" belongs to Jobs). */
 export const railIndex = (s: Stage) => Math.max(0, JOURNEY.findIndex((j) => j.stage === (s === "search" ? "jobs" : s)));
 
 export function JourneyRail() {
@@ -25,7 +26,7 @@ export function JourneyRail() {
   const reached = (i: number) => {
     if (!state) return i === 0;
     const has: Record<string, boolean> = {
-      brief: true, jobs: state.jobs.length > 0 || state.stage === "search", analysis: !!state.analysis,
+      brief: true, jobs: state.jobs.length > 0 || state.stage === "search", analysis: !!state.analysis, decide: !!state.analysis,
       prepare: Object.keys(state.plan ?? {}).length > 0, projects: state.projects.length > 0 || Object.keys(state.plan ?? {}).length > 0,
       cv: Object.keys(state.plan ?? {}).length > 0, interview: Object.keys(state.plan ?? {}).length > 0, apply: Object.keys(state.plan ?? {}).length > 0,
     };

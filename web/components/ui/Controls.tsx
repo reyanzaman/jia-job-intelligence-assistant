@@ -357,19 +357,43 @@ export function Check({ checked, onChange, label, hideLabel }: { checked: boolea
   );
 }
 
-/** Small (i) button with a tooltip; works on hover, focus and tap. */
+/**
+ * Small (i) button; its text stays hidden until hover, keyboard focus or a click (click pins it open).
+ * The popover is portalled to <body> (position: fixed) so no card clips it: above the button when there is room,
+ * otherwise below, clamped inside the viewport. Escape, blur and an outside click close it.
+ */
 export function InfoTip({ children, label = "More info" }: { children: ReactNode; label?: string }) {
-  const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState(false), [focus, setFocus] = useState(false), [pinned, setPinned] = useState(false);
+  const open = hover || focus || pinned;
   const id = useId();
-  const box = useRef<HTMLSpanElement>(null);
-  useOutside(box, () => setOpen(false), open);
+  const client = useClient();
+  const btn = useRef<HTMLButtonElement>(null), tip = useRef<HTMLSpanElement>(null);
+  useOutside(btn, () => setPinned(false), pinned);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const b = btn.current?.getBoundingClientRect(), t = tip.current;
+      if (!b || !t) return;
+      const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight, gap = 8, pad = 8;
+      const above = b.top - gap - t.offsetHeight >= pad;
+      t.style.top = `${above ? b.top - gap - t.offsetHeight : Math.min(b.bottom + gap, vh - t.offsetHeight - pad)}px`;
+      t.style.left = `${Math.max(pad, Math.min(b.left + b.width / 2 - t.offsetWidth / 2, vw - t.offsetWidth - pad))}px`;
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setHover(false); setFocus(false); setPinned(false); } };
+    place();
+    addEventListener("scroll", place, true); addEventListener("resize", place); addEventListener("keydown", esc);
+    return () => { removeEventListener("scroll", place, true); removeEventListener("resize", place); removeEventListener("keydown", esc); };
+  }, [open]);
   return (
-    <span className="cx-tip" ref={box} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
-      <button type="button" aria-label={label} aria-describedby={open ? id : undefined} onClick={() => setOpen((o) => !o)}
-        onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+    <span className="cx-tip" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
+      <button ref={btn} type="button" aria-label={label} aria-expanded={open} aria-describedby={open ? id : undefined}
+        onClick={() => setPinned((p) => !p)} onFocus={(e) => e.currentTarget.matches(":focus-visible") && setFocus(true)}
+        onBlur={() => { setFocus(false); setPinned(false); }}>
         <Icon name="info" size={15} />
       </button>
-      <AnimatePresence>{open && <motion.span {...pop} role="tooltip" id={id} className="cx-tipbox">{children}</motion.span>}</AnimatePresence>
+      {client && createPortal(
+        <AnimatePresence>{open && <motion.span ref={tip} {...pop} role="tooltip" id={id} className="cx-tipbox">{children}</motion.span>}</AnimatePresence>,
+        document.body)}
     </span>
   );
 }

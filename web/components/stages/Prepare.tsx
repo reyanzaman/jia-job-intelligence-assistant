@@ -107,7 +107,7 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
         ) : off ? (
           <p className="small" key="off">Checkpoint quizzes are coming online.</p>
         ) : (
-          <motion.div key="s" className="row spread"><span className="small">A short AI-graded quiz. 70+ proves the skill.</span>
+          <motion.div key="s" className="row spread"><span className="small">Short quiz. 70+ proves it.</span>
             {busy === "quiz" ? <Working label={writing} /> : <Button size="sm" onClick={start}>{err ? "Try again" : "Take checkpoint"}</Button>}</motion.div>
         )}
       </AnimatePresence>
@@ -179,9 +179,9 @@ export function Prepare() {
     <div className="stack-lg">
       <div className="grid-2" style={{ alignItems: "center", gap: 32 }}>
         <div className="stack" style={{ gap: 12 }}>
-          <span className="eyebrow">Step 4 · Prepare</span>
+          <span className="eyebrow">Step 5 · Prepare</span>
           <h1 className="display">Your classroom</h1>
-          <p className="lead">A course on this job&apos;s skills, pitched at your level and taught by {castName("maya", names)}. Pass the checkpoint after each module to prove the skill and lift your chances.</p>
+          <p className="lead">This job&apos;s skills, taught by {castName("maya", names)}. Pass each checkpoint to prove it.</p>
         </div>
         <div aria-live="polite">
           <Classroom speaking={talker ?? speaker} names={names} faces={course?.people} />
@@ -190,7 +190,7 @@ export function Prepare() {
       </div>
 
       {!courseJobs.length && (
-        <div className="soon"><p className="h4">No job analysed yet</p><p className="small">Pick jobs and run the analysis first; Jia then builds a course for them.</p>
+        <div className="soon"><p className="h4">No job analysed yet</p><p className="small">Pick and analyse jobs first.</p>
           <Button onClick={() => go("analysis")}>Go to Analysis<Icon name="arrow" /></Button></div>
       )}
 
@@ -219,12 +219,11 @@ export function Prepare() {
                 pending={course.status === "succeeded" ? [] : (course.outline ?? []).filter((o) => !course.modules!.some((m) => m.key === o.key))}
                 level={course.level} jobTitle={course.job_title} company={course.company}
                 job={[course.job_title, course.company].filter(Boolean).join(" at ")} courseKey={`${course.job_id}-${course.level ?? ""}`} />
-              <p className="tiny row" style={{ gap: 6 }}><Icon name="chat" size={14} /> This class includes your classmates&apos; questions, a practice lab in every module{course.debate ? " and a closing debate" : ""}.</p>
             </div>
           ) : course && (course.status === "running" || course.status === "queued") ? (
             <div className="cs-building">
               <StepLoader title={`Building your ${byId[course.job_id ?? ""]?.company ?? ""} course`.replace("  ", " ")} steps={courseSteps(course, names)}
-                note={<span className="small">The first module usually opens in under a minute. You can take the checkpoints below meanwhile.</span>} />
+                note={<span className="small">Module 1 opens in about a minute.</span>} />
             </div>
           ) : (
             <div className="stack">
@@ -248,7 +247,7 @@ export function Prepare() {
       {gapSkills.length > 0 && (
         <section className="stack" aria-labelledby="cp-h">
           <div className="row spread">
-            <div className="stack" style={{ gap: 2 }}><h2 id="cp-h" className="h3">Skill checkpoints</h2><span className="small">Prove any gap skill, with or without the course.</span></div>
+            <div className="stack" style={{ gap: 2 }}><h2 id="cp-h" className="h3">Skill checkpoints</h2><span className="small">Prove any gap skill.</span></div>
             <span className="small" aria-live="polite">
               Average chance now <b className="num" style={{ color: "var(--ink)" }}>{rise ? <CountUp to={nowAvg} suffix="%" /> : `${nowAvg}%`}</b>
               {(state.analysis?.summary.avg_prepared ?? 0) > nowAvg && <> → <b className="num" style={{ color: "var(--mint-ink)" }}>{state.analysis?.summary.avg_prepared}%</b> prepared</>}

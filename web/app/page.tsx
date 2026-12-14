@@ -10,6 +10,7 @@ import { Brief } from "@/components/stages/Brief";
 import { Search } from "@/components/stages/Search";
 import { Jobs } from "@/components/stages/Jobs";
 import { AnalysisStage } from "@/components/stages/Analysis";
+import { Decide } from "@/components/stages/Decide";
 import { Prepare } from "@/components/stages/Prepare";
 import { Projects } from "@/components/stages/Projects";
 import { CvBuilder } from "@/components/stages/Cv";
@@ -21,7 +22,7 @@ import { JiaProvider, useJia } from "@/lib/store";
 import type { Stage } from "@/lib/types";
 
 const STAGES: Record<Stage, () => React.ReactNode> = {
-  brief: Brief, search: Search, jobs: Jobs, analysis: AnalysisStage, prepare: Prepare,
+  brief: Brief, search: Search, jobs: Jobs, analysis: AnalysisStage, decide: Decide, prepare: Prepare,
   projects: Projects, cv: CvBuilder, interview: Interview, apply: Apply,
 };
 

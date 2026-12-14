@@ -36,7 +36,7 @@ const Starting = () => (
   <div className="chat-down" role="status">
     <JiaAvatar mood="thinking" size={56} />
     <p className="h4" style={{ color: "var(--ink)" }}>Jia chat is starting</p>
-    <p className="small">The chat service isn&apos;t answering yet. The journey on the left keeps working; try the chat again in a moment.</p>
+    <p className="small">The chat isn&apos;t answering yet. Try again in a moment.</p>
   </div>
 );
 

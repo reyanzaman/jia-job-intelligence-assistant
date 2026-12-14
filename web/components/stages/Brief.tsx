@@ -330,7 +330,7 @@ export function Brief() {
     });
     return (
       <StepLoader full title={result ? "Got it. Here's what Jia found." : "Reading your brief"} steps={steps}
-        note={result ? undefined : "Skills are found in code from your own words and files. The AI only tidies the CV text."} />
+        note={result ? undefined : "Skills are found by code, not guessed by AI."} />
     );
   }
 
@@ -342,15 +342,15 @@ export function Brief() {
         <div className="stack" style={{ gap: 12 }}>
           <span className="eyebrow">Step 1 · Your brief</span>
           <h1 className="display">Hi, I&apos;m Jia.</h1>
-          <p className="lead">Tell me what you can do and where you want to work. I&apos;ll find live jobs and estimate your chances, showing how each number is worked out.</p>
+          <p className="lead">Tell me what you can do and where. I&apos;ll find live jobs and your chances.</p>
           <div className="row">
             <Button variant="primary" onClick={sample} disabled={!!filling}>
               {filling ? <Working label={sampleName ? `Filling in ${sampleName}'s brief…` : "Finding a sample student…"} /> : <><Icon name="sparkle" />Try with a sample student</>}
             </Button>
             {filling ? <Button variant="ghost" size="sm" onClick={() => { cancel.current = true; setFilling(""); }}>Stop</Button>
-              : <span className="tiny">A random, fictional student from {countries[0] ?? "Malaysia"}: no real personal data.</span>}
+              : <span className="tiny">Fictional: no real personal data.</span>}
           </div>
-          <p className="bf-legend"><Req /> Required. Fields tagged <span className="bf-tag" style={{ marginLeft: 0 }}>optional</span> can be left empty.</p>
+          <p className="bf-legend"><Req /> Required</p>
         </div>
         <div className="art" style={{ display: "grid", placeItems: "center" }}><JiaAvatar mood={filling ? "thinking" : "idle"} size={140} /></div>
       </header>
@@ -399,7 +399,7 @@ export function Brief() {
           <label htmlFor="exp">Experience in your own words<Req /></label>
           <textarea id="exp" className={`textarea${shown.exp ? " invalid" : ""}`} value={experience} onChange={(e) => setExperience(e.target.value)} maxLength={4000} rows={4}
             placeholder={"Part-time tutor (6 months): taught Excel to 12 students\nCampus app (3 months): built with Python, Flask and SQL"} {...desc("exp", "exp")} />
-          <span className="hint row spread"><span>One role or project per line. Each line becomes proof of its skills.</span><span className="num">{experience.length}/4000</span></span>
+          <span className="hint row spread"><span>One role or project per line.</span><span className="num">{experience.length}/4000</span></span>
           <Err id="exp" msg={shown.exp} />
         </div>
       </section>
@@ -462,7 +462,7 @@ export function Brief() {
             {mode === "here" && (
               <div className="stack" style={{ gap: 8 }}>
                 <Button id="here-btn" onClick={locate} {...desc("here", "here-btn")}><Icon name="locate" />{here ? "Update my location" : "Use my current location"}</Button>
-                <span className="small" aria-live="polite">{geoMsg || here?.label || "Your browser will ask first. Coordinates go only to Jia's server."}</span>
+                <span className="small" aria-live="polite">{geoMsg || here?.label || "Coordinates go only to Jia's server."}</span>
                 <Err id="here-btn" msg={shown.here} />
               </div>
             )}
@@ -548,7 +548,7 @@ function CvPreview({ open, onClose, name }: { open: boolean; onClose: () => void
   return (
     <Sheet open={open} onClose={onClose} title={name ? `${name}'s CV` : "Sample CV"}>
       <div className="stack" style={{ gap: 12 }}>
-        <p className="small">A fictional student. The two-column design is on purpose: Jia&apos;s ATS check will flag it later.</p>
+        <p className="small">Fictional student. The two-column layout is on purpose: the ATS check flags it.</p>
         {url ? <img className="bf-cv-img" src={url} alt={`${name || "Sample"} CV, page 1: contact, skills and languages on the left; education, projects and experience on the right.`} />
           : err ? <p className="err" role="alert">{err}</p>
           : <div className="bf-cv-wait"><Working label="Rendering the CV…" /></div>}
@@ -666,7 +666,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
         <div className="stack" style={{ gap: 12 }}>
           <span className="eyebrow">Step 1 · Your profile</span>
           <h1 className="display">Is this you{firstName(p.name) ? `, ${firstName(p.name)}` : ""}?</h1>
-          <p className="lead">Here&apos;s what Jia read. Fix anything that&apos;s wrong, then search.</p>
+          <p className="lead">Fix anything wrong, then search.</p>
         </div>
         <div className="art" aria-hidden style={{ display: "grid", placeItems: "center" }}><CvScan done size={110} /></div>
       </header>
@@ -719,15 +719,15 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
                     {g.list.map((s) => {
                       const off = removed.has(s.key), src = source(s.evidence);
                       return (
-                        <li key={s.key} className="tip-host">
-                          <span className={`bf-skill${off ? " off" : ""}`} tabIndex={0} aria-describedby={`ev-${s.key}`}>
+                        <li key={s.key}>
+                          <span className={`bf-skill${off ? " off" : ""}`}>
                             {s.skill}
                             <span className="src"><i className={`bf-dot ${src.cls}`} aria-hidden />{src.label}</span>
+                            <InfoTip label={`Evidence for ${s.skill}`}>{s.evidence || "No evidence recorded"}</InfoTip>
                             <button type="button" className="x" aria-label={off ? `Keep ${s.skill}` : `Remove ${s.skill}`} onClick={() => toggle(s.key)}>
                               <Icon name={off ? "plus" : "x"} size={14} />
                             </button>
                           </span>
-                          <span role="tooltip" id={`ev-${s.key}`} className="tip">{s.evidence || "No evidence recorded"}</span>
                         </li>
                       );
                     })}
@@ -742,7 +742,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
               <label htmlFor="add-skill">Add a skill</label>
               <MultiCombo id="add-skill" label="Add a skill" values={[]} onChange={add} allowCustom options={known.filter((k) => !have.has(k.toLowerCase()))}
                 placeholder="e.g. Power BI" invalid={!!addErr} />
-              {adding ? <Working label={`Adding ${adding}…`} /> : <span className="hint">Counts as “you listed it” until a project proves it.</span>}
+              {adding ? <Working label={`Adding ${adding}…`} /> : <span className="hint">Counts as listed until proven.</span>}
               {addErr && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{addErr}</p>}
             </div>
           </div>
@@ -767,7 +767,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
           onChange={(e) => { setMore(e.target.value); setMoreErr(""); }} aria-invalid={!!moreErr || undefined} aria-describedby="more-h"
           placeholder={"Clubs, languages, side projects, a hackathon…\nOne per line, e.g. Hackathon (2 days): built a Power BI dashboard"} />
         <div className="row">
-          <span className="hint" id="more-h">Read the same way as your experience. Jia only adds skills it finds.</span>
+          <span className="hint" id="more-h">Jia only adds skills it finds.</span>
           <Button onClick={sendMore} disabled={sending || !more.trim()}>{sending ? <Working label="Reading it…" /> : <><Icon name="plus" />Add to my profile</>}</Button>
         </div>
         {moreErr && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{moreErr}</p>}

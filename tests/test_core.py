@@ -467,3 +467,33 @@ def _check_key_settings():
 
 
 _check_key_settings()
+
+
+def _check_brief_not_reread():
+    """'Edit brief' then 'Read my brief' with nothing changed: the experience and files are not read again."""
+    import json
+    from fastapi.testclient import TestClient
+    from unlockd import agent, server
+    server.PASSCODE = ""
+    c = TestClient(server.app)
+    sid = c.post("/api/session").json()["id"]
+    form = {"id": sid, "prefs": json.dumps({"roles": ["Data analyst"], "location": {"label": "Sepang", "lat": 2.8, "lon": 101.7, "country": "Malaysia"},
+                                            "countries": ["Malaysia"], "work_rights": ["Malaysia"], "name": "Test Student", "email": "t@example.com"}),
+            "skills": "Python, SQL", "experience": "Part-time tutor: taught Excel to 12 students"}
+    import io
+    from docx import Document
+    d, buf = Document(), io.BytesIO()
+    d.add_paragraph("Test Student"); d.add_paragraph("Skills: Python, SQL, Excel"); d.save(buf)
+    cv = ("cv.docx", buf.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    for _ in range(2):
+        r = c.post("/api/v2/brief", data=form, files={"cv": cv})
+        assert r.status_code == 200, r.text
+    log = agent.SESSIONS[sid]["log"]
+    assert sum(e["tool"] == "experience" for e in log) == 1 and sum(e["tool"] == "read_cv" for e in log) <= 1, [e["tool"] for e in log]
+    form["experience"] += "\nCampus app: built with Flask"
+    c.post("/api/v2/brief", data=form, files={"cv": cv})
+    assert sum(e["tool"] == "experience" for e in log) == 2                                   # a real change is read
+    print("brief re-read checks passed")
+
+
+_check_brief_not_reread()

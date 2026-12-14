@@ -14,7 +14,6 @@ import re
 import sqlite3
 import sys
 import time
-import urllib.parse
 from pathlib import Path
 
 import httpx
@@ -269,19 +268,14 @@ def _host(url: str) -> str:
 
 def listing(j: dict) -> dict:
     """The link to show for a job: the employer's own page or a real job board, direct links first. When only re-posting
-    sites carry it, a Google Jobs search for the exact title and company instead, so the student lands on whatever
-    original posting is still live (or sees that none is), never on a copy that may now show other jobs."""
+    sites carry it (Google Jobs itself knows no other copy: checked with JSearch's job-details and a fresh search), the
+    re-poster's page, which is where its Apply button is; `reposted` lets the page warn that such copies can go stale."""
     raw = j.get("apply_links") or "[]"
     opts = (json.loads(raw) if isinstance(raw, str) else raw) + [{"url": j.get("url") or ""}]
     urls = [o["url"] for o in sorted(opts, key=lambda o: not o.get("direct")) if re.match(r"https?://", o.get("url") or "")]
     own = [u for u in urls if not REPOSTER.search(_host(u))]
-    if own:
-        return {"url": own[0], "reposted": False, "listed_on": _host(own[0])}
-    if not urls:
-        return {"url": "", "reposted": False, "listed_on": ""}
-    q = f"{j.get('title', '')} {j.get('company', '')}".strip()
-    return {"url": "https://www.google.com/search?" + urllib.parse.urlencode({"q": q}) + "&ibp=htl;jobs",
-            "reposted": True, "listed_on": _host(urls[0])}
+    url = (own or urls or [""])[0]
+    return {"url": url, "reposted": bool(url) and not own, "listed_on": _host(url)}
 
 
 def get(job_id: str) -> dict | None:

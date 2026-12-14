@@ -135,7 +135,7 @@ const Pills = ({ items, kind, max = 4 }: { items: string[]; kind: "have" | "miss
 
 /** Why this card scores what it does, for the active sort: skill fit (student vs requirements) or chance (fit + listing odds). */
 function Reasons({ job, mode }: { job: JobCard; mode: "fit" | "chance" }) {
-  const items = (mode === "fit" ? job.fit_why : job.chance_why) ?? [];
+  const items = ((mode === "fit" ? job.fit_why : job.chance_why) ?? []).filter((w) => !w.text.startsWith("Skill fit ")); // the ring shows it
   if (!items.length) return null;
   return (
     <ul className="why" aria-label={mode === "fit" ? "Why this skill fit" : "Why this chance"}>
@@ -163,10 +163,13 @@ function Card({ job, on, toggle, i, mode }: { job: JobCard; on: boolean; toggle:
       </div>
       <div className="facts">{facts.map((f) => <span key={String(f)}>{f}</span>)}</div>
       <div className="metrics">
-        <FitRing value={fit / 100} label={`Skill fit ${fit} out of 100`} />
-        <div className="stack" style={{ gap: 4 }}>
+        <div className="metric">
+          <FitRing value={fit / 100} size={48} label={`Skill fit ${fit} out of 100`} />
+          <span className="tiny">Skill fit</span>
+        </div>
+        <div className="metric">
           <div className="row tight"><b className="h4 num">{job.chance}%</b><span className="band" data-b={job.band}>{job.band}</span></div>
-          <span className="tiny">estimated interview-callback chance</span>
+          <span className="tiny">Callback chance</span>
         </div>
       </div>
       <Reasons job={job} mode={mode} />
@@ -175,8 +178,8 @@ function Card({ job, on, toggle, i, mode }: { job: JobCard; on: boolean; toggle:
       {[...job.scam_flags.map((f) => `Possible scam: ${f}`), ...job.stops.filter((s) => !s.startsWith("Possible scam"))].map((w) => (
         <div key={w} className="warn" role="note"><Icon name="alert" size={14} />{w}</div>
       ))}
-      <div className="row spread tiny">
-        <span>{job.source}</span>
+      <div className="job-foot tiny">
+        <span className="src">{job.source}</span>
         {job.url && <a href={job.url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="row tight" style={{ minHeight: 32 }}>Listing<Icon name="ext" size={13} /></a>}
       </div>
     </motion.article>
@@ -235,7 +238,7 @@ export function Jobs() {
   if (!jobs.length) {
     return (
       <div className="stack-lg">
-        <StageHead eyebrow="Step 2 · Jobs" title="No matches yet" lead="Jia didn't find listings for this brief. Try a wider radius, more countries, or Remote OK." art={<JobsArt />} />
+        <StageHead eyebrow="Step 2 · Jobs" title="No matches yet" lead="Try a wider radius, more countries, or Remote OK." art={<JobsArt />} />
         <Button onClick={() => act(() => api.stage("brief"))}>Edit my brief</Button>
       </div>
     );
@@ -243,7 +246,7 @@ export function Jobs() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 2 · Jobs" title={<>{jobs.length} jobs, scored for {firstName(state.profile.name) || "you"}</>}
-        lead={<>Pick the ones worth your time. {counts["Strong apply"] ? `${counts["Strong apply"]} are a strong match. ` : ""}Percentages are Jia&apos;s estimate of an interview callback, not a promise.</>}
+        lead={<>{counts["Strong apply"] ? `${counts["Strong apply"]} strong matches. ` : ""}Percentages estimate a callback, not a promise.</>}
         art={<JobsArt />} />
       {state.market && state.market.listings > 0 && <MarketFacts m={state.market} />}
       <div className="toolbar" role="toolbar" aria-label="Filter and sort jobs">
