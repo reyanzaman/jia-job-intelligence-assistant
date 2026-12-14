@@ -9,6 +9,8 @@ Students give Jia a one-minute brief: their CV (PDF, Word or a phone photo), the
 
 **The student checks the skills Jia found before it runs, and presses Submit on every application themselves.**
 
+**Run it on your own computer:** [SETUP.md](SETUP.md) (install Python and Node.js, add two keys, run one script).
+
 Plan and competition notes: [PLAN.md](PLAN.md) · Evaluation results: [EVAL.md](EVAL.md)
 
 ## Jia v2 (Dec 2026): the end-to-end career agent
