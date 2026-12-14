@@ -654,7 +654,7 @@ class Filler(threading.Thread):
 
 def _guard(S: dict, jid: str) -> dict:
     if os.getenv("JIA_ALLOW_AUTOFILL") == "0":
-        raise HTTPException(400, "Auto-fill runs only on the host laptop")
+        raise HTTPException(400, "Auto-fill is off in this online demo. Open the job link and paste the ready answers below.")
     app = S["v2"]["applications"].get(jid)
     if not app or not app.get("job"):
         raise HTTPException(400, "Prepare this application first")

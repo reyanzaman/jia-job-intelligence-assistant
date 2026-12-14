@@ -1,4 +1,5 @@
-# Jia for the judges: run everything on this laptop and publish it through Cloudflare quick tunnels.
+# Jia for the judges: run everything on this laptop and publish it through ngrok's free fixed address
+# (the same link on every restart). One-time setup: ngrok config add-authtoken <your token>.
 #   powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1          (Ctrl+C to stop everything)
 #   -Dev           run the web app in dev mode instead of a production build
 param([switch]$Dev)
@@ -13,21 +14,23 @@ Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
 if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env first: the public link must be locked." }
 
-# The real cloudflared.exe: Start-Process on the npm shim would open cloudflared.ps1 in an editor instead.
-$Cloudflared = (Get-Command cloudflared.exe -ErrorAction SilentlyContinue).Source
-if (-not $Cloudflared) { $Cloudflared = Join-Path $env:APPDATA "npm\node_modules\cloudflared\bin\cloudflared.exe" }
-if (-not (Test-Path $Cloudflared)) { throw "cloudflared.exe not found. Install it: npm i -g cloudflared" }
+$Ngrok = (Get-Command ngrok.exe -ErrorAction SilentlyContinue).Source
+if (-not $Ngrok) { $Ngrok = Join-Path $env:USERPROFILE ".ngrok\ngrok.exe" }
+if (-not (Test-Path $Ngrok)) { throw "ngrok.exe not found. Get it from https://ngrok.com/download" }
 
+# ngrok gives every free account one fixed dev domain and uses it by default; NGROK_DOMAIN in .env pins it explicitly.
 function Start-Tunnel([int]$Port, [string]$Name) {
     $log = Join-Path $Logs "tunnel-$Name.log"
     Remove-Item $log -ErrorAction SilentlyContinue
-    $p = Start-Process $Cloudflared -ArgumentList "tunnel --no-autoupdate --url http://127.0.0.1:$Port --logfile `"$log`"" -WindowStyle Hidden -PassThru
-    for ($i = 0; $i -lt 60; $i++) {
+    $url = if ($env:NGROK_DOMAIN) { " --url https://$env:NGROK_DOMAIN" } else { "" }
+    $p = Start-Process $Ngrok -ArgumentList "http $Port$url --log `"$log`"" -WindowStyle Hidden -PassThru
+    for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep 1
-        $m = Select-String -Path $log -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($m) { return @{ Proc = $p; Url = $m.Matches[0].Value } }
+        if ($p.HasExited) { break }
+        try { $t = (Invoke-RestMethod http://127.0.0.1:4040/api/tunnels -TimeoutSec 2).tunnels | Select-Object -First 1 } catch { $t = $null }
+        if ($t) { return @{ Proc = $p; Url = $t.public_url } }
     }
-    throw "Tunnel for $Name did not come up; see $log"
+    throw "Tunnel for $Name did not come up (is the authtoken set? ngrok config add-authtoken ...); see $log"
 }
 
 function Wait-Http([string]$Url, [int]$Seconds = 120) {
@@ -63,8 +66,7 @@ try {
     Wait-Http "http://localhost:3000"
 
     $t1 = Start-Tunnel 3000 "web"; $procs += $t1.Proc
-    Write-Host "Waiting for the public link to go live (new links take ~30-60 s)..."
-    try { Wait-Http $t1.Url 180 } catch { Write-Host "Public link is slow to resolve; it usually starts working within a few minutes." -ForegroundColor Yellow }
+    try { Wait-Http $t1.Url 60 } catch { Write-Host "Public link is slow to answer; it usually starts working within a minute." -ForegroundColor Yellow }
 
     Write-Host ""
     Write-Host "  Jia is live for the judges" -ForegroundColor Green
@@ -76,7 +78,7 @@ try {
     while ($true) {
         Start-Sleep 30
         try { Invoke-WebRequest "$($t1.Url)/api/info" -UseBasicParsing -TimeoutSec 15 | Out-Null }
-        catch { Write-Host "$(Get-Date -Format t)  public link not answering; check Wi-Fi (cloudflared reconnects by itself)" -ForegroundColor Yellow }
+        catch { Write-Host "$(Get-Date -Format t)  public link not answering; check Wi-Fi (ngrok reconnects by itself)" -ForegroundColor Yellow }
     }
 }
 finally {

@@ -58,12 +58,13 @@ copy .env.example .env   # fill LLM_API_KEY and JSEARCH_KEY
 
 ## Deployment status
 - The `Dockerfile` builds and runs, with OCR included: `docker build -t jia-agent .` then `docker run -p 8000:8000 --env-file .env jia-agent`. It reads the `PORT` environment variable.
-- **Hosted from the team laptop** (since 12 Dec 2026): `scripts/demo-up.ps1` runs the API and the web app and exposes the web app through a Cloudflare quick tunnel. It needs `DEMO_PASSCODE` in `.env`; Docker is not needed.
+- **Hosted from the team laptop** (since 12 Dec 2026): `scripts/demo-up.ps1` runs the API and the web app and exposes the web app through ngrok's free fixed dev domain (the same link on every restart; `ngrok.exe` in `%USERPROFILE%\.ngrok`, authtoken set once with `ngrok config add-authtoken`). It needs `DEMO_PASSCODE` in `.env`; Docker is not needed.
 - **The Render deployment was removed on 12 Dec 2026** at the owner's request; there is no cloud host and no keep-awake workflow any more.
 - **Source:** public GitHub repo https://github.com/reyanzaman/jia-job-intelligence-assistant (branch `main`).
 - **Locked down:** every route that spends AI tokens checks `DEMO_PASSCODE`. With `JIA_PUBLIC` set, the app refuses to start without one. The passcode goes to judges only, never into git.
 - **Resets:** sessions are in memory and the spend total is per process, so they reset when the server restarts.
 - **Why not Vercel:** serverless functions would lose the in-memory sessions and kill the background mission threads, and they have no Tesseract and can't write to SQLite.
+- **Hugging Face Space (ready, not live):** the `Dockerfile` runs the web app on port 7860 with the API behind it, and `scripts/deploy-hf.py <user>/<space>` uploads it (tested locally in Docker on 14 Dec 2026). Docker Spaces now need a paid PRO plan, so it is not deployed; the laptop + ngrok setup is the live one.
 
 ## Rules the owner has set
 - Never commit or push without the owner's explicit permission. Never deploy unless asked.

@@ -149,7 +149,7 @@ d.add_heading("6. Platform", 1)
 bullets([("Web app: ", "runs in any modern browser on a laptop or phone, in light or dark mode, with nothing to install."),
          ("Architecture: ", "a Next.js 16 and React 19 front end talks to a Python 3.12 FastAPI agent server; CopilotKit and the AG-UI "
           "protocol carry the agent's live steps to the page. Listings are stored in SQLite."),
-         ("Hosting: ", "served from the team laptop through Cloudflare Tunnel and locked with a passcode for judges. A Docker image runs "
+         ("Hosting: ", "served from the team laptop through ngrok, at a fixed address, and locked with a passcode for judges. A Docker image runs "
           "the same app on any server."),
          ("Cost and safety: ", "AI spending is capped per session and in total, in code. All demo students are fictional.")])
 
@@ -187,7 +187,7 @@ table([["Purpose", "Tool"],
        ["CV reading and writing", "Tesseract OCR, PyMuPDF, python-docx"],
        ["Agent and app", "Python 3.12, FastAPI; Next.js 16, React 19, CopilotKit and the AG-UI protocol; Web Speech API for voice input"],
        ["Classroom", "Our own course engine: slides, AI classmates, practice labs and a debate, all generated and graded by our code on the OpenAI models above"],
-       ["Platform and hosting", "Web browser (desktop and mobile); Docker; Cloudflare Tunnel from the team laptop"],
+       ["Platform and hosting", "Web browser (desktop and mobile); Docker; ngrok tunnel from the team laptop"],
        ["Testing", "Playwright; our own offline test suites"],
        ["Development", "Claude Code (Anthropic), running Claude Opus, was used to develop JIA: it helped write and test the code, the "
         "slides and this proposal. The team designed the product, made every decision and reviewed each change."]],

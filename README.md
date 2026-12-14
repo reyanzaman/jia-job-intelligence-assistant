@@ -31,7 +31,7 @@ Design and API: [docs/specs/2026-12-11-jia-v2-design.md](docs/specs/2026-12-11-j
 | Web app (Next.js + CopilotKit/A2UI + Motion) | `web/` | 3000 |
 | Jia API (FastAPI) | `unlockd/` | 8000 |
 
-**Run it for the judges from this laptop.** This publishes it through Cloudflare quick tunnels; `DEMO_PASSCODE` must be set in `.env`:
+**Run it for the judges from this laptop.** This publishes it through ngrok's free fixed address (set your authtoken once: `ngrok config add-authtoken <token>`); `DEMO_PASSCODE` must be set in `.env`:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1
 ```
@@ -135,5 +135,5 @@ LinkedIn profiles are never scraped. Students upload their own LinkedIn PDF.
 - FastAPI
 - Web Speech API (voice input)
 - Playwright (browser tests), Docker (optional image for the API)
-- Cloudflare Tunnel (hosting from the team laptop)
+- ngrok (hosting from the team laptop, fixed free address)
 - Claude Code (Anthropic), running Claude Opus, used to develop the project

@@ -1,5 +1,5 @@
 # Reload the live demo after a code change, without changing the public links.
-# Restarts only the API (port 8000) and the website (port 3000); the Cloudflare tunnel keeps running.
+# Restarts only the API (port 8000) and the website (port 3000); the ngrok tunnel keeps running.
 # Run it while demo-up.ps1 is running:  powershell -ExecutionPolicy Bypass -File scripts\reload.ps1
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
@@ -34,7 +34,7 @@ Stop-Port 3000
 Start-Process cmd -ArgumentList "/c npx -y pnpm@10 start -p 3000 > `"$Logs\web.log`" 2>&1" -WorkingDirectory $web -WindowStyle Hidden | Out-Null
 Wait-Http "http://localhost:3000"
 
-if (Get-Process cloudflared -ErrorAction SilentlyContinue) {
+if (Get-Process ngrok -ErrorAction SilentlyContinue) {
   Write-Host "Reloaded. Same link: $(Get-Content (Join-Path $Logs 'public-url.txt') -ErrorAction SilentlyContinue)" -ForegroundColor Green
 } else {
   # the link in public-url.txt belongs to a tunnel that has stopped, so printing it would mislead
