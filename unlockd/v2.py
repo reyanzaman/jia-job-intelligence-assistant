@@ -482,7 +482,11 @@ def _fetch_all(S: dict) -> None:
                 con.commit()
                 e.update(state="done", summary=f"{len(rows)} live listings")
             except Exception as ex:  # quota/network: stored listings still work
-                e.update(state="error", summary=f"Unavailable ({type(ex).__name__}); using saved listings")
+                code = getattr(getattr(ex, "response", None), "status_code", 0)
+                if code in (402, 403, 429):  # free monthly requests used up: skip this board quietly, not an error
+                    e.update(state="done", summary="Skipped for now; using saved listings")
+                else:
+                    e.update(state="error", summary=f"Unavailable ({type(ex).__name__}); using saved listings")
 
 
 def _in_scope(S: dict, jobs: list[dict]) -> list[dict]:
