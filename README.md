@@ -1,4 +1,4 @@
-# Unlockd: meet Jia, your internship agent
+# Meet Jia, your internship agent
 
 Students give Jia a one-minute brief: their CV (PDF, Word or a phone photo), the role they want, where they live and how far they can travel. Jia then runs the search on its own:
 - reads the CV
