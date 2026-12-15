@@ -540,6 +540,9 @@ def run_search(S: dict) -> None:
     _fetch_all(S)
     e = step(S, "match", "Matching and scoring every listing")
     pool = _in_scope(S, [j for j in jobsdb.all_jobs() if j["skills"]])
+    live = len(pool) >= 5
+    if not live:  # every live search failed (quota, network): older saved listings beat an empty board, and the step says so
+        pool = _in_scope(S, [j for j in jobsdb.all_jobs(None) if j["skills"]])
     hits = {j["id"]: j for role in pr["roles"] for j in matches(pool, role)}
     pool = list(hits.values()) if len(hits) >= 5 else pool
     cards = sorted((card(S, j) for j in pool), key=lambda c: (not c["stops"], c["chance"], c["fit"]), reverse=True)
@@ -547,8 +550,9 @@ def run_search(S: dict) -> None:
     v["pool"] = [{"id": j["id"], "title": j["title"], "company": j["company"], "skills": sorted(j["skills"]),
                   "logo": j["logo"] if re.match(r"https://", j.get("logo") or "") else ""} for j in pool]  # the Unlock engine's market
     v["market"] = market(pool)  # stated pay, most-asked skills, freshness: counted from these listings, shown on the Jobs board
-    e.update(state="done", summary=f"{len(pool)} listings in scope, showing the best {len(v['jobs'])}")
-    S["fresh_v2"] = {"at": time.time(), "count": len(pool)}
+    e.update(state="done", summary=f"{len(pool)} listings {'seen live in the last day' if live else 'saved earlier (live search unavailable)'}, "
+                                   f"showing the best {len(v['jobs'])}")
+    S["fresh_v2"] = {"at": time.time(), "count": len(pool), "live": live}
     v["stage"] = "jobs"
 
 

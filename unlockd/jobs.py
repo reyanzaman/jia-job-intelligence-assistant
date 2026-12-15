@@ -240,13 +240,19 @@ def fetch_url(url: str) -> dict:
             "url": url, "source": "Pasted by student"}
 
 
-def all_jobs() -> list[dict]:
-    """Every stored listing, with the same job posted on several boards kept once (the most detailed copy)."""
+SEEN_HOURS = float(os.getenv("LIVE_SEEN_HOURS", "24"))
+
+
+def all_jobs(seen_hours: float | None = SEEN_HOURS) -> list[dict]:
+    """Stored listings that a live search returned in the last `seen_hours` (None: any time), posted in the last
+    30 days, with the same job posted on several boards kept once (the most detailed copy). A listing that stops
+    appearing in live results has usually closed, so it drops off the board within a day."""
     rows = db().execute("select * from jobs order by length(skills) desc, length(description) desc").fetchall()
-    old = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 60 * 86400))  # listings over 60 days old are likely filled
+    old = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 30 * 86400))  # the live searches ask for the last month
+    since = time.time() - seen_hours * 3600 if seen_hours else 0
     seen, out = set(), []
     for r in rows:
-        if r["posted"] and r["posted"][:10] < old:
+        if (r["posted"] and r["posted"][:10] < old) or (r["fetched_at"] or 0) < since:
             continue
         key = (r["title"].lower().strip(), r["company"].lower().strip())
         if key not in seen:

@@ -132,7 +132,9 @@ assert first["new"] == 1 and not first["cached"] and again["cached"] and len(n_c
 assert n_calls[0] == "data analyst intern Malaysia" and [j["id"] for j in J.all_jobs()] == ["js-1"]
 J.save([{**J.all_jobs()[0], "id": "js-old", "title": "Old Intern", "posted": "2001-01-01", "description": "x"}])
 assert "js-old" not in {j["id"] for j in J.all_jobs()}  # stale listings are hidden
-J.fetch_jsearch = real_fetch
+J.save([{**J.all_jobs()[0], "id": "js-gone", "title": "Gone Intern", "description": "x"}])
+J.db().execute("update jobs set fetched_at=? where id='js-gone'", (__import__("time").time() - 3 * 86400,)).connection.commit()
+assert "js-gone" not in {j["id"] for j in J.all_jobs()} and "js-gone" in {j["id"] for j in J.all_jobs(None)}  # no longer in live resultsJ.fetch_jsearch = real_fetch
 
 print("all core checks passed")
 
