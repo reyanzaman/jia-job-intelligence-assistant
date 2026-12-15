@@ -350,7 +350,6 @@ export function Brief() {
             {filling ? <Button variant="ghost" size="sm" onClick={() => { cancel.current = true; setFilling(""); }}>Stop</Button>
               : <span className="tiny">Fictional: no real personal data.</span>}
           </div>
-          <p className="bf-legend"><Req /> Required</p>
         </div>
         <div className="art" style={{ display: "grid", placeItems: "center" }}><JiaAvatar mood={filling ? "thinking" : "idle"} size={140} /></div>
       </header>

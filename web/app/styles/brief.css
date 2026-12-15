@@ -4,7 +4,7 @@
 .req { color: var(--red-ink); font-weight: 700; margin-left: 2px; }
 .bf-tag { display: inline-flex; align-items: center; margin-left: 6px; padding: 0 8px; border-radius: var(--r-pill); background: var(--bg-2);
   color: var(--muted); font-size: var(--t-13); font-weight: 500; line-height: 22px; vertical-align: 1px; }
-.bf-legend { font-size: var(--fs-secondary, 0.875rem); color: var(--muted); }
+.bf-form > .stage-head { margin-bottom: 0; }  /* the form's own gap already spaces the first card */
 .bf-form .hint, .bf-sum .hint, .bf-form .tiny { font-size: var(--t-13); }
 .bf-sec-sub { font-size: var(--fs-secondary, 0.875rem); color: var(--muted); margin-top: calc(var(--s2) * -1); }
 
