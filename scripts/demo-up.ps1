@@ -1,36 +1,37 @@
 # Share Jia online: run everything on this laptop and publish it through ngrok's free fixed address
 # (the same link on every restart). One-time setup: ngrok config add-authtoken <your token>.
+# To run Jia just for yourself, double-click "Start Jia.cmd" instead.
 #   powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1          (Ctrl+C to stop everything)
-#   -Dev           run the web app in dev mode instead of a production build
+#   -Dev     run the web app in dev mode instead of a production build
+# While it runs, a watchdog checks the API, the web app and the tunnel every 30 s and restarts any that stopped
+# (data\logs\watchdog.log). The link stays the same because ngrok always uses the account's fixed domain.
 param([switch]$Dev)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
 $Logs = Join-Path $Root "data\logs"
 New-Item -ItemType Directory -Force $Logs | Out-Null
-$procs = @()
 
 # Load .env into this process only (values are never printed).
 Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$' } | ForEach-Object {
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
-if (-not $env:DEMO_PASSCODE) { Write-Host "No DEMO_PASSCODE in .env: the public link is open, so anyone with it can use your API keys (the spending caps still apply)." -ForegroundColor Yellow }
+if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env before sharing, so strangers can't use your API keys." }
 
 $Ngrok = (Get-Command ngrok.exe -ErrorAction SilentlyContinue).Source
 if (-not $Ngrok) { $Ngrok = Join-Path $env:USERPROFILE ".ngrok\ngrok.exe" }
 if (-not (Test-Path $Ngrok)) { throw "ngrok.exe not found. Get it from https://ngrok.com/download" }
 
 # ngrok gives every free account one fixed dev domain and uses it by default; NGROK_DOMAIN in .env pins it explicitly.
-function Start-Tunnel([int]$Port, [string]$Name) {
-    $log = Join-Path $Logs "ngrok-$Name.log"
-    Remove-Item $log -ErrorAction SilentlyContinue
+function Start-Tunnel {
+    $log = Join-Path $Logs "ngrok-web.log"
     $url = if ($env:NGROK_DOMAIN) { " --url https://$env:NGROK_DOMAIN" } else { "" }
-    $p = Start-Process $Ngrok -ArgumentList "http $Port$url --log `"$log`"" -WindowStyle Hidden -PassThru
+    $p = Start-Process $Ngrok -ArgumentList "http 3000$url --log `"$log`"" -WindowStyle Hidden -PassThru
     for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep 1
         if ($p.HasExited) { break }
         try { $t = (Invoke-RestMethod http://127.0.0.1:4040/api/tunnels -TimeoutSec 2).tunnels | Select-Object -First 1 } catch { $t = $null }
-        if ($t) { return @{ Proc = $p; Url = $t.public_url } }
+        if ($t) { return $t.public_url }
     }
-    throw "Tunnel for $Name did not come up (is the authtoken set? ngrok config add-authtoken ...); see $log"
+    throw "The tunnel did not come up (is the authtoken set? ngrok config add-authtoken ...); see $log"
 }
 
 function Wait-Http([string]$Url, [int]$Seconds = 120) {
@@ -44,15 +45,34 @@ function Wait-Http([string]$Url, [int]$Seconds = 120) {
 Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);'
 [Win32.Power]::SetThreadExecutionState([uint32]2147483651) | Out-Null   # ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED
 
-try {
-    $env:JIA_PUBLIC = "1"
+# Each part is found by what it serves (its port), so a restart also replaces copies started by hand earlier.
+function Stop-Port([int]$Port) {
+    Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { taskkill /PID $_.OwningProcess /T /F 2>$null | Out-Null }
+}
+function Test-Up([string]$Url) { try { Invoke-WebRequest $Url -UseBasicParsing -TimeoutSec 10 | Out-Null; $true } catch { $false } }
+function Write-Log([string]$Msg) { $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $Msg"; Write-Host $line; Add-Content (Join-Path $Logs "watchdog.log") $line }
 
-    $procs += Start-Process (Join-Path $Root ".venv\Scripts\python.exe") -ArgumentList "-W ignore -m uvicorn unlockd.server:app --port 8000" `
-        -WorkingDirectory $Root -RedirectStandardOutput (Join-Path $Logs "api.log") -RedirectStandardError (Join-Path $Logs "api.err.log") -WindowStyle Hidden -PassThru
+function Start-Api {
+    Stop-Port 8000
+    Start-Process (Join-Path $Root ".venv\Scripts\python.exe") -ArgumentList "-W ignore -m uvicorn unlockd.server:app --port 8000" `
+        -WorkingDirectory $Root -RedirectStandardOutput (Join-Path $Logs "api.log") -RedirectStandardError (Join-Path $Logs "api.err.log") -WindowStyle Hidden | Out-Null
     Wait-Http "http://localhost:8000/healthz"
-
-    $web = Join-Path $Root "web"
+}
+function Start-Web {
+    Stop-Port 3000
     $cmd = if ($Dev) { "dev -p 3000" } else { "start -p 3000" }
+    Start-Process cmd -ArgumentList "/c npx next $cmd >> `"$Logs\web.log`" 2>&1" -WorkingDirectory (Join-Path $Root "web") -WindowStyle Hidden | Out-Null
+    Wait-Http "http://localhost:3000"
+}
+function Restart-Tunnel {
+    Get-Process ngrok -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 2
+    Start-Tunnel
+}
+
+try {
+    $env:JIA_PUBLIC = "1"   # the API refuses to start in public mode without a passcode
+    $web = Join-Path $Root "web"
     # Rebuild when there is no build yet or any source file is newer than it, so the judges never see stale code.
     $buildId = Join-Path $web ".next\BUILD_ID"
     $newest = Get-ChildItem (Join-Path $web "app"), (Join-Path $web "components"), (Join-Path $web "lib") -Recurse -File | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -61,27 +81,35 @@ try {
         & npx -y pnpm@10 --dir $web build
         if ($LASTEXITCODE -ne 0) { throw "The web app build failed; see the output above." }
     }
-    $procs += Start-Process cmd -ArgumentList "/c npx -y pnpm@10 $cmd > `"$Logs\web.log`" 2>&1" -WorkingDirectory $web -WindowStyle Hidden -PassThru
-    Wait-Http "http://localhost:3000"
+    Start-Api
+    Start-Web
+    $link = Restart-Tunnel
+    Write-Log "Jia is live at $link"
+    $link | Set-Content (Join-Path $Logs "public-url.txt")
+    Write-Host "  Passcode:  the DEMO_PASSCODE in .env"
+    Write-Host "  Keep the laptop on power + Wi-Fi. Ctrl+C stops everything."
 
-    $t1 = Start-Tunnel 3000 "web"; $procs += $t1.Proc
-    try { Wait-Http $t1.Url 60 } catch { Write-Host "Public link is slow to answer; it usually starts working within a minute." -ForegroundColor Yellow }
-
-    Write-Host ""
-    Write-Host "  Jia is live" -ForegroundColor Green
-    Write-Host "  Link:      $($t1.Url)"
-    Write-Host "  Passcode:  $(if ($env:DEMO_PASSCODE) { "the DEMO_PASSCODE in .env" } else { "none (open link)" })"
-    Write-Host "  Logs:      $Logs"
-    Write-Host "  Keep this window open and the laptop on power + Wi-Fi. Ctrl+C stops everything."
-    $t1.Url | Set-Content (Join-Path $Logs "public-url.txt")
+    # Watchdog: local checks every 30 s (they don't count against ngrok's free request limit). Two misses in a row
+    # trigger a restart, so one slow answer during a busy AI call doesn't.
+    $miss = @{ api = 0; web = 0; tunnel = 0 }
     while ($true) {
-        Start-Sleep 300   # every 5 min: free ngrok counts each request against its monthly limit
-        try { Invoke-WebRequest "$($t1.Url)/api/info" -UseBasicParsing -TimeoutSec 15 | Out-Null }
-        catch { Write-Host "$(Get-Date -Format t)  public link not answering; check Wi-Fi (ngrok reconnects by itself)" -ForegroundColor Yellow }
+        Start-Sleep 30
+        $miss.api = if (Test-Up "http://localhost:8000/healthz") { 0 } else { $miss.api + 1 }
+        $miss.web = if (Test-Up "http://localhost:3000") { 0 } else { $miss.web + 1 }
+        $miss.tunnel = if (Test-Up "http://127.0.0.1:4040/api/tunnels") { 0 } else { $miss.tunnel + 1 }
+        foreach ($k in @("api", "web", "tunnel")) {
+            if ($miss[$k] -lt 2) { continue }
+            Write-Log "$k is not answering; restarting it"
+            try {
+                switch ($k) { "api" { Start-Api } "web" { Start-Web } "tunnel" { $null = Restart-Tunnel } }
+                Write-Log "$k is back"; $miss[$k] = 0
+            } catch { Write-Log "$k restart failed: $($_.Exception.Message); trying again in 30 s" }
+        }
     }
 }
 finally {
-    foreach ($p in $procs) { if ($p -and -not $p.HasExited) { taskkill /PID $p.Id /T /F | Out-Null } }
+    Stop-Port 8000; Stop-Port 3000
+    Get-Process ngrok -ErrorAction SilentlyContinue | Stop-Process -Force
     [Win32.Power]::SetThreadExecutionState([uint32]2147483648) | Out-Null
     Write-Host "Stopped."
 }

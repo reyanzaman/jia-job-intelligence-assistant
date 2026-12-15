@@ -1,4 +1,4 @@
-/* Jia design tokens: system type, 8-pt grid, radius 20/12, translucent materials, light + dark. */
+/* JIA design tokens: system type, 8-pt grid, radius 20/12, translucent materials, light + dark. */
 :root {
   /* Light: a cool grey page so white cards lift off it; insets (panel-2) and tracks (bg-2) are distinct steps. */
   --bg: #f2f2f7;

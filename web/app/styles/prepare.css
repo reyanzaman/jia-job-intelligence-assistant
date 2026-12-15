@@ -1,6 +1,6 @@
 /* prepare styles. Owned by one work track; see AGENTS notes in the brief. */
 
-/* ---------------------------------------------------------------- Jia's course player */
+/* ---------------------------------------------------------------- JIA's course player */
 /* One screen: the player takes the viewport below the header, the slide area flexes, and long content scrolls inside
    the slide or the caption, never the page (checked at 1366x768 and 1920x1080). */
 .cs-player { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: var(--s4); align-items: stretch;

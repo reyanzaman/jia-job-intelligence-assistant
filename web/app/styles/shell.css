@@ -36,12 +36,12 @@
 .note-box.over { background: var(--sky-soft); }
 .note-box.over svg { color: var(--sky); }
 
-/* header: Activity button, with a live dot while Jia works */
+/* header: Activity button, with a live dot while JIA works */
 .act-btn { position: relative; }
 .act-live { position: absolute; top: 6px; left: 22px; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 0 2px var(--panel); animation: act-pulse 1.4s ease-in-out infinite; }
 @keyframes act-pulse { 50% { opacity: .35; } }
 
-/* "What Jia did": slide-in activity log */
+/* "What JIA did": slide-in activity log */
 .ap { position: fixed; top: 0; right: 0; bottom: 0; z-index: 81; width: min(440px, 100vw); display: flex; flex-direction: column;
   background: var(--panel); border-left: 1px solid var(--line); box-shadow: var(--shadow-3); }
 .ap-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); padding: var(--s5) var(--s5) var(--s2); }

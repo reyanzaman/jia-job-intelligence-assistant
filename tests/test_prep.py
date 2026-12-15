@@ -74,10 +74,10 @@ except ValueError:
 
 # --- evidence upgrades: a checkpoint replaces "you listed it" but never real CV/repo evidence
 S = {"profile": {"skills": {"sql": "you listed it", "python": "CV: Python scripts"}}}
-prove(S, "SQL", "Jia course checkpoint (score 80)")
-prove(S, "Python", "Jia course checkpoint (score 90)")
+prove(S, "SQL", "JIA course checkpoint (score 80)")
+prove(S, "Python", "JIA course checkpoint (score 90)")
 prove(S, "Power BI", "Published project https://github.com/aina/dash")
-assert S["profile"]["skills"] == {"sql": "Jia course checkpoint (score 80)", "python": "CV: Python scripts",
+assert S["profile"]["skills"] == {"sql": "JIA course checkpoint (score 80)", "python": "CV: Python scripts",
                                   "power bi": "Published project https://github.com/aina/dash"}
 
 # --- project starter: scaffolding only (README plan, folders, stubs with TODOs), never solution code

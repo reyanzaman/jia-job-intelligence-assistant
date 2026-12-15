@@ -89,7 +89,7 @@ if __name__ == "__main__":
            "- `invented_on_cv`: skills found on the final CV PDFs that the student has no evidence for (target 0).",
            "- `letter_claims`: cover-letter sentences that claim a missing skill without saying the student is learning it (target 0).",
            "- `ats_min`: lowest ATS-readability score among the generated CVs (out of 100).",
-           "- `summary_numbers_real`: every number Jia said aloud appears in the real results.",
-           "", "**Summaries Jia spoke**", ""] + [f"- {r['persona']}: {r['summary']}" for r in rows]
+           "- `summary_numbers_real`: every number JIA said aloud appears in the real results.",
+           "", "**Summaries JIA spoke**", ""] + [f"- {r['persona']}: {r['summary']}" for r in rows]
     (ROOT / "EVAL.md").write_text("\n".join(out), encoding="utf-8")
     print("\n".join(table))

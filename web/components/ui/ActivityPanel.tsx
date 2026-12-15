@@ -45,7 +45,7 @@ function Row({ s, last }: { s: TraceStep; last: boolean }) {
   );
 }
 
-/** "Activity" button for the header, and the slide-in "What Jia did" panel it opens. */
+/** "Activity" button for the header, and the slide-in "What JIA did" panel it opens. */
 export function ActivityButton() {
   const { state } = useJia();
   const reduce = useReducedMotion();
@@ -70,7 +70,7 @@ export function ActivityButton() {
     return () => clearInterval(iv);
   }, [open, busy, load]);
 
-  // Keep the newest step in view while Jia works (only if the reader is already near the bottom).
+  // Keep the newest step in view while JIA works (only if the reader is already near the bottom).
   const n = t?.steps.length ?? 0;
   useEffect(() => {
     const el = list.current;
@@ -100,7 +100,7 @@ export function ActivityButton() {
   return (
     <>
       <Button ref={btn} size="sm" variant="ghost" className="act-btn" onClick={() => setOpen(true)} disabled={!state}
-        aria-haspopup="dialog" aria-expanded={open} aria-label="Activity: what Jia did" title="What Jia did: every step, timed">
+        aria-haspopup="dialog" aria-expanded={open} aria-label="Activity: what JIA did" title="What JIA did: every step, timed">
         <Pulse />{busy && <span className="act-live" aria-hidden />}<span className="hide-sm">Activity</span>
       </Button>
       <AnimatePresence>
@@ -112,7 +112,7 @@ export function ActivityButton() {
               transition={reduce ? { duration: 0.2 } : sheet}>
               <div className="ap-head">
                 <div style={{ minWidth: 0 }}>
-                  <h2 id={id} className="h3">What Jia did</h2>
+                  <h2 id={id} className="h3">What JIA did</h2>
                   <p className="ap-total num" aria-live="polite">{total}</p>
                 </div>
                 <Button size="sm" variant="ghost" icon onClick={close} aria-label="Close the activity log"><Icon name="x" size={18} /></Button>

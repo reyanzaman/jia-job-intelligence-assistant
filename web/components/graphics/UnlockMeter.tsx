@@ -47,7 +47,7 @@ export function UnlockMeter({ u, done }: { u: Unlock; done?: boolean }) {
         <span><i className="now" aria-hidden />Qualify now</span>
         <span><i className="gain" aria-hidden />Unlocked by this project</span>
         <span><i className="rest" aria-hidden />Not yet</span>
-        <span>{u.total} listings Jia found{per > 1 ? ` · 1 dot = ${per}` : ""}</span>
+        <span>{u.total} listings JIA found{per > 1 ? ` · 1 dot = ${per}` : ""}</span>
       </p>
 
       {shown.length === 0 && (

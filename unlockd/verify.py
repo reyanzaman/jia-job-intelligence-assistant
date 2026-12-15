@@ -142,7 +142,7 @@ def start(b: Start, x_passcode: str | None = Header(None)):
         raise HTTPException(402, str(ex))
     except Exception as ex:
         print("[verify] failed:", type(ex).__name__, str(ex)[:160], flush=True)
-        raise HTTPException(503, "Jia couldn't write your skill check just now (the AI was slow or busy). Try again.")
+        raise HTTPException(503, "JIA couldn't write your skill check just now (the AI was slow or busy). Try again.")
     with _lock:
         S["v2"]["verify_keys"] = qs  # answer keys stay on the server
     return {"questions": _public(qs), "verified": S["v2"].get("verified") or {}}

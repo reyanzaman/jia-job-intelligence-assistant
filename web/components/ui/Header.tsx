@@ -46,7 +46,7 @@ export function Header() {
       <div className="brand">
         <JiaAvatar mood={mood} size={40} badge />
         <div style={{ minWidth: 0 }}>
-          <b>Jia</b>
+          <b>JIA</b>
           <small aria-live="polite">{label} · Job Intelligence Assistant</small>
         </div>
       </div>
@@ -73,7 +73,7 @@ export function Header() {
       <Sheet open={asking} onClose={restarting ? undefined : () => setAsking(false)} title="Start over?">
         <div className="stack">
           <p className="small">
-            {started ? "Jia forgets this student: brief, jobs, analysis, CV edits, interview results and chat. " : "Jia starts a fresh, empty session. "}
+            {started ? "JIA forgets this student: brief, jobs, analysis, CV edits, interview results and chat. " : "JIA starts a fresh, empty session. "}
             Your passcode and downloaded files stay.
           </p>
           <div className="row" style={{ justifyContent: "flex-end" }}>

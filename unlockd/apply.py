@@ -91,7 +91,7 @@ def prepare_one(S: dict, jid: str) -> None:
     e.update(state="done", summary=f"CV ATS {pack.get('ats')}/100" + (f", {pack['removed']} unproven line(s) removed" if pack.get("removed") else ""))
 
 
-PACK_FAILED = "Jia couldn't draft this pack just now (the AI was slow or busy). Press Draft again."
+PACK_FAILED = "JIA couldn't draft this pack just now (the AI was slow or busy). Press Draft again."
 
 # ---------------------------------------------------------------- apply by email (detected in code, drafted on request)
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -137,7 +137,7 @@ class JobRef(BaseModel):
 
 @router.post("/api/v2/apply/email")
 def email_draft(b: JobRef, x_passcode: str | None = Header(None)):
-    """One AI call, only when the student asks: subject, body and what to attach. Jia never sends it."""
+    """One AI call, only when the student asks: subject, body and what to attach. JIA never sends it."""
     S = session(b.id, x_passcode)
     app = S["v2"]["applications"].get(b.job_id)
     if not app or not app.get("cover_letter"):
@@ -156,7 +156,7 @@ def email_draft(b: JobRef, x_passcode: str | None = Header(None)):
         raise HTTPException(429, str(ex))
     except Exception as ex:
         print("[apply] email draft failed:", type(ex).__name__, str(ex)[:200], flush=True)
-        raise HTTPException(502, "Jia couldn't draft the email just now. Try again in a moment.")
+        raise HTTPException(502, "JIA couldn't draft the email just now. Try again in a moment.")
     subject, body = str(out.get("subject", ""))[:200].strip(), str(out.get("body", ""))[:3000].strip()
     for s in agent._letter_claims(body, set(S["profile"]["skills"])):  # same no-invention rule as the letter
         body = body.replace(s, "").replace("  ", " ")
@@ -334,11 +334,11 @@ JS_WALL = """() => {
   return {bot, short: b.length < 800, ready: document.readyState !== 'loading'};
 }"""
 CHALLENGE_FRAME = re.compile(r"challenges\.cloudflare\.com|captcha-delivery\.com|hcaptcha\.com/captcha|recaptcha/api2/bframe|perimeterx")
-WALL_S = 15  # how long Jia waits for a page to settle before stepping aside
+WALL_S = 15  # how long JIA waits for a page to settle before stepping aside
 
 
 def wall(page) -> dict:
-    """{"bot": a "verify you are human" page, "ready": page loaded}. Jia only looks: it never clicks or solves these."""
+    """{"bot": a "verify you are human" page, "ready": page loaded}. JIA only looks: it never clicks or solves these."""
     try:
         w = page.main_frame.evaluate(JS_WALL)
     except Exception:  # mid-navigation
@@ -400,7 +400,7 @@ def _pick_option(options: list[str], value: str) -> str | None:
 
 
 def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
-    """Open form on `page` -> fill what Jia knows, upload the CV, find (never press) the submit button.
+    """Open form on `page` -> fill what JIA knows, upload the CV, find (never press) the submit button.
     Returns {"status": "awaiting_approval"|"manual", "filled": n}. `phase` hears "find" and "fill" as the work moves on."""
     phase("find")
     def blockers():
@@ -428,12 +428,12 @@ def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
             log(f"Clicked “{btn['text'] or 'Apply'}”")
             shot(page)
             if wall(page)["bot"]:
-                log("The next page is a “verify you are human” check. Jia never solves those.")
+                log("The next page is a “verify you are human” check. JIA never solves those.")
                 return {"status": "manual", "filled": 0, "page": page, "stop": "bot"}
             frame, fields = _best_frame(page)
     b = blockers()
     if b["password"] or (b["login"] and len(fields) < 3):
-        log("This site asks you to sign in first. Jia never logs in for you.")
+        log("This site asks you to sign in first. JIA never logs in for you.")
         return {"status": "manual", "filled": 0, "page": page, "stop": "login"}
     real = [f for f in fields if f["type"] not in ("checkbox", "radio")]
     if not real:
@@ -470,7 +470,7 @@ def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
     shot(page)
     sub = frame.evaluate(JS_SUBMIT)
     if b["captcha"]:
-        log("This form has a CAPTCHA, so Jia stepped aside. Apply on the site with your pack.")
+        log("This form has a CAPTCHA, so JIA stepped aside. Apply on the site with your pack.")
         return {"status": "manual", "filled": filled, "page": page, "frame": frame, "stop": "captcha"}
     if not sub:
         log("Couldn't find the submit button. Apply on the site with your pack.")
@@ -479,7 +479,7 @@ def fill_page(page, data: dict, shot, log, phase=lambda p: None) -> dict:
     return {"status": "awaiting_approval", "filled": filled, "page": page, "frame": frame}
 
 
-FIX_BROWSER = ("Jia's browser isn't installed on this laptop. On the host, in PowerShell in the project folder, run: "
+FIX_BROWSER = ("JIA's browser isn't installed on this laptop. On the host, in PowerShell in the project folder, run: "
                "$env:PLAYWRIGHT_BROWSERS_PATH='data\\ms-playwright'; .venv\\Scripts\\python -m playwright install chromium")
 MANUAL = " Your pack is ready below: copy the letter and answers and apply on the site yourself."
 
@@ -492,7 +492,7 @@ def fill_error(ex: Exception) -> str:
     if "Timeout" in t:
         return "The job site took too long to respond." + MANUAL
     if re.search(r"ERR_(NAME|CONNECTION|INTERNET|ADDRESS|TIMED|SSL|CERT)|net::", t):
-        return "Jia couldn't open the job site (it may be down or blocking automated browsers)." + MANUAL
+        return "JIA couldn't open the job site (it may be down or blocking automated browsers)." + MANUAL
     if "Target page, context or browser has been closed" in t or "Target closed" in t:
         return "The job site closed the browser window." + MANUAL
     return "Auto-fill couldn't finish on this site." + MANUAL
@@ -506,14 +506,14 @@ def _public(url: str) -> bool:
         return False
 
 
-STOP_MSG = {  # why Jia stepped aside, in plain words; the pack is the way forward in every case
-    "bot": "{host} shows a “verify you are human” check. Jia never solves those, so it stepped aside.",
-    "login": "{host} wants you to sign in first. Jia never logs in for you.",
-    "no_form": "{host} has no application form Jia can fill.",
-    "captcha": "The {host} form has a CAPTCHA, so Jia stepped aside.",
-    "no_submit": "Jia filled what it could on {host} but couldn't find the submit button.",
+STOP_MSG = {  # why JIA stepped aside, in plain words; the pack is the way forward in every case
+    "bot": "{host} shows a “verify you are human” check. JIA never solves those, so it stepped aside.",
+    "login": "{host} wants you to sign in first. JIA never logs in for you.",
+    "no_form": "{host} has no application form JIA can fill.",
+    "captcha": "The {host} form has a CAPTCHA, so JIA stepped aside.",
+    "no_submit": "JIA filled what it could on {host} but couldn't find the submit button.",
     "slow": "{host} didn't finish loading in {s} seconds.",
-    "error": "Jia couldn't open {host}.",
+    "error": "JIA couldn't open {host}.",
 }
 NEXT_STEP = " Open the listing yourself and apply with your pack below."
 MAX_TRIES = 3  # ponytail: three links at most keeps a run under a minute
@@ -556,7 +556,7 @@ class Filler(threading.Thread):
 
     def settle(self, page) -> str:
         """Watch the page for up to WALL_S seconds, sending a frame each second. "" when it is usable, else why not.
-        A bot check that clears by itself is fine; Jia never clicks or solves one."""
+        A bot check that clears by itself is fine; JIA never clicks or solves one."""
         end, calm = time.time() + WALL_S, 0
         w = {"bot": False, "ready": False}
         while time.time() < end:
@@ -607,7 +607,7 @@ class Filler(threading.Thread):
                                 return
                             why, said = r.get("stop") or "no_form", True  # fill_page already said why
                             if r["filled"]:
-                                more = False  # Jia got somewhere on this site: the student finishes here
+                                more = False  # JIA got somewhere on this site: the student finishes here
                         self.shot(page)  # the final frame stays on screen
                         msg = self.stop(why, url, not said)
                         if more:
@@ -647,7 +647,7 @@ class Filler(threading.Thread):
             self.app["submitted_at"] = time.strftime("%Y-%m-%d %H:%M")
             self.log("Submitted after your approval")
         except Exception as ex:
-            self.app.update(status="failed", error="Jia couldn't press submit on this site. Nothing was sent by Jia: "
+            self.app.update(status="failed", error="JIA couldn't press submit on this site. Nothing was sent by JIA: "
                                                     "please check the site and submit it yourself.")
             self.log(f"Submit failed ({type(ex).__name__}). Please submit on the site yourself.")
         finally:
@@ -662,7 +662,7 @@ def _guard(S: dict, jid: str) -> dict:
         raise HTTPException(400, "Prepare this application first")
     j = jobsdb.get(jid) or {}
     if app["job"].get("scam_flags") or j.get("flags"):
-        raise HTTPException(400, "Jia won't auto-fill a listing with scam warning signs")
+        raise HTTPException(400, "JIA won't auto-fill a listing with scam warning signs")
     return app
 
 
@@ -747,13 +747,13 @@ def _safe(name: str) -> str:
 @router.post("/api/v2/apply/zip")
 def bundle(b: Bundle, x_passcode: str | None = Header(None)):
     """One ZIP the student keeps: per job a folder with the tailored CV (PDF, Word), cover letter, answers and the listing
-    link. With everything=True also every file Jia made this session (CVs, handbooks, ...) and the session's data as
+    link. With everything=True also every file JIA made this session (CVs, handbooks, ...) and the session's data as
     JSON, so the work survives the server's in-memory sessions."""
     import zipfile
     S = session(b.id, x_passcode)
     d = agent.OUT / S["id"]
     d.mkdir(parents=True, exist_ok=True)
-    name = f"Jia-{'everything' if b.everything else 'applications'}-{int(time.time()) % 100000}.zip"
+    name = f"JIA-{'everything' if b.everything else 'applications'}-{int(time.time()) % 100000}.zip"
     apps = S["v2"]["applications"]
     st = state(S)
     with zipfile.ZipFile(d / name, "w", zipfile.ZIP_DEFLATED) as z:

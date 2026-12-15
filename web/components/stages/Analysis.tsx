@@ -99,12 +99,12 @@ function ProofChart({ decisions, byId }: { decisions: Record<string, Decision>; 
         {rows.length > shown.length && <span>+{rows.length - shown.length} more jobs</span>}
       </div>
       <p className="tiny" style={{ margin: 0 }}>Proof is worth {rows[0].weight} of 100 points{" "}
-        <InfoTip label="About this chart">Proof of skills is {rows[0].weight} of 100 points in Jia&apos;s chance model. Computed in code from each job&apos;s own factors; a guide, not a promise.</InfoTip></p>
+        <InfoTip label="About this chart">Proof of skills is {rows[0].weight} of 100 points in JIA&apos;s chance model. Computed in code from each job&apos;s own factors; a guide, not a promise.</InfoTip></p>
     </figure>
   );
 }
 
-/** Optional skill check: Jia writes the questions, the server keeps the keys and grades in code. */
+/** Optional skill check: JIA writes the questions, the server keeps the keys and grades in code. */
 function SkillCheck({ skills, decisions, byId }: { skills: Skill[]; decisions: Record<string, Decision>; byId: Record<string, JobCard> }) {
   const { act } = useJia();
   const [verified, setVerified] = useState<Record<string, Verified>>({});
@@ -154,7 +154,7 @@ function SkillCheck({ skills, decisions, byId }: { skills: Skill[]; decisions: R
         </h2>
         <div className="row tight">
           {qs.length > 0 ? <Button variant="primary" onClick={() => { setDone(false); setOpen(true); }}>Resume the check<Icon name="arrow" /></Button>
-            : <Button variant={has ? "default" : "primary"} onClick={start} loading={busy === "start"} loadingLabel="Jia is writing your questions…">{has ? "Check again" : "Check my skills"}</Button>}
+            : <Button variant={has ? "default" : "primary"} onClick={start} loading={busy === "start"} loadingLabel="JIA is writing your questions…">{has ? "Check again" : "Check my skills"}</Button>}
           {!has && !qs.length && !collapsed && <Button variant="ghost" onClick={skip} disabled={!!busy}>Skip</Button>}
         </div>
       </div>
@@ -237,7 +237,7 @@ export function AnalysisStage() {
           <div style={{ display: "grid", placeItems: "center" }}><Radar data={a.radar} /></div>
           <div className="row small" style={{ justifyContent: "center" }}>
             <span className="row tight"><i className="key you" />You
-              <InfoTip label="What moves “You”">Your level comes from evidence, computed in code: listed on a CV or typed ≈ 35–45%, used in a described role or project ≈ 55–60%, a public GitHub project ≈ 70%, a passed Jia checkpoint ≈ 80%, plus up to 10% for months of experience. Only strong proof reaches what a job needs.</InfoTip></span>
+              <InfoTip label="What moves “You”">Your level comes from evidence, computed in code: listed on a CV or typed ≈ 35–45%, used in a described role or project ≈ 55–60%, a public GitHub project ≈ 70%, a passed JIA checkpoint ≈ 80%, plus up to 10% for months of experience. Only strong proof reaches what a job needs.</InfoTip></span>
             <span className="row tight"><i className="key need" />Jobs need
               <InfoTip label="What sets “Jobs need”">How important the skill is in the listings you picked (critical, high or preferred), scaled by how many of them ask for it.</InfoTip></span>
           </div>

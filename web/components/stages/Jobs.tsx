@@ -280,7 +280,7 @@ export function Jobs() {
             <span className="jb-bar-text" aria-live="polite">
               <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{n}</b> selected{batches > 1 && <> · <b style={{ color: "var(--ink)" }}>batch {batchNo} of {batches}</b></>}</span>
               {queued > 0
-                ? <span className="hint"><span className="t">Jia analyses {BATCH} at a time for sharper results. {queued} more follow next.</span></span>
+                ? <span className="hint"><span className="t">JIA analyses {BATCH} at a time for sharper results. {queued} more follow next.</span></span>
                 : <span className="hint"><span className="pill brand">Recommended</span><span className="t">Apply to about 3 at a time, each one tailored.</span></span>}
             </span>
             <Button variant="primary" onClick={analyse} disabled={pending} loading={analysing} loadingLabel={`Analysing ${now} job${now === 1 ? "" : "s"}…`}>

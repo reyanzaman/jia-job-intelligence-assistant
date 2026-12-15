@@ -1,5 +1,5 @@
 """Run: .venv\\Scripts\\python -m tests.test_people   (plain asserts, offline: no network, no AI calls)
-Everyone Jia invents (interviewer, rivals, counsellor, classmates, reviewer) is drawn fresh from the user's country, with a
+Everyone JIA invents (interviewer, rivals, counsellor, classmates, reviewer) is drawn fresh from the user's country, with a
 gender that matches their voice and portrait, and no two people in one cast share a name, voice or face."""
 import random
 from pathlib import Path

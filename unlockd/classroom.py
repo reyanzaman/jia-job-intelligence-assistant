@@ -1,4 +1,4 @@
-"""Prepare stage: a guided course for the gaps of one job, built and played by Jia itself (no external classroom).
+"""Prepare stage: a guided course for the gaps of one job, built and played by JIA itself (no external classroom).
 
 One module per skill: 5-7 visual slides, classmates' questions after some slides, a practice lab (a short work
 simulation, graded in code), a code-graded checkpoint and a summary, pitched at a level computed in code. One structured
@@ -243,7 +243,7 @@ def clean_debate(x) -> dict | None:
 def clean_course(out, skills: list[str]) -> list[dict]:
     """The model's course, validated: modules with 2-7 showable slides and 2-3 keyed questions, at most one per skill,
     plus their classmates' questions, practice lab and (when asked) the course debate, each dropped alone when invalid.
-    Each module's skill is the skill Jia asked for (code decides what is taught, the model only words it)."""
+    Each module's skill is the skill JIA asked for (code decides what is taught, the model only words it)."""
     mods = out.get("modules") if isinstance(out, dict) else None
     res = []
     for i, m in enumerate(mods if isinstance(mods, list) else []):
@@ -327,7 +327,7 @@ def _builtin(S: dict, job_id: str) -> None:
     co = S["v2"]["course"]
     skills, are_gaps = topics(S, job_id)
     if not skills:
-        raise RuntimeError("this job lists no skills Jia can teach")
+        raise RuntimeError("this job lists no skills JIA can teach")
     level, per = levels(S, job_id, skills)
     j = jobsdb.get(job_id) or {}
     co.update(status="running", source="jia", phase="slides", progress=30, level=level, modules=[],
@@ -365,7 +365,7 @@ def _builtin(S: dict, job_id: str) -> None:
 
 
 def run_course(S: dict, job_id: str) -> None:
-    """Jia's own classroom: its counsellor, classmates, slides, practice labs, checkpoints and a closing debate."""
+    """JIA's own classroom: its counsellor, classmates, slides, practice labs, checkpoints and a closing debate."""
     e = step(S, "course", "Building your classroom")
     co = S["v2"]["course"]
     try:
@@ -422,7 +422,7 @@ class DebateTake(BaseModel):
 @router.post("/api/v2/course/debate")
 def debate(b: DebateTake, x_passcode: str | None = Header(None)):
     """The counsellor's feedback on the student's side and argument in the closing debate. One small AI call; with no
-    argument to judge, or when the AI fails, Jia answers from code so the student is never stuck."""
+    argument to judge, or when the AI fails, JIA answers from code so the student is never stuck."""
     S = session(b.id, x_passcode)
     co = S["v2"]["course"]
     d = co.get("debate")

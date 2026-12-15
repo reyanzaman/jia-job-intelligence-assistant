@@ -1,4 +1,4 @@
-// Voice in (Web Speech API, Chrome/Edge) and out (Jia's /api/tts, falling back to the device voice).
+// Voice in (Web Speech API, Chrome/Edge) and out (JIA's /api/tts, falling back to the device voice).
 import { api } from "./api";
 
 type Rec = { lang: string; interimResults: boolean; continuous: boolean; start(): void; stop(): void; abort(): void;
@@ -108,7 +108,8 @@ export function onVoice(f: (s: VoiceState) => void) { vsubs.add(f); f(vstate); r
 
 // ---- clips made ahead: the next lines are fetched while the current one plays ----
 /** The exact text a clip is made from (the server cleans it the same way: unlockd/llm.py speech_text). */
-const cleanText = (t: string) => t.replace(/[*_#`>]/g, "").trim().slice(0, 1200);
+// "JIA" is written in capitals but said as a word (same rule as speech_text on the server, so cached clips match)
+const cleanText = (t: string) => t.replace(/[*_#`>]/g, "").replace(/\bJIA\b/g, "Jia").trim().slice(0, 1200);
 const clips = new Map<string, Promise<Blob | null>>();
 const clipKey = (t: string, voice: string, style: string) => `${voice}|${style.trim()}|${cleanText(t)}`;
 function clip(text: string, voice: string, style: string): Promise<Blob | null> {

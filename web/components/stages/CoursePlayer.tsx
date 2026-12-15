@@ -187,7 +187,7 @@ function ModuleCheck({ m, index, score, onDone, onNext }: { m: CourseModule; ind
             <FitRing value={res.score / 100} size={64} label={`Checkpoint score ${res.score}`} />
             <div className="stack" style={{ gap: 2, flex: 1, minWidth: 180 }}>
               <b className="h4">{pass ? `${m.skill} proven` : "Nearly there"}</b>
-              <span className="small">{pass ? "Jia now counts this skill as proven on your profile." : "Score 70+ to prove it. Review and retake any time."}</span>
+              <span className="small">{pass ? "JIA now counts this skill as proven on your profile." : "Score 70+ to prove it. Review and retake any time."}</span>
             </div>
           </div>
           <ul className="cs-feedback">

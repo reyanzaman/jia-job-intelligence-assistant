@@ -119,7 +119,7 @@
   .ar-rival { max-width: 100%; }
 }
 
-/* ---- Ask Jia chat: CopilotKit v2 + A2UI, themed from the app's own variables so light and dark both work ---- */
+/* ---- Ask JIA chat: CopilotKit v2 + A2UI, themed from the app's own variables so light and dark both work ---- */
 .chat-panel [data-copilotkit], .chat-panel .copilotKitChat {
   --background: transparent; --foreground: var(--ink); --card: var(--panel-2); --card-foreground: var(--ink);
   --popover: var(--panel); --popover-foreground: var(--ink); --primary: var(--brand); --primary-foreground: #fff;

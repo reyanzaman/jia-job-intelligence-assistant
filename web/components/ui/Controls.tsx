@@ -437,7 +437,7 @@ export function ThemeToggle() {
 
 export type LoadStep = { label: string; detail?: string; state: "todo" | "doing" | "done" | "error" };
 
-/** Animated checklist loader: what Jia is doing, step by step. Use `full` for a whole-stage takeover. */
+/** Animated checklist loader: what JIA is doing, step by step. Use `full` for a whole-stage takeover. */
 export function StepLoader({ title, steps, full, note }: { title: string; steps: LoadStep[]; full?: boolean; note?: ReactNode }) {
   const reduce = useReducedMotion();
   const done = steps.filter((s) => s.state === "done").length;

@@ -5,14 +5,14 @@ import type { Mood } from "@/lib/store";
 
 const BADGE: Record<Mood, string> = { idle: "var(--mint)", thinking: "var(--amber)", listening: "var(--red)", speaking: "var(--brand)" };
 
-/** Jia, the v1 mascot, with idle / thinking / listening / speaking states.
- *  badge: a small status dot at the bottom-right, ringed with the page colour (pulses while Jia works). */
+/** JIA, the v1 mascot, with idle / thinking / listening / speaking states.
+ *  badge: a small status dot at the bottom-right, ringed with the page colour (pulses while JIA works). */
 export function JiaAvatar({ mood = "idle", size = 40, amp = 0, badge }: { mood?: Mood; size?: number; amp?: number; badge?: boolean }) {
   const g = useId().replace(/:/g, "");
   const reduce = useReducedMotion();
   const loop = (d: number) => ({ duration: d, repeat: Infinity, ease: "easeInOut" as const });
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={`Jia is ${mood === "idle" ? "ready" : mood}`} style={{ overflow: "visible", flex: "none" }}>
+    <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label={`JIA is ${mood === "idle" ? "ready" : mood}`} style={{ overflow: "visible", flex: "none" }}>
       <defs>
         <radialGradient id={g} cx="38%" cy="30%" r="75%">
           <stop offset="0" stopColor="#8f84ff" /><stop offset=".55" stopColor="#5848e0" /><stop offset="1" stopColor="#3a2bb8" />

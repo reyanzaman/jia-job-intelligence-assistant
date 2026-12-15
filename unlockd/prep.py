@@ -1,4 +1,4 @@
-"""Jia v2 preparation and apply routes: course (classroom.py), checkpoint quizzes, portfolio project starters
+"""JIA v2 preparation and apply routes: course (classroom.py), checkpoint quizzes, portfolio project starters
 (a GitHub repo or a zip), resume (resume.py) and apply (apply.py). server.py includes `router`."""
 import base64
 import hashlib
@@ -29,7 +29,7 @@ def prove(S: dict, skill: str, evidence: str) -> None:
     """Record stronger evidence for a skill; never replace real evidence (CV, repo) with a weaker line."""
     k = canon(skill) or skill.strip().lower()
     cur = S["profile"]["skills"].get(k)
-    if not cur or str(cur).lower().startswith(WEAK) or str(cur).startswith("Jia course checkpoint"):
+    if not cur or str(cur).lower().startswith(WEAK) or str(cur).startswith("JIA course checkpoint"):
         S["profile"]["skills"][k] = evidence
 
 
@@ -93,7 +93,7 @@ def quiz(b: Quiz, x_passcode: str | None = Header(None)):
         raise HTTPException(402, str(ex))
     except Exception as ex:
         print("[quiz] failed:", type(ex).__name__, str(ex)[:160], flush=True)
-        raise HTTPException(503, f"Jia couldn't write the {skill} quiz just now (the AI was slow or busy). Try again.")
+        raise HTTPException(503, f"JIA couldn't write the {skill} quiz just now (the AI was slow or busy). Try again.")
     S["v2"].setdefault("quiz", {})[skill.lower()] = qs  # answer keys stay on the server
     return {**state(S), "questions": [{k: v for k, v in q.items() if k != "answer"} for q in qs]}
 
@@ -136,7 +136,7 @@ def checkpoint(b: Checkpoint, x_passcode: str | None = Header(None)):
                 raise HTTPException(402, str(ex))
             except Exception as ex:  # the user's answers stay on their page; they can resubmit
                 print("[checkpoint] grading failed:", type(ex).__name__, str(ex)[:160], flush=True)
-                raise HTTPException(503, "Jia couldn't grade your written answer just now. Your answers are kept: submit again.")
+                raise HTTPException(503, "JIA couldn't grade your written answer just now. Your answers are kept: submit again.")
             scores.append(sc)
             feedback.append({"q": q["q"], "correct": sc >= 70, "note": str(g.get("note", ""))[:200], "score": sc})
     score = round(sum(scores) / len(scores))
@@ -144,7 +144,7 @@ def checkpoint(b: Checkpoint, x_passcode: str | None = Header(None)):
     co.setdefault("checkpoints", {})[skill] = score
     co.setdefault("feedback", {})[skill] = feedback
     if score >= 70:
-        prove(S, skill, f"Jia course checkpoint (score {score})")
+        prove(S, skill, f"JIA course checkpoint (score {score})")
         with _lock:
             rescore(S)
     return {**state(S), "result": {"score": score, "feedback": feedback}}
@@ -155,7 +155,7 @@ def checkpoint(b: Checkpoint, x_passcode: str | None = Header(None)):
 # data sources (a vetted list below, never model-invented URLs), the visual's layout and the repo tree; the model only
 # words the plan around them.
 HANDBOOK_V = 1  # bump when the prompt or the shape changes: old cached handbooks are then ignored
-# Public sources Jia vouches for: (name, url, what it offers). Only real, long-lived sites.
+# Public sources JIA vouches for: (name, url, what it offers). Only real, long-lived sites.
 SOURCES = {
     "datagovmy": ("data.gov.my", "https://data.gov.my", "Malaysia's official open data portal, with a free API"),
     "dosm": ("OpenDOSM", "https://open.dosm.gov.my", "Department of Statistics Malaysia: prices, labour, trade, population"),
@@ -212,7 +212,7 @@ HANDBOOK_PROMPTS = (_HB.format(n=1, fields=""""overview": str (2-3 short sentenc
 "cv_line": str (one CV bullet describing the finished project, using ONLY the listed skills, no invented numbers)"""))
 
 FINAL_STEP = {"title": "Publish it and paste the link", "detail": "Push your code to a public GitHub repo, tick the milestones "
-              "in its README, then press 'I built it' so Jia can check it."}
+              "in its README, then press 'I built it' so JIA can check it."}
 
 
 def _project(S: dict, pid: str) -> dict:
@@ -368,7 +368,7 @@ def project_brief(b: ProjectRef, x_passcode: str | None = Header(None)):
     S = session(b.id, x_passcode)
     p = _project(S, b.project_id)
     if p.get("writing"):
-        raise HTTPException(409, "Jia is already writing this handbook. It will appear in a moment.")
+        raise HTTPException(409, "JIA is already writing this handbook. It will appear in a moment.")
     p.update(writing=True, error="")  # before the thread starts, so this response already shows it
 
     def run(S: dict) -> None:  # in the background, so the page polls and shows each part as it arrives
@@ -396,7 +396,7 @@ def handbook_pdf(p: dict) -> bytes:
     from html import escape as e
     h, u = p["handbook"], p.get("unlock") or {}
     li = lambda xs: "<ul>" + "".join(f"<li>{e(x)}</li>" for x in xs) + "</ul>" if xs else ""  # noqa: E731
-    out = [f"<h1>{e(p['title'])}</h1>", f"<p class='muted'>Project handbook from Jia &middot; skills: {e(', '.join(p['skills']))}</p>"]
+    out = [f"<h1>{e(p['title'])}</h1>", f"<p class='muted'>Project handbook from JIA &middot; skills: {e(', '.join(p['skills']))}</p>"]
     if u.get("total"):
         out.append(f"<p class='box'>Counted in code over the {u['total']} listings in your search: you qualify for <b>{u['now']}</b> now"
                    + (f" and <b>{u['after']}</b> after this project (+{u['gained']})." if u.get("gained") else
@@ -409,7 +409,7 @@ def handbook_pdf(p: dict) -> bytes:
             "<ul>" + "".join(f"<li><b>{e(x['name'])}</b>{' - ' + e(x['why']) if x['why'] else ''}</li>" for x in h["stack"]) + "</ul>",
             "<h3>Data to start from</h3><ul>" + "".join(f"<li><b>{e(x['name'])}</b> ({e(x['url'])}): {e(x['what'])}</li>" for x in h["sources"]) + "</ul>",
             h["data_tip"] and f"<p class='muted'>{e(h['data_tip'])}</p>",
-            f"<h2>Milestones</h2><p class='muted'>About {h['hours']} hours in total (Jia's estimate). Go at your own pace.</p><ol>"]
+            f"<h2>Milestones</h2><p class='muted'>About {h['hours']} hours in total (JIA's estimate). Go at your own pace.</p><ol>"]
     for m in h["milestones"]:
         out.append(f"<li><b>{e(m['title'])}</b> <span class='muted'>(about {m['hours']} h)</span>{li(m['tasks'])}"
                    + (f"<p class='done'><b>Done when:</b> {e(m['done_when'])}</p>" if m["done_when"] else "") + "</li>")
@@ -444,7 +444,7 @@ def project_pdf(id: str, project_id: str, x_passcode: str | None = Header(None))
 
 
 # A starter is scaffolding only: folders, a dependency file and stub files whose bodies are TODO comments, one per
-# milestone. Jia never writes the solution; the student does. {todos} is the milestone list as comments.
+# milestone. JIA never writes the solution; the student does. {todos} is the milestone list as comments.
 SCAFFOLD = {
     "python": {"src/main.py": '"""{title}.\n\nRun: python src/main.py\n"""\n\n\ndef main():\n{todos}    pass\n\n\n'
                               'if __name__ == "__main__":\n    main()\n',
@@ -494,7 +494,7 @@ def starter_files(p: dict) -> dict[str, str]:
                                                               "The README shows a screenshot or sample output"])
     ideas = "\n".join(f"- {x}" for x in p.get("ideas") or []) + "\n- Or your own idea: change the data, the users or the question."
     files["README.md"] = (
-        f"{MARK}\n# {p['title']}\n\n> A starter from Jia. This repo holds the plan and empty files only: the code is yours to write.\n"
+        f"{MARK}\n# {p['title']}\n\n> A starter from JIA. This repo holds the plan and empty files only: the code is yours to write.\n"
         f"> Tick each milestone as you finish it, then remove the first line of this file.\n\n"
         f"## The brief\n{p.get('brief', '')}\n\n## Milestones\n{ms}\n\n## Done when\n{ok}\n\n## Make it yours\n{ideas}\n\n"
         f"## Skills it proves\n{', '.join(p['skills'])}\n\n## How to run\n```\n{RUN.get(kind, 'See NOTES.md')}\n```\n")
@@ -555,7 +555,7 @@ def starter(b: Starter, x_passcode: str | None = Header(None)):
     try:
         with httpx.Client(base_url="https://api.github.com", timeout=30, headers={
                 "Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json",
-                "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Jia-placement-coach"}) as gh:
+                "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "JIA-placement-coach"}) as gh:
             me = gh.get("/user")
             if me.status_code != 200:
                 raise _gh_error(me, "read your account")
@@ -571,14 +571,14 @@ def starter(b: Starter, x_passcode: str | None = Header(None)):
                     raise _gh_error(r, f"commit {path}")
     except httpx.HTTPError as ex:  # network trouble, not a GitHub answer
         print("[starter] GitHub unreachable:", type(ex).__name__, flush=True)
-        raise HTTPException(502, "Jia couldn't reach GitHub just now. Try again, or download the starter as a zip.")
+        raise HTTPException(502, "JIA couldn't reach GitHub just now. Try again, or download the starter as a zip.")
     # A starter proves nothing yet: skills count only after the student builds it and the review reads the repo.
     p.update(repo_url=repo["html_url"], note="")
     return state(S)
 
 
 def milestones_left(readme: str) -> int | None:
-    """Unticked milestones in a README that is still Jia's starter; None when the student has made it their own."""
+    """Unticked milestones in a README that is still JIA's starter; None when the student has made it their own."""
     if MARK not in readme:
         return None
     part = readme.split("## Milestones", 1)[-1].split("\n## ", 1)[0]
@@ -600,7 +600,7 @@ def project_done(b: Done, x_passcode: str | None = Header(None)):
     if m:  # an untouched starter README would "prove" every skill it names: ask for the milestones first
         try:
             rd = httpx.get(f"https://api.github.com/repos/{m.group(1)}/{m.group(2).removesuffix('.git')}/readme", timeout=15,
-                           headers={"Accept": "application/vnd.github.raw+json", "User-Agent": "Jia-placement-coach"})
+                           headers={"Accept": "application/vnd.github.raw+json", "User-Agent": "JIA-placement-coach"})
             left = milestones_left(rd.text) if rd.status_code == 200 else None
         except httpx.HTTPError:
             left = None

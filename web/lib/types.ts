@@ -43,7 +43,7 @@ export interface Decision {
   overqualified?: boolean;
   /** Always at least one concrete improvement (computed in code). */
   next_step?: string;
-  /** Jia's recommendation, computed in code: "prepare" when preparing adds 5+ points. */
+  /** JIA's recommendation, computed in code: "prepare" when preparing adds 5+ points. */
   verdict?: Choice;
 }
 export interface Analysis {
@@ -65,7 +65,7 @@ export interface Course {
   job_id?: string; status: "idle" | "queued" | "running" | "succeeded" | "failed"; progress: number;
   message?: string; url?: string; embed_url?: string; scenes?: number; checkpoints: Record<string, number>;
   source?: string; slides?: Slide[];
-  /** Jia's own course: one module per skill, each ending in a code-graded checkpoint. */
+  /** JIA's own course: one module per skill, each ending in a code-graded checkpoint. */
   modules?: CourseModule[];
   /** slides while the modules are written → ready. */
   phase?: "connect" | "outline" | "scenes" | "slides" | "ready" | ""; total?: number;
@@ -81,7 +81,7 @@ export type CourseLevel = "beginner" | "intermediate" | "advanced";
 
 export interface Slide { skill: string; title: string; bullets: string[]; narration: string }
 
-/** One slide of Jia's own course. Which fields are set depends on `kind`. */
+/** One slide of JIA's own course. Which fields are set depends on `kind`. */
 export interface CourseSlide {
   kind: "intro" | "points" | "flow" | "compare" | "code" | "tip"; title: string; notes: string;
   lead?: string; points?: (string | { h: string; d: string })[]; steps?: { h: string; d: string }[];
@@ -153,7 +153,7 @@ export type AppStatus = "draft" | "filling" | "awaiting_approval" | "submitted" 
 export interface Application {
   job: JobCard; status: AppStatus; cover_letter: string;
   /** to: set when the listing takes applications by email (apply.py email_apply). The rest is filled by
-   *  POST /api/v2/apply/email only when the student asks ("drafted"). Jia never sends it. */
+   *  POST /api/v2/apply/email only when the student asks ("drafted"). JIA never sends it. */
   email: { to: string; subject: string; body: string; mailto: string; drafted?: boolean; attachments?: { label: string; file: string }[] };
   answers: { field: string; value: string }[];
   files: { pdf?: string; docx?: string; letter_pdf?: string };
@@ -257,7 +257,7 @@ export interface CvRating {
   measures: RatingMeasure[]; context: { text: string; source: RatingSource }[]; fixes: string[];
 }
 
-// ATS X-ray (GET /api/v2/resume/xray): the original upload vs Jia's CV, parsed alike in code
+// ATS X-ray (GET /api/v2/resume/xray): the original upload vs JIA's CV, parsed alike in code
 export type XraySpanKind = "head" | "lost" | "kw" | "contact" | "junk";
 export interface XrayLine { t: string; spans: [number, number, XraySpanKind][]; seams: number[]; mixed: boolean }
 export interface XraySide {
@@ -278,7 +278,7 @@ export interface Unlock {
 }
 export type UnlockProject = Project & { unlock?: Unlock };
 
-// "What Jia did" activity log (GET /api/v2/trace)
+// "What JIA did" activity log (GET /api/v2/trace)
 export interface TraceStep { tool: string; label: string; summary: string; at: number; ms: number | null; status: "running" | "done" | "error" | "blocked"; kind: "ai" | "code"; ai_calls: number }
 export interface Trace { steps: TraceStep[]; count: number; ai_calls: number; busy: boolean; spend_usd: number; model: string }
 

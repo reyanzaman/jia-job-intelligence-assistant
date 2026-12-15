@@ -53,8 +53,8 @@ NAMES = {
     "malaysia": {
         "Malay": ("Aiman Hakim, Faris Iskandar, Hafiz Rahman, Irfan Zulkifli, Danial Azman, Syahmi Ridzuan, Amirul Haziq, Luqman Hadi",
                   "Nur Aisyah, Siti Hajar, Nurul Izzah, Aina Sofea, Farah Nadia, Alya Maisarah, Puteri Balqis, Hana Batrisyia"),
-        "Chinese": ("Tan Wei Ming, Lim Jun Hao, Wong Kar Hoe, Lee Zhi Xuan, Ng Chee Keong, Chong Yi Heng, Ooi Jia Le",
-                    "Lim Jia Xin, Tan Hui Min, Chan Mei Ling, Ong Xin Yi, Goh Pei Shan, Yap Shu Qi, Teh Wen Qi"),
+        "Chinese": ("Tan Wei Ming, Lim Jun Hao, Wong Kar Hoe, Lee Zhi Xuan, Ng Chee Keong, Chong Yi Heng, Ooi JIA Le",
+                    "Lim JIA Xin, Tan Hui Min, Chan Mei Ling, Ong Xin Yi, Goh Pei Shan, Yap Shu Qi, Teh Wen Qi"),
         "Indian": ("Arjun Pillai, Darren Raj, Kavin Subramaniam, Vikram Nair, Prakash Muthu, Thinesh Kumar",
                    "Kavitha Raj, Priya Menon, Shalini Devi, Divya Krishnan, Revathi Selvam, Sharmila Nair")},
     "singapore": {

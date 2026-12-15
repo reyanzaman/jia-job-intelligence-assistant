@@ -100,7 +100,7 @@ function EmailDraft({ id, app }: { id: string; app: Application }) {
         <span className={`${s.badge} ${s.sky}`}><Icon name="mail" size={22} /></span>
         <div>
           <h3 id={`mail-${id}`}>This job takes applications by email</h3>
-          <p>Send it to <b>{e.to}</b> from your own email. Jia drafts it; you attach your CV and press send.</p>
+          <p>Send it to <b>{e.to}</b> from your own email. JIA drafts it; you attach your CV and press send.</p>
         </div>
       </div>
       {!e.drafted ? (
@@ -211,7 +211,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
             <div><h3>Your turn to apply</h3></div>
           </div>
           <ol className={s.howto} aria-label="How to apply">
-            {[["ext", "Open the listing"], ["copy", "Paste your answers"], ["send", "Submit on their site"], ["check", "Tell Jia it's sent"]].map(([ic, t], i) => (
+            {[["ext", "Open the listing"], ["copy", "Paste your answers"], ["send", "Submit on their site"], ["check", "Tell JIA it's sent"]].map(([ic, t], i) => (
               <motion.li key={t} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay: 0.06 * i }}>
                 <span className={s.num}>{i + 1}</span><Icon name={ic as IconName} size={16} />{t}
               </motion.li>
@@ -293,7 +293,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
 /** Errors the CV step found and the student hasn't fixed (unlockd/v2.py _cv_check). */
 const cvErrorCount = (st: JiaState | null) => st?.cv_check?.errors ?? 0;
 
-/** Download a ZIP the server builds: every pack, or everything Jia made this session. */
+/** Download a ZIP the server builds: every pack, or everything JIA made this session. */
 function useZip() {
   const { act } = useJia();
   const [busy, setBusy] = useState("");
@@ -343,7 +343,7 @@ function Celebration({ state }: { state: JiaState }) {
         <Button size="lg" onClick={() => zip.get(true)} loading={zip.busy === "all"} loadingLabel="Packing everything…"><Icon name="archive" />Save everything (ZIP)</Button>
         <Button size="lg" variant="ghost" onClick={() => { void startOver(); }}><Icon name="reset" />Start fresh</Button>
       </div>
-      <p className="tiny" style={{ margin: 0 }}>“Save everything” downloads your CVs, packs, course and interview records and job list. Jia keeps sessions in memory only, so save before you close the tab.</p>
+      <p className="tiny" style={{ margin: 0 }}>“Save everything” downloads your CVs, packs, course and interview records and job list. JIA keeps sessions in memory only, so save before you close the tab.</p>
     </motion.section>
   );
 }
@@ -372,7 +372,7 @@ export function Apply() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 9 · Apply" title="Send it, on your terms"
-        lead="A tailored pack for each job. You apply; Jia keeps track." art={<LanesArt />} />
+        lead="A tailored pack for each job. You apply; JIA keeps track." art={<LanesArt />} />
       <AnimatePresence>{allSent && <Celebration state={state} />}</AnimatePresence>
       {off ? <ComingOnline what="Applications" /> : (
         <div className={`card ${s.summary}`}>

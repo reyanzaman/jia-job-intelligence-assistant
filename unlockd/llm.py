@@ -106,7 +106,7 @@ def _check_budget(session: str) -> None:
 def chat(messages: list[dict], session: str = "-", tools: list | None = None, as_json: bool = False):
     _check_budget(session)
     kw = {"messages": messages}
-    if tools and PROVIDER == "openai":  # its chat endpoint refuses function tools unless reasoning is 'none' (Ask Jia turns)
+    if tools and PROVIDER == "openai":  # its chat endpoint refuses function tools unless reasoning is 'none' (Ask JIA turns)
         kw["reasoning_effort"] = "none"
     elif REASONING:
         kw["reasoning_effort"] = REASONING
@@ -297,7 +297,8 @@ SPEECH_MAX = 1200  # characters per clip: a full rival answer fits
 
 def speech_text(text: str) -> str:
     """The exact text a clip is made from (the page cleans it the same way), so prefetched clips are cache hits."""
-    return re.sub(r"[*_#`>]", "", text or "").strip()[:SPEECH_MAX]
+    # "JIA" is written in capitals but said as a word, so the voice must not spell it out letter by letter
+    return re.sub(r"\bJIA\b", "Jia", re.sub(r"[*_#`>]", "", text or "")).strip()[:SPEECH_MAX]
 
 
 _inflight: dict[str, threading.Event] = {}

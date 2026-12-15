@@ -51,7 +51,7 @@
 .cv-thumb { display: block; width: 100%; aspect-ratio: 210 / 297; object-fit: cover; object-position: top; border-radius: 6px; background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 4px 14px rgba(0, 0, 0, .06); }
 
-/* "Building your CV": covers the preview while Jia tailors, then fades to the new pages. */
+/* "Building your CV": covers the preview while JIA tailors, then fades to the new pages. */
 .cv-building { position: absolute; inset: 0; display: grid; place-items: center; padding: var(--s5); overflow: auto;
   background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(3px); }
 

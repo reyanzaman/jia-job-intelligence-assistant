@@ -71,7 +71,7 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
             <FitRing value={result.score / 100} size={72} label={`Checkpoint score ${result.score}`} />
             <div className="stack" style={{ gap: 4, flex: 1, minWidth: 160 }}>
               <b className="h3"><CountUp to={result.score} />/100</b>
-              <span className="small">{result.score >= 70 ? "70+ means Jia counts this skill as proven." : "Score 70+ to count it as proven."}</span>
+              <span className="small">{result.score >= 70 ? "70+ means JIA counts this skill as proven." : "Score 70+ to count it as proven."}</span>
             </div>
             {result.feedback && result.feedback.length > 0 && (
               <ul className="stack" style={{ gap: 4, margin: 0, padding: 0, listStyle: "none", width: "100%" }}>

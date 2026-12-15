@@ -16,7 +16,7 @@ import { BatchStrip, NextBatch } from "./NextBatch";
 import "@/app/styles/jobs.css";
 
 const IMP = { critical: "warn", high: "miss", preferred: "neutral" } as const;
-/** Jia's call per job, computed in chance.py (older sessions: prepare when it adds 5+ points). */
+/** JIA's call per job, computed in chance.py (older sessions: prepare when it adds 5+ points). */
 const rec = (d: Decision): Choice => d.verdict ?? (d.gain >= 5 && !d.overqualified ? "prepare" : "apply");
 const times = (a: number, b: number) => (a >= 0.5 && b / a >= 1.15 ? ` (×${(b / a).toFixed(1)})` : "");
 
@@ -69,7 +69,7 @@ function DecisionCard({ job, d, choice, onChoice, i, fresh, flash }: { job: JobC
         </div>
       )}
       <div className="row spread" style={{ borderTop: "1px solid var(--line)", paddingTop: 16 }}>
-        <span className="suggest">Jia suggests <b>{rec(d) === "prepare" ? "Prepare first" : "Apply now"}</b></span>
+        <span className="suggest">JIA suggests <b>{rec(d) === "prepare" ? "Prepare first" : "Apply now"}</b></span>
         <Segmented<Choice> label={`Plan for ${job?.title ?? "job"}`} value={choice} onChange={onChoice} options={[{ value: "apply", label: "Apply now" }, { value: "prepare", label: "Prepare first" }]} />
       </div>
     </motion.article>
@@ -79,7 +79,7 @@ function DecisionCard({ job, d, choice, onChoice, i, fresh, flash }: { job: JobC
 export function Decide() {
   const { state, act, pending, go } = useJia();
   const a = state?.analysis;
-  // Only the student's own picks live here; the rest come from the saved plan, then Jia's suggestion. A new batch merges in.
+  // Only the student's own picks live here; the rest come from the saved plan, then JIA's suggestion. A new batch merges in.
   const [picked, setPicked] = useState<Record<string, Choice>>({});
   const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
@@ -111,7 +111,7 @@ export function Decide() {
         <span className="eyebrow">Step 4 · Apply or prepare</span>
         <h1 className="display">Apply now, or prepare first?</h1>
         <p className="lead" style={{ maxWidth: 680 }}>Pick a plan for each job.{" "}
-          <InfoTip label="How Jia suggests">Chances are Jia&apos;s estimate of an interview callback, computed in code: a guide, not a promise. Jia suggests preparing when a high or critical skill is missing, your chance now is under 25%, and preparing adds 5+ points. Days: about a week of evenings per skill, for up to 3 skills. When you apply, send about 3 at a time, each one tailored.</InfoTip></p>
+          <InfoTip label="How JIA suggests">Chances are JIA&apos;s estimate of an interview callback, computed in code: a guide, not a promise. JIA suggests preparing when a high or critical skill is missing, your chance now is under 25%, and preparing adds 5+ points. Days: about a week of evenings per skill, for up to 3 skills. When you apply, send about 3 at a time, each one tailored.</InfoTip></p>
       </header>
       {b && b.of > 1 && (b.unplanned > 0 || !b.left ? <BatchStrip b={b} /> : <NextBatch inline />)}
 
@@ -143,7 +143,7 @@ export function Decide() {
         <motion.div className="footer-bar" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
           <span className="jb-bar-text">
             <span className="small">{prep ? `${prep} to prepare, ${ids.length - prep} to apply now` : "Apply to all now"}</span>
-            {b && b.left > 0 && <span className="hint"><span className="t">Batch {b.n} of {b.of}. Jia offers the next {Math.min(b.size, b.left)} after this.</span></span>}
+            {b && b.left > 0 && <span className="hint"><span className="t">Batch {b.n} of {b.of}. JIA offers the next {Math.min(b.size, b.left)} after this.</span></span>}
           </span>
           <Button variant="primary" disabled={pending} loading={saving} loadingLabel={prep ? "Planning your preparation…" : "Getting your applications ready…"}
             onClick={async () => { setSaving(true); await act(() => api.plan(choices)); setSaving(false); }}>

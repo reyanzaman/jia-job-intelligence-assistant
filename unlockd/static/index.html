@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jia · Unlockd</title>
+<title>JIA · Unlockd</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2228%22 fill=%22%235848e0%22/%3E%3Cellipse cx=%2224.5%22 cy=%2230%22 rx=%223.6%22 ry=%225%22 fill=%22white%22/%3E%3Cellipse cx=%2239.5%22 cy=%2230%22 rx=%223.6%22 ry=%225%22 fill=%22white%22/%3E%3Cpath d=%22M26 41q6 4.5 12 0%22 stroke=%22white%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,7 +55,7 @@ header .sp{flex:1}
 .switch input:checked+.track::after{transform:translateX(15px)}
 .switch input:focus-visible+.track{outline:2px solid var(--brand);outline-offset:2px}
 
-/* ---------- Jia */
+/* ---------- JIA */
 .jia{--amp:0;position:relative;display:inline-block;flex:none}
 .jia svg{display:block;width:100%;height:100%;overflow:visible}
 .jia .body{transform-origin:50% 50%;transform:scale(calc(1 + var(--amp) * .14));transition:transform .08s linear}
@@ -241,7 +241,7 @@ textarea.inp{min-height:76px;resize:vertical}
 .letter{width:100%;min-height:160px;border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;line-height:1.55;resize:vertical;background:#fbfbfd}
 .letter:focus{outline:2px solid var(--brand);outline-offset:1px}
 
-/* generative UI blocks (composed by Jia from a fixed, validated set) */
+/* generative UI blocks (composed by JIA from a fixed, validated set) */
 .gen{position:relative;overflow:hidden}
 .gen::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;background:linear-gradient(90deg,var(--brand),var(--mint));transform-origin:left;animation:grow .9s var(--ease) both}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -426,13 +426,13 @@ textarea.inp{min-height:76px;resize:vertical}
 <header>
   <div class="who">
     <span class="jia" data-s="idle" style="width:42px;height:42px"></span>
-    <div><div class="name">Jia</div><div class="by">your Job Intelligence Assistant · by Unlockd</div></div>
+    <div><div class="name">JIA</div><div class="by">your Job Intelligence Assistant · by Unlockd</div></div>
   </div>
   <span class="status" id="status" data-s="idle" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Waiting for your brief</span></span>
   <div class="sp"></div>
   <span class="cost" id="model" title="AI model in use (disclosed tool)"></span><span class="cost num" id="cost" title="AI cost of this session"></span>
-  <select id="voicePick" class="vpick" aria-label="Jia's voice" title="Jia's voice" hidden></select>
-  <label class="switch" title="Jia speaks its updates"><input type="checkbox" id="speak" checked><span class="track"></span>Voice</label>
+  <select id="voicePick" class="vpick" aria-label="JIA's voice" title="JIA's voice" hidden></select>
+  <label class="switch" title="JIA speaks its updates"><input type="checkbox" id="speak" checked><span class="track"></span>Voice</label>
 </header>
 
 <main>
@@ -440,9 +440,9 @@ textarea.inp{min-height:76px;resize:vertical}
   <section id="setup">
     <div class="intro">
       <span class="jia" data-s="idle" style="width:78px;height:78px"></span>
-      <h1>Hi, I'm Jia.</h1>
+      <h1>Hi, I'm JIA.</h1>
       <p>Give me one minute. I'll find internships near you, fix your CV and get your applications ready.</p>
-      <div class="diff" aria-label="What makes Jia different">
+      <div class="diff" aria-label="What makes JIA different">
         <div class="d"><span class="di"><svg class="i"><use href="#i-unlock"/></svg></span><div><b>Unlocks more jobs</b><span class="t">Shows the one project that opens the most</span></div></div>
         <div class="d"><span class="di"><svg class="i"><use href="#i-lock"/></svg></span><div><b>Never invents</b><span class="t">Only skills you can prove</span></div></div>
         <div class="d"><span class="di"><svg class="i"><use href="#i-check"/></svg></span><div><b>You press submit</b><span class="t">Nothing is sent without you</span></div></div>
@@ -475,14 +475,14 @@ textarea.inp{min-height:76px;resize:vertical}
         </div>
 
         <div class="field full">
-          <label for="role">Internship type <span class="opt">optional, Jia can pick for you</span></label>
+          <label for="role">Internship type <span class="opt">optional, JIA can pick for you</span></label>
           <div class="chips" id="roleChips" style="margin:0 0 8px">
             <button type="button" class="pick">Software / Backend</button><button type="button" class="pick">Data analyst</button>
             <button type="button" class="pick">AI / Machine learning</button><button type="button" class="pick">Product</button>
             <button type="button" class="pick">UX / UI design</button><button type="button" class="pick">Marketing</button>
             <button type="button" class="pick">Finance / Accounting</button>
           </div>
-          <input class="inp" id="role" placeholder="Or type your own, or leave blank and Jia picks the best fit">
+          <input class="inp" id="role" placeholder="Or type your own, or leave blank and JIA picks the best fit">
         </div>
 
         <div class="field">
@@ -520,7 +520,7 @@ textarea.inp{min-height:76px;resize:vertical}
         </details>
       </form>
       <div class="go-row">
-        <button class="btn primary big" id="startBtn">Start Jia<svg class="i"><use href="#i-arrow"/></svg></button>
+        <button class="btn primary big" id="startBtn">Start JIA<svg class="i"><use href="#i-arrow"/></svg></button>
         <span class="err" id="err" role="alert"></span>
       </div>
     </div>
@@ -542,7 +542,7 @@ textarea.inp{min-height:76px;resize:vertical}
   <!-- ======== 2. MISSION ======== -->
   <section id="mission" hidden>
     <div>
-      <div class="mhead"><div><h1 id="mTitle">Jia is on it</h1><p id="mSub"></p></div></div>
+      <div class="mhead"><div><h1 id="mTitle">JIA is on it</h1><p id="mSub"></p></div></div>
       <div class="pipe" id="pipe" aria-label="Mission progress">
         <div class="stage" data-k="profile"><span class="n"><svg class="i"><use href="#i-user"/></svg></span>Profile</div>
         <div class="stage" data-k="search"><span class="n"><svg class="i"><use href="#i-search"/></svg></span>Search &amp; match</div>
@@ -550,7 +550,7 @@ textarea.inp{min-height:76px;resize:vertical}
         <div class="stage" data-k="cv"><span class="n"><svg class="i"><use href="#i-file"/></svg></span>Tailored CVs</div>
         <div class="stage" data-k="apply"><span class="n"><svg class="i"><use href="#i-mail"/></svg></span>Applications</div>
       </div>
-      <details class="live" id="live" open><summary><svg class="i"><use href="#i-chev"/></svg><span id="liveSum">What Jia is doing</span></summary><ul class="steps" id="liveSteps"></ul></details>
+      <details class="live" id="live" open><summary><svg class="i"><use href="#i-chev"/></svg><span id="liveSum">What JIA is doing</span></summary><ul class="steps" id="liveSteps"></ul></details>
       <div id="feed"></div>
       <div id="ask">
         <div class="quick" id="quick" hidden>
@@ -559,16 +559,16 @@ textarea.inp{min-height:76px;resize:vertical}
           <button class="pick" data-step="offer" data-ask="What happens after I get an offer, and what do I need for my placement?">After an offer</button>
         </div>
         <form class="bar" id="form">
-          <input type="text" id="text" placeholder="Ask Jia anything…" autocomplete="off" aria-label="Ask Jia">
-          <button type="button" class="ib mic" id="mic" aria-pressed="false" aria-label="Talk to Jia" title="Talk to Jia"><svg class="i"><use href="#i-mic"/></svg></button>
+          <input type="text" id="text" placeholder="Ask JIA anything…" autocomplete="off" aria-label="Ask JIA">
+          <button type="button" class="ib mic" id="mic" aria-pressed="false" aria-label="Talk to JIA" title="Talk to JIA"><svg class="i"><use href="#i-mic"/></svg></button>
           <button type="submit" class="ib send" aria-label="Send" title="Send"><svg class="i"><use href="#i-send"/></svg></button>
         </form>
       </div>
     </div>
-    <aside class="rail" aria-label="Your applications and Jia's activity">
+    <aside class="rail" aria-label="Your applications and JIA's activity">
       <div class="card"><h2>Your applications</h2><div id="apps"><div class="empty">Nothing yet.</div></div></div>
       <div class="card"><h2>Your skills</h2><div class="sk-mini" id="skills2"></div></div>
-      <details class="card logc"><summary><h2>Jia's activity <span class="tag num" id="logCount">0</span></h2></summary><ul id="log2"><li class="empty" style="display:block">Every tool Jia uses shows up here.</li></ul></details>
+      <details class="card logc"><summary><h2>JIA's activity <span class="tag num" id="logCount">0</span></h2></summary><ul id="log2"><li class="empty" style="display:block">Every tool JIA uses shows up here.</li></ul></details>
     </aside>
   </section>
 </main>
@@ -581,7 +581,7 @@ const md = s => esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/^\s*[-*•
 const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 const ic = id => `<svg class="i"><use href="#i-${id}"/></svg>`;
 
-// ---------- Jia
+// ---------- JIA
 const JIA = `<svg viewBox="0 0 64 64" aria-hidden="true">
   <defs><radialGradient id="pg" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#8f84ff"/><stop offset=".55" stop-color="#5848e0"/><stop offset="1" stop-color="#3a2bb8"/></radialGradient></defs>
   <circle class="halo" cx="32" cy="32" r="28"/><g class="orbit"><circle cx="32" cy="2.5" r="3" fill="#0e9a68"/></g>
@@ -617,7 +617,7 @@ $('#liBtn').onclick = () => $('#liFile').click();
 $('#liFile').onchange = e => { liFile = e.target.files[0] || null; $('#liBtn').textContent = liFile ? 'LinkedIn: ' + liFile.name : 'Add LinkedIn profile PDF'; $('#liBtn').classList.toggle('on', !!liFile); };
 function setCv(f){ cvFile = f || null; $('#drop').classList.toggle('has', !!cvFile);
   $('#dropT').textContent = cvFile ? cvFile.name : 'Drop your CV here, or click to choose';
-  $('#dropS').textContent = cvFile ? 'Ready. Jia will read it, even if it is a photo.' : 'PDF, Word, or a photo of a printed CV'; }
+  $('#dropS').textContent = cvFile ? 'Ready. JIA will read it, even if it is a photo.' : 'PDF, Word, or a photo of a printed CV'; }
 $('#cvFile').onchange = e => setCv(e.target.files[0]);
 ['dragenter','dragover'].forEach(t => addEventListener(t, e => { e.preventDefault(); $('#drop').classList.add('over'); }));
 ['dragleave','drop'].forEach(t => addEventListener(t, e => { e.preventDefault(); if (t==='drop' || !e.relatedTarget) $('#drop').classList.remove('over'); }));
@@ -629,19 +629,19 @@ $('#startBtn').onclick = async () => {
   const role = $('#role').value.trim(), loc = $('#loc').value.trim(), start = $('#startM').value;
   const missing = [!loc && 'where you travel from', !start && 'a start month',
     !cvFile && !liFile && !$('#skills').value.trim() && 'a CV, a LinkedIn PDF, or a few skills'].filter(Boolean);
-  if (missing.length) { err.textContent = 'Jia needs ' + missing.join(', ') + '.'; return; }
+  if (missing.length) { err.textContent = 'JIA needs ' + missing.join(', ') + '.'; return; }
   const fd = new FormData();
   Object.entries({id:SID, role, location:loc, radius_km:$('#radius').value, remote_ok:$('#remote').checked, start:`${monthName(start)}, ${$('#dur').value}`,
     work_status: document.querySelector('input[name=ws]:checked').value, skills:$('#skills').value, projects:$('#projects').value,
     github:$('#gh').value.trim(), prepare_n: $('#prep').checked ? 3 : 0,
     name:$('#nm').value, email:$('#em').value, phone:$('#ph').value, education:$('#edu').value}).forEach(([k,v]) => fd.append(k, v));
   if (cvFile) fd.append('cv', cvFile); if (liFile) fd.append('linkedin', liFile);
-  const b = $('#startBtn'); b.disabled = true; b.firstChild.textContent = 'Jia is reading… '; setJia('thinking', 'Reading your documents…');
+  const b = $('#startBtn'); b.disabled = true; b.firstChild.textContent = 'JIA is reading… '; setJia('thinking', 'Reading your documents…');
   try {
     const r = await api('/api/mission', fd, true);
     showCheck(r);
   } catch(e) { err.textContent = e.message; setJia('idle', 'Waiting for your brief'); }
-  b.disabled = false; b.firstChild.textContent = 'Start Jia';
+  b.disabled = false; b.firstChild.textContent = 'Start JIA';
 };
 
 let found = [], ROLE = '';
@@ -710,15 +710,15 @@ function drawSteps(ul, steps){
 const feed = $('#feed');
 function say(cls, html){ const r = el(`<div class="row ${cls}"><div class="bubble"></div></div>`); r.firstElementChild.innerHTML = html; feed.append(r); return r; }
 
-let pending = null;  // a tap made while Jia is busy runs right after
+let pending = null;  // a tap made while JIA is busy runs right after
 async function run(doRequest, echo, isMission=false, quiet=false){
   if (busy) return; busy = true; if (!quiet) stopSpeaking();
   const note = quiet ? say('agent jianote', `${ic('chat')}<span>I’m preparing your project plan and an interview cheat sheet while you read…</span>`) : null;
-  if (echo) { say('user', esc(echo.replace(/\s*\(job [^)]*\)/g, ''))); /* job ids are for Jia, not the student */ feed.lastElementChild.scrollIntoView({behavior:'smooth', block:'center'}); }
+  if (echo) { say('user', esc(echo.replace(/\s*\(job [^)]*\)/g, ''))); /* job ids are for JIA, not the student */ feed.lastElementChild.scrollIntoView({behavior:'smooth', block:'center'}); }
   const before = feed.children.length;
   const ul = $('#liveSteps'); ul.innerHTML = ''; $('#live').open = !quiet;
-  const t0 = performance.now(); $('#liveSum').textContent = 'Jia is working…'; setJia('thinking');
-  let shown = 0;  // result cards stream in while Jia works
+  const t0 = performance.now(); $('#liveSum').textContent = 'JIA is working…'; setJia('thinking');
+  let shown = 0;  // result cards stream in while JIA works
   const showCards = cards => (cards || []).slice(shown).forEach(c => { shown++; const n = CARDS[c.type]?.(c); if (n) { feed.append(n); n._after?.(); } });
   const poll = setInterval(async () => { try { const r = await api('/api/progress?id='+SID, null, false, 'GET');
     drawSteps(ul, r.steps); if (isMission) stagesFrom(r.steps); if (r.steps.length) showCards(r.cards); } catch {} }, 350);
@@ -728,7 +728,7 @@ async function run(doRequest, echo, isMission=false, quiet=false){
   clearInterval(poll);
   const steps = res.trace || [], secs = ((performance.now()-t0)/1000).toFixed(1);
   drawSteps(ul, steps); if (isMission) stagesFrom(steps);
-  $('#liveSum').textContent = steps.length ? `Jia used ${steps.length} step${steps.length>1?'s':''} in ${secs}s` : 'What Jia is doing';
+  $('#liveSum').textContent = steps.length ? `JIA used ${steps.length} step${steps.length>1?'s':''} in ${secs}s` : 'What JIA is doing';
   steps.forEach(addLog);
   if (isMission) {
     $('#mTitle').textContent = 'Mission complete';
@@ -788,7 +788,7 @@ function afterFollowup(res){
   const pr = document.querySelector('.c-journey li[data-k=project]'), iv = document.querySelector('.c-journey li[data-k=interview]');
   if (pr && card('project')) { pr.querySelector('.sub').textContent = 'Your plan is ready below · build it at your pace';
     const b = pr.querySelector('.btn'); b.removeAttribute('data-ask'); b.textContent = 'See the plan'; b.onclick = () => card('project').scrollIntoView({behavior:'smooth', block:'start'}); }
-  if (iv && card('cheatsheet')) iv.querySelector('.sub').textContent = 'Cheat sheet ready below · then practise with Jia';
+  if (iv && card('cheatsheet')) iv.querySelector('.sub').textContent = 'Cheat sheet ready below · then practise with JIA';
 }
 document.addEventListener('change', e => { if (e.target.dataset.job) setStatus(e.target.dataset.job, e.target.value); });
 $('#form').onsubmit = e => { e.preventDefault(); const t = $('#text').value.trim(); if (t && !busy) { $('#text').value=''; send(t); } };
@@ -813,7 +813,7 @@ function ago(d){  // "posted 3 days ago" style, from an ISO date
 }
 const ring = (p, label, c) => `<span class="ring" style="--p:${Math.max(0, Math.min(100, Math.round(p)))}${c ? ';--c:' + c : ''}"><b class="num">${label}</b></span>`;
 const av = j => `<span class="av" data-i="${esc((j.company || '?')[0])}">${j.logo ? `<img src="${esc(j.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.textContent=this.parentNode.dataset.i">` : esc((j.company || '?')[0])}</span>`;
-function hero(res){  // the one-glance summary: big numbers first, Jia's sentence second
+function hero(res){  // the one-glance summary: big numbers first, JIA's sentence second
   const C = t => (res.cards || []).filter(c => c.type === t), jobs = C('jobs')[0], u = C('unlock')[0], packs = C('pack'), best = u?.projects?.[0];
   const tiles = [
     jobs && {n: jobs.total, l: 'internships near you', i: 'search', to: '.c-jobs'},
@@ -834,7 +834,7 @@ function markDone(k){
   const all = card.querySelectorAll('li[data-k]').length, n = card.querySelectorAll('li.done').length;
   const r = card.querySelector('.ring'); r.style.setProperty('--p', Math.round(100 * n / all)); r.querySelector('b').textContent = `${n}/${all}`;
   if (n === all && !card.dataset.cheered) { card.dataset.cheered = 1; const m = `That’s your whole placement plan done${NAME ? ', ' + NAME : ''}. You’re ready. I’m really proud of the work you put in!`; say('agent', esc(m)); speak(m); }
-  card.querySelector('.jsub').textContent = n === all ? 'You’re placement-ready. Good luck, you’ve got this!' : 'Work through these in order. Jia ticks them off as you go.';
+  card.querySelector('.jsub').textContent = n === all ? 'You’re placement-ready. Good luck, you’ve got this!' : 'Work through these in order. JIA ticks them off as you go.';
 }
 function updateQuick(){
   const q = $('#quick'); if (!q || q.hidden) return;
@@ -847,19 +847,19 @@ function journey(res){  // the placement plan: what to do next, in order, one ta
   if (!jobs) return null;
   const top = jobs.items.find(j => !j.scam_flags.length), best = u?.projects?.[0];
   const steps = [
-    {k: 'cv', t: 'CV ready for hiring software', sub: packs.length ? `Tailored for ${packs.length} role${packs.length > 1 ? 's' : ''}` : 'Ask Jia for a tailored CV', done: packs.length > 0,
+    {k: 'cv', t: 'CV ready for hiring software', sub: packs.length ? `Tailored for ${packs.length} role${packs.length > 1 ? 's' : ''}` : 'Ask JIA for a tailored CV', done: packs.length > 0,
      btn: packs.length ? null : {label: 'Tailor my CV', ask: top ? `Make a tailored CV for ${top.company} (job ${top.id})` : 'Make me a general tailored CV', step: 'cv'}},
     {k: 'apps', t: packs.length ? `Send your ${packs.length} application${packs.length > 1 ? 's' : ''}` : 'Prepare applications for your top matches',
-     sub: packs.length ? `${packs.length} ready, nothing sent yet` : 'Jia writes them, you send them',
+     sub: packs.length ? `${packs.length} ready, nothing sent yet` : 'JIA writes them, you send them',
      btn: packs.length ? {label: 'Review them', to: '.c-pack'} : {label: 'Prepare top 3', ask: 'Prepare applications for my top 3 matches'}},
     best && {k: 'project', t: `Start your project: ${best.title}`, sub: `Opens ${best.unlocks} more role${best.unlocks > 1 ? 's' : ''} · ~${best.weekends} weekend${best.weekends > 1 ? 's' : ''}`,
-     btn: {label: 'Plan it with Jia', ask: `Give me the full project brief for: ${best.title}`, step: 'project'}},
+     btn: {label: 'Plan it with JIA', ask: `Give me the full project brief for: ${best.title}`, step: 'project'}},
     top && {k: 'interview', t: `Practise an interview for ${top.company}`, sub: '5 questions, each scored with coaching',
      btn: {label: 'Start practice', ask: `Run a mock interview for ${top.company} (job ${top.id})`}},
     {k: 'offer', t: 'Know what happens after an offer', sub: 'Offer letter, placement forms, start date',
      btn: {label: 'Walk me through it', ask: 'What happens after I get an offer, and what do I need for my placement?', step: 'offer'}},
   ].filter(Boolean);
-  const n = el(`<div class="card c-journey"><div class="jh">${ring(0, '0/' + steps.length)}<div><h2>Your placement plan</h2><p class="m sm jsub">Work through these in order. Jia ticks them off as you go.</p></div></div>
+  const n = el(`<div class="card c-journey"><div class="jh">${ring(0, '0/' + steps.length)}<div><h2>Your placement plan</h2><p class="m sm jsub">Work through these in order. JIA ticks them off as you go.</p></div></div>
     <ol class="jl2">${steps.map(st => `<li data-k="${st.k}"><span class="jdot">${ic('check')}</span><div class="jm"><b>${esc(st.t)}</b><span class="m sub">${esc(st.sub)}</span></div>
       ${st.btn ? (st.btn.to ? `<button class="btn" data-to="${st.btn.to}">${esc(st.btn.label)}</button>` : `<button class="btn" data-ask="${esc(st.btn.ask)}"${st.btn.step ? ` data-step="${st.btn.step}"` : ''}>${esc(st.btn.label)}</button>`) : ''}</li>`).join('')}</ol></div>`);
   n.querySelectorAll('[data-to]').forEach(b => b.onclick = () => document.querySelector(b.dataset.to)?.scrollIntoView({behavior: 'smooth', block: 'start'}));
@@ -868,9 +868,9 @@ function journey(res){  // the placement plan: what to do next, in order, one ta
 }
 const CARDS = {
   confirm(){ return null; },
-  gen(c){  // generative UI: Jia picked these blocks for this answer
+  gen(c){  // generative UI: JIA picked these blocks for this answer
     if (/your result/i.test(c.title)) setTimeout(() => markDone('interview'), 0);
-    const n = el(`<div class="card gen" data-tag="${esc(c.tag || '')}"><h2>${ic('chat')}${esc(c.title)}</h2><div class="by"><span class="jia" style="width:14px;height:14px"></span>Made for you by Jia</div>
+    const n = el(`<div class="card gen" data-tag="${esc(c.tag || '')}"><h2>${ic('chat')}${esc(c.title)}</h2><div class="by"><span class="jia" style="width:14px;height:14px"></span>Made for you by JIA</div>
       ${c.blocks.map(b => `<div class="blk">${GEN[b.kind]?.(b) || ''}</div>`).join('')}</div>`);
     n.querySelectorAll('[data-a=answer]').forEach(btn => btn.onclick = () => {
       const ta = btn.closest('.gq').querySelector('textarea'), a = ta.value.trim();
@@ -1007,7 +1007,7 @@ async function speak(text){
   if (!clean) return;
   ensureAudio();
   if (!VOICE_API) return browserSpeak(clean, token);
-  const parts = chunks(clean);  // first sentence first, so Jia starts talking sooner
+  const parts = chunks(clean);  // first sentence first, so JIA starts talking sooner
   const reqs = parts.map(p => fetch('/api/tts', {method:'POST', headers:{'Content-Type':'application/json','x-passcode':PASS}, body: JSON.stringify({id:SID, text:p, voice:$('#voicePick').value})})
     .then(r => r.status === 200 ? r.blob() : Promise.reject(new Error('fallback'))));
   reqs.forEach(r => r.catch(()=>{}));
@@ -1044,7 +1044,7 @@ fetch('/api/info').then(r => r.json()).then(i => { VOICE_API = i.voice_ready; $(
   vp.value = names.includes(saved) ? saved : i.default_voice; vp.hidden = false;
 }).catch(() => {});
 $('#voicePick').onchange = e => { try { localStorage.setItem('jia-voice', e.target.value); } catch {}
-  VOICE_API = true; $('#speak').checked = true; speak("Hi, I'm Jia. This is how I'll sound."); };
+  VOICE_API = true; $('#speak').checked = true; speak("Hi, I'm JIA. This is how I'll sound."); };
 </script>
 </body>
 </html>

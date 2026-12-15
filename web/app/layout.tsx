@@ -10,7 +10,7 @@ import "./styles/projects.css";
 import "./styles/brief.css";
 
 export const metadata: Metadata = {
-  title: "Jia · Job Intelligence Assistant",
+  title: "JIA · Job Intelligence Assistant",
   description: "From one brief to interview-ready applications. Fictional demo data only.",
   icons: { icon: "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Ccircle cx=%2232%22 cy=%2232%22 r=%2228%22 fill=%22%235848e0%22/%3E%3Cellipse cx=%2224.5%22 cy=%2230%22 rx=%223.6%22 ry=%225%22 fill=%22white%22/%3E%3Cellipse cx=%2239.5%22 cy=%2230%22 rx=%223.6%22 ry=%225%22 fill=%22white%22/%3E%3Cpath d=%22M26 41q6 4.5 12 0%22 stroke=%22white%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E" },
 };

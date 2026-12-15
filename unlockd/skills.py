@@ -99,7 +99,7 @@ def scan_with_evidence(text: str) -> dict[str, str]:
 
 
 # Portfolio projects. Each one teaches a bundle of skills that employers ask for together.
-# "weekends" is Jia's own effort ESTIMATE for a student working part-time (no source); only the v1 page shows it.
+# "weekends" is JIA's own effort ESTIMATE for a student working part-time (no source); only the v1 page shows it.
 PROJECTS = [
     {"id": "rest-api", "title": "Deployed REST API with auth and tests", "weekends": 2,
      "skills": ["python", "fastapi", "postgresql", "docker", "rest api", "git", "testing"]},

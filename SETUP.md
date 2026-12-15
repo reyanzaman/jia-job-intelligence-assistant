@@ -30,7 +30,7 @@ Save the file. Never share it or put it on GitHub.
 
 ## 4. Start Jia
 
-**Windows** (PowerShell):
+**Windows:** double-click **Start Jia.cmd** in the project folder. Or, in PowerShell:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
@@ -41,7 +41,7 @@ sh scripts/start.sh
 ```
 
 The first run installs everything and takes a few minutes. Later runs start in seconds.
-Then open **http://localhost:3000** in Chrome or Edge. Press **Ctrl+C** in the terminal to stop.
+Then open **http://localhost:3000** in Chrome or Edge. Press **Ctrl+C** in its window to stop.
 
 Try **"Use the sample student"** on the first page: a fictional student, so no real personal data is needed.
 

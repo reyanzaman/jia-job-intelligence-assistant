@@ -23,13 +23,13 @@ export function PassSheet() {
   return (
     <Sheet open={open} title="Demo passcode">
       <form onSubmit={submit} className="stack">
-        <p className="sub">This Jia is locked with a passcode. Enter the one you were given.</p>
+        <p className="sub">This JIA is locked with a passcode. Enter the one you were given.</p>
         <div className="field">
           <label htmlFor="pass">Passcode</label>
           <input id="pass" className="input" type="password" autoComplete="off" value={val} onChange={(e) => setVal(e.target.value)} aria-describedby={wrong ? "pass-err" : undefined} />
           {wrong && <span id="pass-err" className="err" role="alert">That passcode didn&apos;t work. Try again.</span>}
         </div>
-        <Button type="submit" variant="primary" size="lg">Unlock Jia</Button>
+        <Button type="submit" variant="primary" size="lg">Unlock JIA</Button>
       </form>
     </Sheet>
   );

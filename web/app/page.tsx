@@ -33,7 +33,7 @@ function Journey() {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "50vh", gap: 16, textAlign: "center" }} role="status">
         <JiaAvatar mood="thinking" size={72} />
-        <p className="sub">{error ? `Jia's server isn't reachable yet (${error}).` : "Waking Jia up…"}</p>
+        <p className="sub">{error ? `JIA's server isn't reachable yet (${error}).` : "Waking JIA up…"}</p>
       </div>
     );
   }

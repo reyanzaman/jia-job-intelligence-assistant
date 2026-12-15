@@ -1,4 +1,4 @@
-// Typed client for the Jia v2 API (docs/specs/api-v2.md). Every call carries X-Passcode;
+// Typed client for the JIA v2 API (docs/specs/api-v2.md). Every call carries X-Passcode;
 // a 401 opens the passcode sheet and retries once the user enters it.
 import type { Application, Arena, CheckpointResult, Choice, CvRating, ModuleResult, JiaState, Prefs, QuizQuestion, RenderResult, Resume, SamplePersona, Stage } from "./types";
 
@@ -179,15 +179,15 @@ export function asState(x: unknown): JiaState | null {
   return null;
 }
 
-/** ATS X-ray: the original upload vs Jia's CV, both parsed the way a hiring system does (computed in code, cached). */
+/** ATS X-ray: the original upload vs JIA's CV, both parsed the way a hiring system does (computed in code, cached). */
 export const getXray = (job_id = "") => j<import("./types").AtsXray>(`${q("/api/v2/resume/xray")}&job_id=${encodeURIComponent(job_id)}`);
 
-/** "What Jia did": the session's activity log. */
+/** "What JIA did": the session's activity log. */
 export const getTrace = () => j<import("./types").Trace>(q("/api/v2/trace"));
 
-/** The skill check's profile summary: what Jia read from the brief (no AI call). */
+/** The skill check's profile summary: what JIA read from the brief (no AI call). */
 export const getBriefSummary = () => j<import("./types").BriefSummary>(q("/api/v2/brief/summary"));
-/** "Anything else Jia should know?": parsed like the typed experience, then the state comes back. */
+/** "Anything else JIA should know?": parsed like the typed experience, then the state comes back. */
 export const briefMore = (text: string) => j<JiaState>("/api/v2/brief/more", { json: { id: sid.get(), text } });
 /** The loaded sample student's CV page as an object URL (the image needs X-Passcode, so it's fetched, not linked). */
 export const sampleCvPage = async (page = 0) => URL.createObjectURL(await (await raw(`${q("/api/v2/sample/preview")}&page=${page}`)).blob());

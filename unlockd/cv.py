@@ -300,7 +300,7 @@ def xray_detail(path: Path, job_skills: set[str] | None = None) -> dict:
         kind, d = "docx", docx.Document(path)
         raw = [(p.text.strip(), [(0, len(p.text.strip()))]) for p in d.paragraphs if p.text.strip()]
         tables, images = len(d.tables), len(d.inline_shapes)
-        note = ("A Word file has no fixed layout, so Jia read its paragraphs in order, as an ATS would. Columns, text boxes "
+        note = ("A Word file has no fixed layout, so JIA read its paragraphs in order, as an ATS would. Columns, text boxes "
                 "and headers can't be measured in a Word file, and text inside tables was skipped, as many ATS do.")
     else:
         with pymupdf.open(path) as doc:
@@ -321,7 +321,7 @@ def xray_detail(path: Path, job_skills: set[str] | None = None) -> dict:
             ocr = read_text(path)[0].strip()[:1500]
         except Exception:  # noqa: BLE001  no Tesseract here: the ATS view (empty) is still right
             ocr = ""
-        note = ("Most ATS don't run text recognition (OCR) on pictures, so to them this CV is blank. Jia did run OCR to "
+        note = ("Most ATS don't run text recognition (OCR) on pictures, so to them this CV is blank. JIA did run OCR to "
                 "build your profile; what it recovered is shown for reference, and OCR can misread words.")
     lines, sections, contact = [], {n: None for n in SECTIONS}, {"email": None, "phone": None}
     for t, pieces in raw[:MAX_LINES]:

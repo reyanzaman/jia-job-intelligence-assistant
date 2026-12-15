@@ -1,6 +1,6 @@
 # Meet Jia, your internship agent
 
-**Jia** (Job Intelligence Assistant) is an AI career agent for students and job seekers. Give it your CV (PDF, Word or a phone photo) and what you're looking for, and it:
+**Jia** (Job Intelligence Assistant) is an AI career agent for every job seeker. Give it your CV (PDF, Word or a phone photo) and what you're looking for, and it:
 - reads your CV and lists the skills it found, with the evidence for each, so you can fix anything wrong
 - searches live job listings near you or anywhere (Google Jobs, Indeed, Adzuna, Remotive, Arbeitnow)
 - ranks the matches and shows your chance of getting each job now, and after preparing
@@ -10,7 +10,7 @@
 - runs mock interviews, with voice
 - prepares your applications. **You check and submit every one yourself.**
 
-**Get started:** [SETUP.md](SETUP.md). Install Python and Node.js, add two keys, then run one script.
+**Get started:** [SETUP.md](SETUP.md). Install Python and Node.js, add two keys, then double-click **Start Jia.cmd** (Windows).
 
 ## How it works
 
@@ -22,9 +22,9 @@
 6. **Projects:** project ideas with a full handbook, published to GitHub (repo and Pages).
 7. **CV:** an editor with 4 ATS-safe templates, PDF and Word output, and an ATS X-ray.
 8. **Interview:** a regular mock interview, or a competitive one against three AI rivals judged by a blind panel.
-9. **Apply:** cover letters and answers are ready to paste. On your own computer, Jia can also fill the application form, and it **stops for your approval** before submitting.
+9. **Apply:** a pack per job (tailored CV, cover letter, answers) ready to paste into the real listing. You submit; Jia tracks each application.
 
-**The AI writes the words; code computes the facts.** Listings come from the job APIs, and matching, scores, distances and chances are calculated in code. The model only writes text from those results, and never invents a job, a skill or a qualification. Listings older than 60 days are hidden. LinkedIn profiles are never scraped: you upload your own LinkedIn PDF.
+**The AI writes the words; code computes the facts.** Listings come from the job APIs, and matching, scores, distances and chances are calculated in code. The model only writes text from those results, and never invents a job, a skill or a qualification. Only listings a live search returned in the last day, and posted in the last 30 days, are shown. LinkedIn profiles are never scraped: you upload your own LinkedIn PDF.
 
 **Try it without your own CV:** "Use the sample student" on the first page loads a fictional student.
 

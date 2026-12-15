@@ -262,7 +262,7 @@ def all_jobs(seen_hours: float | None = SEEN_HOURS) -> list[dict]:
 
 
 # Sites that copy listings from elsewhere. Their pages redirect to an unrelated search page once the original is gone
-# (seen live: a Petronas internship on Expertini opened a page of other companies' jobs), so Jia never presents one
+# (seen live: a Petronas internship on Expertini opened a page of other companies' jobs), so JIA never presents one
 # of their links as "the listing".
 REPOSTER = re.compile(r"expertini|trabajo|jobleads|jooble|bebee|talent\.com|recruit\.net|whatjobs|careerjet|jora|jobrapido|"
                       r"jobsora|neuvoo|learn4good|grabjobs|hiringcafe|jobilize|jobted|ziprecruiter|simplyhired", re.I)

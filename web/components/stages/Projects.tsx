@@ -17,7 +17,7 @@ import { Switch } from "../ui/Switch";
 
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "jia-project";
 
-/** What a starter holds: the plan and empty files. Jia never writes the solution. */
+/** What a starter holds: the plan and empty files. JIA never writes the solution. */
 const TREE: [string, string][] = [
   ["README.md", "your brief, milestones to tick, “make it yours” ideas"],
   ["data/", "where to get the dataset or API"],
@@ -73,7 +73,7 @@ function StarterSheet({ p, open, onClose, onDone }: { p: Project; open: boolean;
               <span id="tok-note" className="hint"><Icon name="lock" size={12} /> Used once for this request. Never stored.</span>
             </div>
             <div className="field"><label htmlFor="repo">Repository name</label><input id="repo" className="input" value={repo} onChange={(e) => setRepo(slug(e.target.value))} required /></div>
-            <Switch checked={priv} onChange={setPriv} label="Private repository" hint="Make it public when you want Jia to check it" />
+            <Switch checked={priv} onChange={setPriv} label="Private repository" hint="Make it public when you want JIA to check it" />
             {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
             <div className="row">{busy === "repo" ? <Working label={label} /> : <><Button type="submit" disabled={!token || !!busy}><Icon name="github" />{err ? "Try again" : "Create starter repo"}</Button><Button variant="ghost" onClick={close}>Cancel</Button></>}</div>
           </form>
@@ -101,7 +101,7 @@ function DoneSheet({ p, open, onClose }: { p: Project; open: boolean; onClose: (
     <Sheet open={open} onClose={onClose} title="Check my repo">
       {notReady.has("/api/v2/projects/done") ? <ComingOnline what="Repo review" /> : (
         <form className="stack" onSubmit={submit}>
-          <p className="small">Jia reads your public repo, looks for {p.skills.join(", ")}, and rescores your jobs.</p>
+          <p className="small">JIA reads your public repo, looks for {p.skills.join(", ")}, and rescores your jobs.</p>
           <div className="field"><label htmlFor="rurl">Repository URL</label><input id="rurl" className="input" type="url" placeholder="https://github.com/you/project" value={url} onChange={(e) => setUrl(e.target.value)} required /></div>
           {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
           <div className="row">{busy ? <Working label={label} /> : <><Button type="submit" variant="primary" disabled={!/^https?:\/\/github\.com\//.test(url.trim())}>{err ? "Try again" : "Review it"}</Button><Button variant="ghost" onClick={onClose}>Cancel</Button></>}</div>
@@ -227,7 +227,7 @@ function Pending() {
   return (
     <div className="hb-pending" role="status">
       <span className="skel" /><span className="skel" /><span className="skel short" />
-      <p className="small">Jia is still writing this section. It will appear here in a moment.</p>
+      <p className="small">JIA is still writing this section. It will appear here in a moment.</p>
     </div>
   );
 }
@@ -257,10 +257,10 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
     case "steps": {
       const last = p.steps[p.steps.length - 1];
       return (<>
-        <div className="hb-time" role="img" aria-label={`About ${h.hours} hours in total across ${h.milestones.length} milestones (Jia's estimate)`}>
+        <div className="hb-time" role="img" aria-label={`About ${h.hours} hours in total across ${h.milestones.length} milestones (JIA's estimate)`}>
           {h.milestones.map((m, i) => <i key={i} style={{ flexGrow: m.hours }}><span>{i + 1}</span></i>)}
         </div>
-        <p className="tiny">About {h.hours} hours in total, Jia&apos;s estimate. Go at your own pace.</p>
+        <p className="tiny">About {h.hours} hours in total, JIA&apos;s estimate. Go at your own pace.</p>
         <ol className="hb-ms">
           {h.milestones.map((m, i) => (
             <li key={m.title + i}>
@@ -407,7 +407,7 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
             {drafting && <Working label="Writing the milestones and the rest…" />}
           </motion.div>) : writing ? (
             <div className="pj-plan" aria-busy>
-              <Working label="Jia is writing your project handbook…" />
+              <Working label="JIA is writing your project handbook…" />
               <span className="skel pj-skel" /><span className="skel pj-skel" /><span className="skel pj-skel short" />
             </div>
           ) : (
@@ -448,7 +448,7 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
 
 export function Projects() {
   const { state, go, act } = useJia();
-  // Ask the server to write missing handbooks (in the background; the store polls while busy). Asks again once Jia is
+  // Ask the server to write missing handbooks (in the background; the store polls while busy). Asks again once JIA is
   // free, so a handbook skipped while another job ran never waits forever; a failed one shows its own retry instead.
   const missing = !!state?.projects.some((p) => (!p.handbook || !p.steps.length) && !p.error && !p.writing);
   const busy = !!state?.busy;

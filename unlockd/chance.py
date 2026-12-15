@@ -55,7 +55,7 @@ def requirements(job: dict) -> dict:
 
 
 # How strongly a piece of evidence shows a skill (0..1). Only real, checkable use gets near a job's bar.
-EVIDENCE = [(("jia course checkpoint",), 0.82, "Passed a Jia checkpoint quiz"),
+EVIDENCE = [(("jia course checkpoint",), 0.82, "Passed a JIA checkpoint quiz"),
             (("published project", "github repo", "jia course + published"), 0.72, "Public GitHub project"),
             (("experience:", "project:", "portfolio"), 0.6, "Used in a role or project")]
 
@@ -225,7 +225,7 @@ def chance(user: dict, job: dict, req: dict | None = None) -> dict:
 
 
 def prepared(user: dict, job: dict, req: dict | None = None) -> dict:
-    """The same job after Jia's preparation: gap skills learned and proven by a published project,
+    """The same job after JIA's preparation: gap skills learned and proven by a published project,
     a tailored CV (ATS 90+), a checked cover letter and a practised interview."""
     req = req or requirements(job)
     skills = dict(user["skills"])
@@ -233,7 +233,7 @@ def prepared(user: dict, job: dict, req: dict | None = None) -> dict:
     imp = req["importance"]
     gaps = sorted((s for s in imp if s not in skills), key=lambda s: -imp[s] if isinstance(imp, dict) else 0)
     for s in gaps[:3]:
-        skills[s] = "Jia course + published project"
+        skills[s] = "JIA course + published project"
     after = {**user, "skills": skills, "ats": max(user.get("ats", 60), 92), "letter": True,
              "interview": max(user.get("interview") or 0, 75)}
     return chance(after, job, req)
@@ -265,7 +265,7 @@ def decide(user: dict, job: dict) -> dict:
         nxt = "Practise the interview and tailor your CV to this listing."
     gain = prep["chance"] - now["chance"]
     return {"now": now, "prepared": prep, "gain": gain,
-            # Jia's recommendation. Applying through Jia already tailors the CV and letter, so "prepare first" only pays
+            # JIA's recommendation. Applying through JIA already tailors the CV and letter, so "prepare first" only pays
             # when a critical/high skill is missing and the student isn't already competitive (25%+ now).
             "verdict": "prepare" if (gain >= 5 and not over and now["chance"] < 25
                                      and any(req["importance"][s] >= 2 for s in gaps)) else "apply",
@@ -275,6 +275,6 @@ def decide(user: dict, job: dict) -> dict:
 
 
 def prep_days(gaps: int) -> int:
-    """Jia's ESTIMATE (no study measures this for students): about a week of evenings to learn and prove one skill with a
+    """JIA's ESTIMATE (no study measures this for students): about a week of evenings to learn and prove one skill with a
     small project, for the up-to-3 gaps prepared() assumes; with no gaps, 3 days to tailor the CV and practise."""
     return 3 if not gaps else 7 * min(3, gaps)

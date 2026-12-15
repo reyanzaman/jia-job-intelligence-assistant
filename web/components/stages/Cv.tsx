@@ -83,9 +83,9 @@ function validate(cv: Resume): Errors {
 
 function why(e: unknown): string {
   if (e instanceof SessionExpiredError) return "Your session expired. Reload the page to start a fresh one.";
-  if (e instanceof NotReadyError) return "That part of Jia isn't switched on yet.";
+  if (e instanceof NotReadyError) return "That part of JIA isn't switched on yet.";
   if (e instanceof ApiError) return e.message;
-  if (e instanceof TypeError) return "Jia's server didn't answer. Check your connection and try again.";
+  if (e instanceof TypeError) return "JIA's server didn't answer. Check your connection and try again.";
   return e instanceof Error && e.message ? e.message : "Something went wrong.";
 }
 
@@ -391,7 +391,7 @@ export function CvBuilder() {
       const r = await api.resume();
       api.state().then((st) => { if (alive.current) setState(st); }).catch(() => {}); // the CV now exists, so the state carries its cv_check
       const draft = readDraft();
-      if (draft && JSON.stringify(clean(draft)) !== JSON.stringify(clean(r))) { setCv(draft); dirty.current = true; edits.current++; setNote("Jia restored edits that hadn't been saved yet."); }
+      if (draft && JSON.stringify(clean(draft)) !== JSON.stringify(clean(r))) { setCv(draft); dirty.current = true; edits.current++; setNote("JIA restored edits that hadn't been saved yet."); }
       else { writeDraft(null); setCv(r); }
       setMissing(false); setVer((v) => v + 1);
     } catch (e) {
@@ -485,7 +485,7 @@ export function CvBuilder() {
     if (!tailorJob || busy) return;
     setBusy("tailor"); setProblem(null); setNote("");
     try {
-      if (!(await saveNow())) throw new Error("Your latest edits couldn't be saved, so Jia didn't tailor yet. Try saving again first.");
+      if (!(await saveNow())) throw new Error("Your latest edits couldn't be saved, so JIA didn't tailor yet. Try saving again first.");
       const before = (await api.state()).steps.length;
       await api.tailor(tailorJob);
       const t0 = Date.now();
@@ -557,7 +557,7 @@ export function CvBuilder() {
   return (
     <div className="stack-lg">
       <StageHead eyebrow="Step 7 · CV" title="Your CV, made to be read"
-        lead="Edit on the left, see the real PDF on the right. Jia never adds a skill you can't back up."
+        lead="Edit on the left, see the real PDF on the right. JIA never adds a skill you can't back up."
         art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><PaperPreview template={meta.template} accent={meta.accent} width={110} /></div>} />
       <div className="cv-grid">
         <div className="stack">
