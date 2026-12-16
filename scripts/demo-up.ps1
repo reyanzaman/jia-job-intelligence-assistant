@@ -1,6 +1,6 @@
-# Share Jia online: run everything on this laptop and publish it through ngrok's free fixed address
-# (the same link on every restart). One-time setup: ngrok config add-authtoken <your token>.
-# To run Jia just for yourself, double-click "Start Jia.cmd" instead.
+# Run JIA on this laptop and publish it at ngrok's free fixed address (the same link every time). "Start Jia.cmd"
+# runs this. Without ngrok installed, it runs JIA on this computer only (scripts\start.ps1, which also does the
+# first-run setup). One-time ngrok setup: ngrok config add-authtoken <your token>.
 #   powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1          (Ctrl+C to stop everything)
 #   -Dev     run the web app in dev mode instead of a production build
 # While it runs, a watchdog checks the API, the web app and the tunnel every 30 s and restarts any that stopped
@@ -11,14 +11,19 @@ $Root = Split-Path $PSScriptRoot -Parent
 $Logs = Join-Path $Root "data\logs"
 New-Item -ItemType Directory -Force $Logs | Out-Null
 
+$Ngrok = (Get-Command ngrok.exe -ErrorAction SilentlyContinue).Source
+if (-not $Ngrok) { $Ngrok = Join-Path $env:USERPROFILE ".ngrok\ngrok.exe" }
+$ready = (Test-Path $Ngrok) -and (Test-Path (Join-Path $Root ".env")) -and (Test-Path (Join-Path $Root ".venv")) -and (Test-Path (Join-Path $Root "web\node_modules"))
+if (-not $ready) {
+    Write-Host "No ngrok (or first run): starting JIA on this computer only. For a public link, install ngrok: https://ngrok.com/download" -ForegroundColor Yellow
+    & (Join-Path $PSScriptRoot "start.ps1"); exit $LASTEXITCODE
+}
+
 # Load .env into this process only (values are never printed).
 Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$' } | ForEach-Object {
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
 if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env before sharing, so strangers can't use your API keys." }
 
-$Ngrok = (Get-Command ngrok.exe -ErrorAction SilentlyContinue).Source
-if (-not $Ngrok) { $Ngrok = Join-Path $env:USERPROFILE ".ngrok\ngrok.exe" }
-if (-not (Test-Path $Ngrok)) { throw "ngrok.exe not found. Get it from https://ngrok.com/download" }
 
 # ngrok gives every free account one fixed dev domain and uses it by default; NGROK_DOMAIN in .env pins it explicitly.
 function Start-Tunnel {
@@ -84,10 +89,11 @@ try {
     Start-Api
     Start-Web
     $link = Restart-Tunnel
-    Write-Log "Jia is live at $link"
+    Write-Log "JIA is live at $link"
     $link | Set-Content (Join-Path $Logs "public-url.txt")
     Write-Host "  Passcode:  the DEMO_PASSCODE in .env"
-    Write-Host "  Keep the laptop on power + Wi-Fi. Ctrl+C stops everything."
+    Write-Host "  Keep this window open and the laptop on power + Wi-Fi. Ctrl+C stops everything." -ForegroundColor Green
+    Start-Process $link
 
     # Watchdog: local checks every 30 s (they don't count against ngrok's free request limit). Two misses in a row
     # trigger a restart, so one slow answer during a busy AI call doesn't.

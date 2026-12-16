@@ -42,7 +42,7 @@
 
 ## Share it online
 
-**From your computer, with a fixed link (free):** sign up at https://ngrok.com, set your token once (`ngrok config add-authtoken <token>`), then run:
+**From your computer, with a fixed link (free):** sign up at https://ngrok.com, set your token once (`ngrok config add-authtoken <token>`), then double-click **Start Jia.cmd**, or run:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1
 ```

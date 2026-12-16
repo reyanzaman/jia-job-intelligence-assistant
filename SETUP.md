@@ -30,7 +30,7 @@ Save the file. Never share it or put it on GitHub.
 
 ## 4. Start Jia
 
-**Windows:** double-click **Start Jia.cmd** in the project folder. Or, in PowerShell:
+**Windows:** double-click **Start Jia.cmd** in the project folder. If ngrok is installed (see "Share it online" in README.md), it also publishes JIA at your fixed public link. Or, in PowerShell:
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
