@@ -3,9 +3,11 @@
 # first-run setup). One-time ngrok setup: ngrok config add-authtoken <your token>.
 #   powershell -ExecutionPolicy Bypass -File scripts\demo-up.ps1          (Ctrl+C to stop everything)
 #   -Dev     run the web app in dev mode instead of a production build
+#   -Background  run hidden, so closing the window doesn't take the link down ("Start Jia.cmd" uses this;
+#                "Stop Jia.cmd" stops it)
 # While it runs, a watchdog checks the API, the web app and the tunnel every 30 s and restarts any that stopped
 # (data\logs\watchdog.log). The link stays the same because ngrok always uses the account's fixed domain.
-param([switch]$Dev)
+param([switch]$Dev, [switch]$Background)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
 $Logs = Join-Path $Root "data\logs"
@@ -23,6 +25,25 @@ if (-not $ready) {
 Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$' } | ForEach-Object {
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
 if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env before sharing, so strangers can't use your API keys." }
+
+if ($Background) {
+    $url = Join-Path $Logs "public-url.txt"
+    $running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'demo-up\.ps1' -and $_.CommandLine -notmatch '-Background' }
+    if ($running) { Write-Host "JIA is already running at $(Get-Content $url)" -ForegroundColor Green; Start-Process (Get-Content $url); exit 0 }
+    $t0 = Get-Date
+    Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" -WindowStyle Hidden
+    Write-Host "Starting JIA in the background (up to a minute)..."
+    for ($i = 0; $i -lt 180; $i++) {
+        Start-Sleep 1
+        if ((Test-Path $url) -and (Get-Item $url).LastWriteTime -gt $t0) {
+            Write-Host "`n  JIA is live at $(Get-Content $url)" -ForegroundColor Green
+            Write-Host "  It keeps running after you close this window. Double-click 'Stop Jia.cmd' to stop it."
+            Write-Host "  Keep the laptop on, plugged in and online. Log: data\logs\watchdog.log"
+            exit 0
+        }
+    }
+    throw "JIA did not come up within 3 minutes; see data\logs\watchdog.log and data\logs\api.err.log"
+}
 
 
 # ngrok gives every free account one fixed dev domain and uses it by default; NGROK_DOMAIN in .env pins it explicitly.
