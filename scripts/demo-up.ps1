@@ -5,9 +5,10 @@
 #   -Dev     run the web app in dev mode instead of a production build
 #   -Background  run hidden, so closing the window doesn't take the link down ("Start Jia.cmd" uses this;
 #                "Stop Jia.cmd" stops it)
+#   -KeepAlive   for the scheduled task "JIA keep-alive": start JIA hidden if it isn't running, silently, no browser
 # While it runs, a watchdog checks the API, the web app and the tunnel every 30 s and restarts any that stopped
 # (data\logs\watchdog.log). The link stays the same because ngrok always uses the account's fixed domain.
-param([switch]$Dev, [switch]$Background)
+param([switch]$Dev, [switch]$Background, [switch]$KeepAlive, [switch]$NoBrowser)
 $ErrorActionPreference = "Stop"
 $Root = Split-Path $PSScriptRoot -Parent
 $Logs = Join-Path $Root "data\logs"
@@ -26,9 +27,22 @@ Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
 if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env before sharing, so strangers can't use your API keys." }
 
-if ($Background) {
+if ($Background -or $KeepAlive) {
     $url = Join-Path $Logs "public-url.txt"
-    $running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'demo-up\.ps1' -and $_.CommandLine -notmatch '-Background' }
+    # The watchdog touches this file every 30 s. A file check works across sessions (the keep-alive task runs JIA in
+    # a session the desktop can't see into), unlike looking for the process.
+    $hb = Join-Path $Logs "heartbeat"
+    $running = (Test-Path $hb) -and ((Get-Date) - (Get-Item $hb).LastWriteTime).TotalSeconds -lt 120
+    $stop = Join-Path $Logs "stop"   # left by "Stop Jia.cmd": the keep-alive task leaves JIA off until it is started again
+    if ($KeepAlive -and (Test-Path $stop)) { exit 0 }
+    Remove-Item $stop -ErrorAction SilentlyContinue
+    if ($KeepAlive) {
+        if (-not $running) {
+            Add-Content (Join-Path $Logs "watchdog.log") "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  keep-alive task: JIA was not running; starting it"
+            Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`" -NoBrowser" -WindowStyle Hidden
+        }
+        exit 0
+    }
     if ($running) { Write-Host "JIA is already running at $(Get-Content $url)" -ForegroundColor Green; Start-Process (Get-Content $url); exit 0 }
     $t0 = Get-Date
     Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`"" -WindowStyle Hidden
@@ -96,7 +110,11 @@ function Restart-Tunnel {
     Start-Tunnel
 }
 
+$Heartbeat = Join-Path $Logs "heartbeat"
+$StopFlag = Join-Path $Logs "stop"   # "Stop Jia.cmd" creates it; a file works across sessions, a process kill doesn't
+Remove-Item $StopFlag -ErrorAction SilentlyContinue
 try {
+    Set-Content $Heartbeat (Get-Date -Format s)   # claims the slot at once, so a second start in the next minute backs off
     $env:JIA_PUBLIC = "1"   # the API refuses to start in public mode without a passcode
     $web = Join-Path $Root "web"
     # Rebuild when there is no build yet or any source file is newer than it, so the judges never see stale code.
@@ -114,13 +132,15 @@ try {
     $link | Set-Content (Join-Path $Logs "public-url.txt")
     Write-Host "  Passcode:  the DEMO_PASSCODE in .env"
     Write-Host "  Keep this window open and the laptop on power + Wi-Fi. Ctrl+C stops everything." -ForegroundColor Green
-    Start-Process $link
+    if (-not $NoBrowser) { Start-Process $link }
 
     # Watchdog: local checks every 30 s (they don't count against ngrok's free request limit). Two misses in a row
     # trigger a restart, so one slow answer during a busy AI call doesn't.
     $miss = @{ api = 0; web = 0; tunnel = 0 }
     while ($true) {
-        Start-Sleep 30
+        Set-Content $Heartbeat (Get-Date -Format s)
+        for ($i = 0; $i -lt 6 -and -not (Test-Path $StopFlag); $i++) { Start-Sleep 5 }
+        if (Test-Path $StopFlag) { Write-Log "Stop requested; shutting JIA down"; break }
         $miss.api = if (Test-Up "http://localhost:8000/healthz") { 0 } else { $miss.api + 1 }
         $miss.web = if (Test-Up "http://localhost:3000") { 0 } else { $miss.web + 1 }
         $miss.tunnel = if (Test-Up "http://127.0.0.1:4040/api/tunnels") { 0 } else { $miss.tunnel + 1 }
@@ -135,6 +155,7 @@ try {
     }
 }
 finally {
+    Remove-Item $Heartbeat -ErrorAction SilentlyContinue
     Stop-Port 8000; Stop-Port 3000
     Get-Process ngrok -ErrorAction SilentlyContinue | Stop-Process -Force
     [Win32.Power]::SetThreadExecutionState([uint32]2147483648) | Out-Null
