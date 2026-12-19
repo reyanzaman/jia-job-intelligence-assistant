@@ -388,7 +388,7 @@ def warm(S: dict, job_ids: list[str]) -> None:
     """Write the sample student's courses for their prepare jobs ahead of time (in the background, cached on disk), so
     the classroom a judge opens is ready; it still arrives at a writing pace (_replay)."""
     def run():
-        for j in job_ids[:2]:
+        for j in job_ids[:1]:  # the first prepare job only: the one the classroom opens on
             try:
                 skills, _ = topics(S, j)
                 if skills:

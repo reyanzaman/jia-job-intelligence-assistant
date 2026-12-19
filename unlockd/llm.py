@@ -42,7 +42,9 @@ TIMEOUT = float(os.getenv("LLM_TIMEOUT", "60"))
 # Optional fast fallback: if the main model is overloaded (503) or slow, the call is retried on this one at once.
 FALLBACK = (os.getenv("LLM_FALLBACK_MODEL") or ("gemini-3.5-flash-lite" if PROVIDER == "gemini" else "")).strip()
 FALLBACK_AFTER = float(os.getenv("LLM_FALLBACK_AFTER", "20"))  # seconds the main model gets when a fallback exists
-REASONING = (os.getenv("LLM_REASONING") or "").strip()      # e.g. low: less thinking, faster replies
+# low by default on OpenAI: measured 20 Dec 2026 on a course module, 37% fewer tokens and 15 s instead of 23 s, same usable
+# output (code checks the facts). Set LLM_REASONING=medium to think more.
+REASONING = (os.getenv("LLM_REASONING") or ("low" if PROVIDER == "openai" else "")).strip()
 _model_cool: dict[str, float] = {}  # model -> time it may be tried again
 
 # Main key plus optional backup: when one hits its quota (free tier), calls move to the other one.
@@ -120,7 +122,9 @@ def chat(messages: list[dict], session: str = "-", tools: list | None = None, as
         model = next((m for m in chain if _model_cool.get(m, 0) <= time.time()), chain[-1])
         last = model == chain[-1]
         try:
-            c = client(i) if last else client(i).with_options(timeout=FALLBACK_AFTER, max_retries=0)
+            # A long JSON answer (a course module, a CV) takes 15-40 s: cutting it off at FALLBACK_AFTER would pay for it
+            # twice (the provider still bills the abandoned call, which isn't counted here), so those get the full timeout.
+            c = client(i) if last else client(i).with_options(timeout=TIMEOUT if as_json else FALLBACK_AFTER, max_retries=0)
             r = c.chat.completions.create(model=model, **kw)
             break
         except (InternalServerError, APITimeoutError, APIConnectionError, NotFoundError):
