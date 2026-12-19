@@ -161,3 +161,30 @@ hits = [str(f.relative_to(root)) for d in ("unlockd", "web") for f in (root / d)
         and re.search(r"openmaic|:3100\b|\b3100\b", f.read_text(encoding="utf-8", errors="ignore"), re.I)]
 assert not hits, hits
 print("test_course: no OpenMAIC left")
+
+# --- whiteboard slides, worked examples, flashcards, and the sample student's cached course
+b = classroom.clean_slide({"kind": "board", "title": "Pipeline", "notes": "n", "layout": "flow", "hi": 9,
+                           "items": [{"shape": "table", "label": "Raw data", "note": "dup row!"}, {"shape": "rm -rf", "label": "Clean"}]})
+assert b["items"][1]["shape"] == "bulb" and b["hi"] == 0, b  # unknown picture and bad index fall back
+assert classroom.clean_slide({"kind": "board", "title": "t", "notes": "n", "layout": "parts", "items": b["items"]}) is None  # parts needs a centre
+s = classroom.clean_slide({"kind": "solve", "title": "t", "notes": "n", "problem": "Find the default rate", "answer": "Feb is high",
+                           "steps": [{"h": "Divide", "show": {"type": "calc", "top": "6 defaults", "bottom": "72 loans", "result": "9.9%"}},
+                                     {"h": "Compare", "show": {"type": "bars", "items": [{"label": "Jan", "value": 4.1}, {"label": "Feb", "value": True}]}}]})
+assert s["steps"][0]["show"]["result"] == "8.3%", s  # code works the arithmetic out, never the model
+assert "show" not in s["steps"][1], s  # one bar left (a bool is not a number): no chart
+assert classroom.clean_cards([{"front": "Q?", "back": "A"}, {"front": "", "back": "x"}, "junk"]) == [{"front": "Q?", "back": "A"}]
+
+calls, got = [], []
+classroom.CACHE = Path(tempfile.mkdtemp())
+classroom.llm.chat = lambda *a, **k: calls.append(1) or {"modules": [{"title": "T", "slides": [
+    {"kind": "intro", "title": "a", "notes": "n", "lead": "x"}, {"kind": "tip", "title": "b", "notes": "n", "quote": "q"}],
+    "quiz": [{"q": "q1", "options": ["a", "b", "c"], "answer": 0}, {"q": "q2", "options": ["a", "b", "c"], "answer": 1}]}]}
+SS = {"id": "t", "v2": {}}
+classroom.build_modules(SS, "job-x", ["sql"], cached=True)
+assert len(calls) == 1
+classroom.build_modules(SS, "job-x", ["sql"], cached=False)  # anyone but the sample student: written fresh
+assert len(calls) == 2
+classroom.time.sleep = lambda s: got.append(s)  # the replay's pacing, without waiting
+classroom.build_modules(SS, "job-x", ["sql"], on_module=lambda i, m: got.append(m["key"]), cached=True)
+assert len(calls) == 2 and "sql" in got and sum(x for x in got if isinstance(x, float)) >= 4, got  # cached, but paced like writing
+print("test_course: whiteboard, worked example, flashcard and sample-cache checks passed")

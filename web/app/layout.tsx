@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Kalam } from "next/font/google";
 import "@copilotkit/react-core/v2/styles.css";
 import "./globals.css";
 import "./styles/controls.css";
@@ -19,11 +20,14 @@ export const viewport: Viewport = {
   themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f2f2f7" }, { media: "(prefers-color-scheme: dark)", color: "#0d0d12" }],
 };
 
+// the whiteboard's handwritten notes only (the classroom); everything else keeps the system font
+const hand = Kalam({ weight: ["400", "700"], subsets: ["latin"], variable: "--font-hand", display: "swap" });
+
 const THEME_BOOT = `try{var t=localStorage.getItem("jia-theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme="light"}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={hand.variable} suppressHydrationWarning>
       <head>
         {/* Set the theme before first paint: the saved choice, else the system setting. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />

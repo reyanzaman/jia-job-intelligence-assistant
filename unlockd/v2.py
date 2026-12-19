@@ -407,6 +407,8 @@ def brief(id: str = Form(...), prefs: str = Form("{}"), github: str = Form(""), 
         if f and f.filename:
             digest = hashlib.sha1(f.file.read()).hexdigest()
             f.file.seek(0)
+            if kind == "CV":  # the fictional sample student's own CV: its classroom may come from the cache (classroom.build_modules)
+                v["sample"] = bool(S.get("sample_pdf")) and digest == hashlib.sha1(S["sample_pdf"]).hexdigest()
             if seen.get(kind) == digest:
                 continue
             seen[kind] = digest
@@ -715,6 +717,9 @@ def plan(b: Plan, x_passcode: str | None = Header(None)):
         note(S, "plan", "Jobs still waiting", f"{len(v['queue'])} picked job{'s' if len(v['queue']) != 1 else ''} not analysed yet: "
              f"JIA will offer the next {min(BATCH, len(v['queue']))}", time.time())
     v["stage"] = "prepare" if prep else "cv"
+    if prep and v.get("sample"):
+        from .classroom import warm
+        warm(S, prep)
     return state(S)
 
 

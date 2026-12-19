@@ -83,16 +83,22 @@ export interface Slide { skill: string; title: string; bullets: string[]; narrat
 
 /** One slide of JIA's own course. Which fields are set depends on `kind`. */
 export interface CourseSlide {
-  kind: "intro" | "points" | "flow" | "compare" | "code" | "tip"; title: string; notes: string;
-  lead?: string; points?: (string | { h: string; d: string })[]; steps?: { h: string; d: string }[];
+  kind: "intro" | "points" | "flow" | "compare" | "code" | "tip" | "board" | "solve"; title: string; notes: string;
+  /** board: a labelled whiteboard drawing (things in order, or the parts of one thing); solve: a worked example. */
+  layout?: "flow" | "parts"; items?: BoardItem[]; center?: { shape: string; label: string }; hi?: number;
+  problem?: string; answer?: string;
+  lead?: string; points?: (string | { h: string; d: string })[]; steps?: { h: string; d?: string; note?: string; show?: StepShow }[];
   left?: { label: string; items: string[] }; right?: { label: string; items: string[] };
   lang?: string; code?: string; focus?: number[]; caption?: string; quote?: string;
 }
+export interface BoardItem { shape: string; label: string; note: string }
+export type StepShow = { type: "bars"; items: { label: string; value: number }[]; unit: string; hi: number | null }
+  | { type: "calc"; top: string; bottom: string; result: string } | { type: "chips"; items: string[] };
 export interface CourseModule {
   key: string; skill: string; title: string; goal: string; icon: string;
   slides: CourseSlide[]; quiz: { q: string; options: string[] }[];
   /** For the module report: what the student can now do, where the job uses it, interview questions it prepares. */
-  level?: CourseLevel; takeaways?: string[]; use_it?: string; asks?: string[];
+  level?: CourseLevel; takeaways?: string[]; use_it?: string; asks?: string[]; cards?: { front: string; back: string }[];
   /** Interactive moments: a classmate's question after slide `after` (at most 2), and a practice lab before the checkpoint. */
   chat?: ClassChat[]; lab?: PracticeLab | null;
 }

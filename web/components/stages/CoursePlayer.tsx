@@ -4,8 +4,8 @@ import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, typ
 import { api, asState } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { useJia } from "@/lib/store";
-import type { Classmate, CourseDebate, CourseModule, CourseSlide, ModuleResult, Person, PracticeLab } from "@/lib/types";
-import { speak, stopSpeaking } from "@/lib/voice";
+import type { BoardItem, Classmate, CourseDebate, CourseModule, CourseSlide, ModuleResult, Person, PracticeLab, StepShow } from "@/lib/types";
+import { listen, speak, speechSupported, stopSpeaking } from "@/lib/voice";
 import { castName, type CastNames } from "../graphics/Classroom";
 import { FitRing } from "../graphics/FitRing";
 import { Button } from "../ui/Button";
@@ -51,6 +51,142 @@ function highlight(line: string, lang: string): ReactNode[] {
   }
   if (last < line.length) out.push(line.slice(last));
   return out;
+}
+
+/* ------------------------------------------------------------------ whiteboard drawings (the model names the parts, code draws them) */
+/** A hand-drawn arrow that draws itself in. */
+function Scribble({ delay, reduce, vertical }: { delay: number; reduce: boolean; vertical?: boolean }) {
+  return (
+    <svg className={`wb-arrow${vertical ? " v" : ""}`} viewBox="0 0 56 24" aria-hidden>
+      <motion.path d="M3 14 C 18 4, 34 4, 50 12 M42 5 l9 7 -10 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
+        initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6, delay }} />
+    </svg>
+  );
+}
+
+/** One drawn thing: its label, the picture, and a handwritten note that writes itself in. */
+function Thing({ it, hi, delay, reduce, big }: { it: BoardItem; hi?: boolean; delay: number; reduce: boolean; big?: boolean }) {
+  return (
+    <motion.figure className={`wb-thing${hi ? " hi" : ""}${big ? " big" : ""}`} initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...spring, delay }}>
+      <figcaption className="wb-label">{it.label}</figcaption>
+      <span className="wb-pic" aria-hidden><Icon name={it.shape} size={big ? 52 : 36} /></span>
+      {it.note && (
+        <motion.span className="wb-note" initial={reduce ? false : { clipPath: "inset(0 100% 0 0)" }} animate={{ clipPath: "inset(0 0% 0 0)" }}
+          transition={{ duration: 0.7, delay: delay + 0.35, ease: "easeOut" }}>{it.note}</motion.span>
+      )}
+    </motion.figure>
+  );
+}
+
+function Board({ s, reduce }: { s: CourseSlide; reduce: boolean }) {
+  const items = s.items ?? [];
+  const d = (i: number) => (reduce ? 0 : 0.25 + i * 0.55);
+  if (s.layout === "parts" && s.center) {
+    const half = Math.ceil(items.length / 2);
+    const side = (xs: BoardItem[], from: number, right: boolean) => (
+      <div className="wb-side">{xs.map((it, k) => (
+        <div key={k} className={`wb-callout${right ? " r" : ""}`}>
+          <Thing it={it} hi={s.hi === from + k} delay={d(from + k + 1)} reduce={reduce} />
+          <motion.i className="wb-line" aria-hidden initial={reduce ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.4, delay: d(from + k + 1) + 0.2 }} />
+        </div>
+      ))}</div>
+    );
+    return (
+      <div className="wb wb-parts" role="img" aria-label={`${s.center.label}: ${items.map((x) => x.label + (x.note ? ` (${x.note})` : "")).join(", ")}`}>
+        {side(items.slice(0, half), 0, false)}
+        <Thing it={{ ...s.center, note: "" }} delay={d(0)} reduce={reduce} big />
+        {side(items.slice(half), half, true)}
+      </div>
+    );
+  }
+  return (
+    <ol className="wb wb-flow" aria-label="Steps in order">
+      {items.map((it, i) => (
+        <Fragment key={i}>
+          {i > 0 && <li className="wb-gap" aria-hidden><Scribble delay={d(i) - 0.2} reduce={reduce} /></li>}
+          <li><Thing it={it} hi={s.hi === i} delay={d(i)} reduce={reduce} /></li>
+        </Fragment>
+      ))}
+    </ol>
+  );
+}
+
+/** A worked step's picture: bars drawn to scale, a fraction worked out (by the server), or labelled chips. */
+function Show({ x, reduce }: { x: StepShow; reduce: boolean }) {
+  if (x.type === "bars") {
+    const max = Math.max(...x.items.map((b) => b.value)) || 1;
+    const unit = /^[a-z]{2,}/i.test(x.unit) ? ` ${x.unit}` : x.unit; // "184 tickets", "92%"
+    const fmt = (v: number) => `${Number.isInteger(v) ? v : v.toFixed(1)}${unit}`;
+    return (
+      <div className="sv-bars" role="img" aria-label={x.items.map((b) => `${b.label} ${fmt(b.value)}`).join(", ")}>
+        {x.items.map((b, i) => (
+          <Fragment key={i}>
+            <span className={`sv-bl${x.hi === i ? " hi" : ""}`}>{b.label}</span>
+            <span className="sv-track"><motion.i className={x.hi === i ? "hi" : ""} style={{ width: `${Math.max(4, (b.value / max) * 100)}%` }}
+              initial={reduce ? false : { scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ duration: 0.6, delay: 0.1 * i }} /></span>
+            <span className={`sv-bv num${x.hi === i ? " hi" : ""}`}>{fmt(b.value)}</span>
+          </Fragment>
+        ))}
+      </div>
+    );
+  }
+  if (x.type === "calc") return (
+    <div className="sv-calc" role="img" aria-label={`${x.top} divided by ${x.bottom} equals ${x.result}`}>
+      <span className="sv-frac"><span>{x.top}</span><span>{x.bottom}</span></span><span aria-hidden>=</span><b className="sv-res num">{x.result}</b>
+    </div>
+  );
+  return <ul className="sv-chips">{x.items.map((c, i) => <li key={i}>{c}</li>)}</ul>;
+}
+
+/** A worked example, solved one step at a time (all at once with reduced motion). */
+function Solve({ s, reduce }: { s: CourseSlide; reduce: boolean }) {
+  const steps = s.steps ?? [];
+  const [n, setN] = useState(reduce ? steps.length + 1 : 1);
+  const end = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (n > 1) end.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" }); }, [n, reduce]);
+  useEffect(() => {
+    if (n > steps.length) return;
+    const t = setTimeout(() => setN((k) => k + 1), 2600);
+    return () => clearTimeout(t);
+  }, [n, steps.length]);
+  return (
+    <div className="sv">
+      <div className="sv-problem"><span className="cs-kicker"><Icon name="clipboard" size={16} />The task</span><p>{s.problem}</p></div>
+      <ol className="sv-steps" aria-live="polite">
+        {steps.slice(0, n).map((p, i) => (
+          <motion.li key={i} initial={reduce ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
+            <span className="cs-num" aria-hidden>{i + 1}</span>
+            <div className="sv-body">
+              <b>{p.h}<span className="sv-of">Step {i + 1} of {steps.length}</span></b>
+              {p.show && <Show x={p.show} reduce={reduce} />}
+              {p.note && <span className="wb-note">{p.note}</span>}
+            </div>
+          </motion.li>
+        ))}
+      </ol>
+      {n > steps.length && s.answer && (
+        <motion.p className="sv-answer" initial={reduce ? false : { opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={spring}>
+          <Icon name="bulb" size={20} /><span><b>Answer</b>{s.answer}</span>
+        </motion.p>
+      )}
+      {n <= steps.length && <Button size="sm" className="sv-skip" onClick={() => setN(steps.length + 1)}>Show all steps</Button>}
+      <span ref={end} aria-hidden />
+    </div>
+  );
+}
+
+/** A review card: the question, turned over to show the answer. */
+function Flashcard({ c }: { c: { front: string; back: string } }) {
+  const [flip, setFlip] = useState(false);
+  return (
+    <li>
+      <button type="button" className={`fc${flip ? " flip" : ""}`} aria-pressed={flip} onClick={() => setFlip((f) => !f)}
+        aria-label={flip ? `Answer: ${c.back}. Show the question` : `Question: ${c.front}. Show the answer`}>
+        <span className="fc-face fc-front" aria-hidden><Icon name="question" size={20} /><span>{c.front}</span><small>Tap to see the answer</small></span>
+        <span className="fc-face fc-back" aria-hidden><Icon name="bulb" size={20} /><span>{c.back}</span><small>Tap to see the question</small></span>
+      </button>
+    </li>
+  );
 }
 
 /* ------------------------------------------------------------------ one slide, by kind */
@@ -143,6 +279,20 @@ function SlideBody({ s, m, reduce }: { s: CourseSlide; m: CourseModule; reduce: 
         </div>
       );
     }
+    case "board":
+      return (
+        <div className="stack" style={{ gap: 18 }}>
+          <h3 className="cs-title">{s.title}</h3>
+          <Board s={s} reduce={reduce} />
+        </div>
+      );
+    case "solve":
+      return (
+        <div className="stack" style={{ gap: 14 }}>
+          <h3 className="cs-title">{s.title}</h3>
+          <Solve s={s} reduce={reduce} />
+        </div>
+      );
     default: // tip
       return (
         <div className="stack" style={{ gap: 18 }}>
@@ -290,6 +440,12 @@ function ModuleReport({ m, mi, modules, score, job, lab, onNext, onRetake }: { m
           <ScoreBars modules={modules} score={score} here={mi} />
         </section>
       </div>
+      {!!m.cards?.length && (
+        <section className="cs-panel">
+          <h4>Review flashcards</h4>
+          <ul className="fc-row">{m.cards.map((c, i) => <Flashcard key={i} c={c} />)}</ul>
+        </section>
+      )}
       <div className="row spread">
         {next ? <span className="small"><b>Up next:</b> {next.title} ({next.skill})</span> : <span className="small"><b>Last module done.</b> Your course report is next.</span>}
         <div className="row tight">
@@ -608,8 +764,10 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
   pending?: Planned[]; jobTitle?: string; company?: string;
 }) {
   const reduce = !!useReducedMotion();
-  const { state } = useJia();
+  const { state, ask } = useJia();
   const waiting = pending.length > 0;
+  const [hearing, setHearing] = useState<string | null>(null); // the student's spoken question while "Ask JIA" listens
+  const stopListen = useRef<() => void>(() => {});
   const steps = useMemo<Step[]>(() => [{ mi: -1, t: "cover", i: 0 },
     ...modules.flatMap((m, mi): Step[] => [
       ...m.slides.flatMap((_, si): Step[] => [{ mi, t: "slide", i: si }, ...(m.chat ?? []).flatMap((c, ci): Step[] => (c.after === si ? [{ mi, t: "chat", i: ci }] : []))]),
@@ -676,6 +834,19 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
       setTimeout(() => { if (me === run.current) { setDir(1); setSaid(0); setPos(pos + 1); setSeen((s) => new Set(s).add(pos + 1)); } }, reduce ? 200 : 700);
     })();
   }, [auto, pos, onSpeaker, reduce]);
+
+  // "Ask JIA" on a slide: the student's spoken question (typed in the chat where the browser can't listen), about this slide
+  const askAboutSlide = () => {
+    if (!slide || !m) return;
+    if (hearing !== null) { stopListen.current(); return; }
+    hush(); setAuto(false);
+    const about = `(About the slide "${slide.title}" in my ${m.skill} lesson)`;
+    if (!speechSupported()) { ask(`${about} Can you explain it more simply, with an everyday example?`); return; }
+    let heard = "";
+    setHearing("");
+    stopListen.current = listen((t) => { heard = t; setHearing(t); }, () => { setHearing(null); if (heard.trim()) ask(`${about} ${heard.trim()}`, { voice: true }); });
+  };
+  useEffect(() => () => stopListen.current(), []);
 
   const proven = modules.filter((mm) => (score(mm) ?? 0) >= 70).length;
   const firstOf = (mi: number) => steps.findIndex((x) => x.mi === mi);
@@ -786,6 +957,10 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
           <div className="cs-voice">
             <Face who="maya" people={people} names={names} talking={talking === "maya"} />
             <p className="cs-caption" tabIndex={0}><b>{castName("maya", { maya: nameOf("maya", people, names) })}</b>{slide.notes}</p>
+            <Button size="sm" className="cs-ask" aria-pressed={hearing !== null} onClick={askAboutSlide}
+              title={hearing !== null ? "Stop listening" : "Ask JIA about this slide"}>
+              <Icon name="mic" size={16} /><span aria-live="polite">{hearing === null ? "Ask JIA" : hearing ? `“${hearing.slice(-40)}”` : "Listening…"}</span>
+            </Button>
           </div>
         )}
         <div className="cs-controls">
