@@ -718,6 +718,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
   const reduce = useReducedMotion();
   const p = state!.profile;
   const [sum, setSum] = useState<BriefSummary | null>(null);
+  const [sumTry, setSumTry] = useState(0);  // bumped by Retry; -1 while the last fetch failed
   const [ver, setVer] = useState(0);
   const [known, setKnown] = useState<string[]>([]);
   const [adding, setAdding] = useState("");
@@ -728,7 +729,12 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
   const [sending, setSending] = useState(false);
   const [searching, setSearching] = useState(false);
   useEffect(() => { api.knownSkills().then(setKnown).catch(() => setKnown([])); }, []);  // suggestions only; typing still works without them
-  useEffect(() => { getBriefSummary().then(setSum).catch(() => setSum(null)); }, [ver]);  // the skills below still show without it
+  useEffect(() => {  // the skills below still show without it; GETs already retry 3 times, so a failure offers Retry
+    if (sumTry < 0) return;
+    let on = true;
+    getBriefSummary().then((x) => { if (on) setSum(x); }).catch(() => { if (on) setSumTry(-1); });
+    return () => { on = false; };
+  }, [ver, sumTry]);
   const kept = p.skills.filter((s) => !removed.has(s.key));
   const have = new Set(p.skills.map((s) => s.skill.toLowerCase()));
   const briefSteps = state?.steps ?? [];
@@ -832,7 +838,8 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
                   );
                 })}
               </ul>
-            ) : <p className="bf-empty">{sum ? "No roles or projects yet. Add them below, one per line." : "Loading…"}</p>}
+            ) : <p className="bf-empty">{sum ? "No roles or projects yet. Add them below, one per line." : sumTry < 0
+                ? <>Couldn&apos;t load this part. <button type="button" className="bf-retry" onClick={() => setSumTry(Date.now())}>Retry</button></> : "Loading…"}</p>}
             {(sum?.certifications.length ?? 0) > 0 && <p className="small" style={{ marginTop: 12 }}><b>Certificates:</b> {sum!.certifications.join(", ")}</p>}
           </div>
 
