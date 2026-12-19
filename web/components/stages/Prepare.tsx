@@ -1,17 +1,17 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { api, asState } from "@/lib/api";
+import { api, asState, coursePreview } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { useJia } from "@/lib/store";
-import type { CheckpointResult, Course, QuizQuestion } from "@/lib/types";
+import type { CheckpointResult, Course, CoursePreview, Person, QuizQuestion } from "@/lib/types";
 import { CAST, Classroom, castName, type CastNames } from "../graphics/Classroom";
 import { FitRing } from "../graphics/FitRing";
 import { Button } from "../ui/Button";
 import { ComingOnline } from "../ui/ComingOnline";
 import { Select, StepLoader, useCycle, Working, type LoadStep } from "../ui/Controls";
 import { CountUp } from "../ui/CountUp";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { CoursePlayer } from "./CoursePlayer";
 
 /** The real phases of a course build, as a checklist. */
@@ -116,6 +116,94 @@ function Checkpoint({ skill, score, onDone }: { skill: string; score?: number; o
   );
 }
 
+const KIT: { icon: IconName; label: string; sub: string }[] = [
+  { icon: "image", label: "Illustrated slides", sub: "Whiteboard drawings, worked examples" },
+  { icon: "copy", label: "Flashcards", sub: "A quick review before the checkpoint" },
+  { icon: "terminal", label: "Practice lab", sub: "A real task, step by step" },
+  { icon: "target", label: "Checkpoint", sub: "Score 70+ to prove the skill" },
+];
+const cap = (x: string) => x ? x[0].toUpperCase() + x.slice(1) : x;
+
+/** Before anything is generated: what the course will teach and who teaches it, on one screen, with a Generate button.
+ *  Everything here is computed in code (the preview route); no AI runs until the student presses Generate. */
+function CourseIntro({ jobId, setJobId, options, names, people, now, prepared, starting, err, onGenerate, onSkip }: {
+  jobId: string; setJobId: (v: string) => void; options: { value: string; label: string }[]; names?: CastNames;
+  people?: Partial<Record<string, Person>>; now: number; prepared: number; starting: boolean; err: string;
+  onGenerate: () => void; onSkip: () => void;
+}) {
+  const [pv, setPv] = useState<CoursePreview | null>(null);
+  const [pvErr, setPvErr] = useState(false);
+  useEffect(() => {
+    let on = true; setPv(null); setPvErr(false);
+    if (jobId) coursePreview(jobId).then((x) => { if (on) setPv(x); }).catch(() => { if (on) setPvErr(true); });
+    return () => { on = false; };
+  }, [jobId]);
+  const n = pv?.modules.length ?? 0;
+  const mins = n * 10 + 4;  // ponytail: ~10 min a module + 4 for the debate; the player shows the exact figure once built
+  const face = (id: string) => people?.[id]?.face;
+  const seat = (id: string) => CAST.find((c) => c.id === id)!;
+  return (
+    <section className="ci" aria-labelledby="ci-h">
+      <div className="ci-left">
+        <span className="eyebrow">Step 5 · Prepare</span>
+        <h1 id="ci-h" className="display ci-title">Your course</h1>
+        <p className="lead ci-for">{pv ? <>For <b>{pv.job_title}</b>{pv.company && <> at {pv.company}</>}.</> : "\u00a0"}</p>
+        {options.length > 1 && (
+          <div className="ci-pick"><Select label="Course for job" value={jobId} onChange={setJobId} compact options={options} /></div>
+        )}
+        <dl className="ci-stats">
+          <div><dt><Icon name="layers" size={15} />Modules</dt><dd className="num">{pv ? n : "–"}</dd></div>
+          <div><dt><Icon name="clock" size={15} />Time</dt><dd className="num">{pv ? `~${mins}` : "–"}<small> min</small></dd></div>
+          <div><dt><Icon name="gauge" size={15} />Track</dt><dd className="ci-word">{pv ? cap(pv.level) : "–"}</dd></div>
+          <div><dt><Icon name="chart" size={15} />Avg chance</dt><dd className="num">{now}%{prepared > now && <small className="ci-up"> → {prepared}%</small>}</dd></div>
+        </dl>
+        <div className="ci-cast">
+          <div className="ci-faces" aria-hidden="true">
+            {CAST.map((c) => (
+              <span key={c.id} className="ci-face" style={{ background: c.color }}>
+                {face(c.id) ? <img src={face(c.id)} alt="" /> : (names?.[c.id] || c.name)[0]}
+              </span>
+            ))}
+          </div>
+          <p className="small">Taught by <b>{castName("maya", names)}</b>, with classmates {names?.arif || seat("arif").name} and {names?.lin || seat("lin").name}, who ask a question or two along the way.</p>
+        </div>
+        <div className="ci-go">
+          {starting ? <Working label="Sending your gaps to the counsellor…" /> : (
+            <Button variant="primary" size="lg" disabled={!jobId || !pv} onClick={onGenerate}><Icon name="sparkle" />{err ? "Try again" : "Generate my course"}</Button>
+          )}
+          <button type="button" className="ci-skip" onClick={onSkip}>Skip to projects</button>
+        </div>
+        <p className="tiny ci-note">Module 1 is ready in about a minute; the rest are written while you learn.</p>
+        {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
+      </div>
+
+      <div className="ci-right card">
+        <h2 className="h4">What you&apos;ll learn</h2>
+        {pvErr ? <p className="small">Couldn&apos;t load the outline. The course can still be generated.</p> : (
+          <ol className="ci-mods">
+            {(pv?.modules ?? Array.from({ length: 4 }, () => null)).map((m, i) => (
+              <motion.li key={m?.key ?? i} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={stagger(i, 0.06)} className={m ? "" : "ci-skel"}>
+                <span className="ci-node num">{i + 1}</span>
+                <span className="ci-skill">{m?.skill ?? "\u00a0"}</span>
+                {m && <span className={`ci-tag ${m.gap ? "gap" : ""}`}>{m.gap ? "Gap" : "Deepen"}</span>}
+                {m && <span className="ci-lvl">{cap(m.level)}</span>}
+              </motion.li>
+            ))}
+          </ol>
+        )}
+        <h3 className="ci-sub">Every module has</h3>
+        <ul className="ci-kit">
+          {KIT.map((k) => (
+            <li key={k.label}><span className="ci-ic"><Icon name={k.icon} size={18} /></span><b>{k.label}</b><span>{k.sub}</span></li>
+          ))}
+        </ul>
+        <div className="ci-finale"><span className="ci-ic gold"><Icon name="trophy" size={18} /></span>
+          <div><b>Closing debate</b><span>Argue a real workplace call with your classmates and get feedback.</span></div></div>
+      </div>
+    </section>
+  );
+}
+
 export function Prepare() {
   const { state, act, notReady, go } = useJia();
   const [starting, setStarting] = useState(false);
@@ -158,15 +246,6 @@ export function Prepare() {
     await act(() => api.course(jobId), { onError: (m) => setStartErr(`Couldn't start the course. ${m}`) });
     setStarting(false);
   };
-  // Always offer a built course: with none yet, build one for this job as soon as the page opens (once per job, never
-  // after a failure, so a broken AI key can't loop).
-  const autoFor = useRef("");
-  const fresh = !course?.job_id && (course?.status ?? "idle") === "idle";
-  useEffect(() => {
-    if (off || !fresh || !jobId || autoFor.current === jobId) return;
-    autoFor.current = jobId;
-    void start();
-  }, [off, fresh, jobId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!state) return null;
   const after = (before: number) => { const to = state.analysis?.summary.avg_now ?? before; setRise({ from: before, to }); };
@@ -174,6 +253,18 @@ export function Prepare() {
   const nowAvg = state.analysis?.summary.avg_now ?? 0;
   const jobGaps = (state.analysis?.decisions?.[jobId]?.gaps ?? []).map((g) => g.skill);
   const sameJob = !course?.job_id || course.job_id === jobId; // another job picked in the header: offer its own course
+  const building = course?.status === "running" || course?.status === "queued";
+  const built = sameJob && !!course?.modules?.length && course.status !== "failed" && course.status !== "idle";
+  const options = courseJobs.map((id) => ({ value: id, label: `${byId[id]?.title ?? id} · ${byId[id]?.company ?? ""}${prepJobs.includes(id) ? "" : " · ready to apply"}` }));
+  // Nothing generated for this job yet: the one-screen summary with a Generate button (no AI runs until it's pressed).
+  if (courseJobs.length && !off && !building && !built) {
+    const failed = sameJob && (course?.status === "failed" || (course?.status === "succeeded" && !course.modules?.length));
+    return (
+      <CourseIntro jobId={jobId} setJobId={setJobId} options={options} names={names} people={course?.people}
+        now={nowAvg} prepared={state.analysis?.summary.avg_prepared ?? 0} starting={starting} onGenerate={start} onSkip={() => go("projects")}
+        err={startErr || (failed ? (course?.status === "failed" ? `The course couldn't be built: ${course.message || "unknown problem"}.` : "The last course came back empty.") : "")} />
+    );
+  }
 
   return (
     <div className="stack-lg">
@@ -233,7 +324,7 @@ export function Prepare() {
                 </p>
               )}
               <div className="row spread">
-                <p className="small" style={{ maxWidth: 520 }}>{`${jobGaps.length ? `Modules on ${jobGaps.slice(0, 5).map(nice).join(", ")}` : "You already qualify: modules that take the skills this job values most further"}, each with a checkpoint.`}</p>
+                <p className="small">{`${jobGaps.length ? `Modules on ${jobGaps.slice(0, 5).map(nice).join(", ")}` : "You already qualify: modules that take the skills this job values most further"}, each with a checkpoint.`}</p>
                 {starting ? <Working label="Sending your gaps to the counsellor…" /> : (
                   <Button variant="primary" size="lg" disabled={!jobId} onClick={start}>
                     <Icon name="play" />{course?.status === "failed" || startErr ? "Try again" : sameJob ? "Start my course" : "Build this job's course"}</Button>

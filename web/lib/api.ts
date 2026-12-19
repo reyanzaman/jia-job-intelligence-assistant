@@ -245,3 +245,6 @@ export const verify = {
   /** Answers line up with the questions: an option index (MCQ) or text (scenario). */
   submit: (answers: (number | string | null)[]) => j<VerifyOut & { result: Record<string, import("./types").Verified> }>("/api/v2/verify/submit", { json: { id: sid.get(), answers } }),
 };
+/** What a course for this job would teach (modules, level), computed in code before any AI runs. */
+export const coursePreview = (job_id: string) =>
+  j<import("./types").CoursePreview>(`${q("/api/v2/course/preview")}&job_id=${encodeURIComponent(job_id)}`);

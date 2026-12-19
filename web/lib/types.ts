@@ -60,6 +60,10 @@ export type Choice = "apply" | "prepare";
 
 /** A generated person (Track 1: classroom cast, interviewers). */
 export interface Person { name: string; gender?: "m" | "f"; face?: string; voice?: string; voice_style?: string }
+export interface CoursePreview {
+  job_title: string; company: string; level: string; has_gaps: boolean;
+  modules: { key: string; skill: string; gap: boolean; level: string }[];
+}
 export interface Course {
   people?: Partial<Record<"maya" | "arif" | "lin" | "sam", Person>>; // the course's people by seat id
   job_id?: string; status: "idle" | "queued" | "running" | "succeeded" | "failed"; progress: number;

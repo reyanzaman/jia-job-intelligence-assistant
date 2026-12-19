@@ -46,6 +46,8 @@ def pick_cast(S: dict) -> tuple[dict, dict]:
 
 SPOKEN = {"english", "mandarin", "bahasa malaysia", "cantonese", "tamil", "japanese", "korean", "french", "german"}
 MAX_MODULES, MIN_MODULES = 5, 3
+ASK_AT = (0, 2)  # a classmate asks (and the counsellor answers) in modules 1 and 3 only: 2 questions a course at most
+asks = lambda chat, p: list(chat or [])[:1] if p in ASK_AT else []  # noqa: E731  the module at course position p's questions
 
 
 def topics(S: dict, job_id: str) -> tuple[list[str], bool]:
@@ -120,7 +122,7 @@ SHAPES: {shapes}
 Every slide also has "kind", "title" (under 8 words) and "notes": what the counsellor says aloud, 30-50 words, warm
 and spoken, adding detail, an example or a why to what is on screen (never just reading it).
 The class also has two classmates, "arif" and "lin", and interactive moments:
-- "chat": 1-2 of {"after": 0-based index of the slide it follows, "asker": "arif" or "lin", "q": a short, realistic
+- "chat": 1 of {"after": 0-based index of the slide it follows, "asker": "arif" or "lin", "q": a short, realistic
   student question about that slide (under 20 words), "a": the counsellor's answer (1-2 sentences, under 40 words)}
 - "lab": a practice simulation of a realistic task in this job: {"title": under 6 words, "scenario": under 40 words
   (e.g. "Your manager sends this sales table..."), optional "table": {"cols": [2-5 headers], "rows": [2-5 rows of short
@@ -452,7 +454,8 @@ def _builtin(S: dict, job_id: str) -> None:
               message=f"{co['cast']['maya']} is preparing {level} modules on {', '.join(nice(s) for s in skills)}")
     # checkpoint answer keys stay on the server; the page gets the questions only. The practice lab's keys go to the
     # page: it is practice that counts toward nothing, marked in the browser.
-    pub1 = lambda m: {**{k: v for k, v in m.items() if k != "debate"}, "quiz": [{"q": q["q"], "options": q["options"]} for q in m["quiz"]]}  # noqa: E731
+    pub1 = lambda m, p: {**{k: v for k, v in m.items() if k != "debate"}, "quiz": [{"q": q["q"], "options": q["options"]} for q in m["quiz"]],  # noqa: E731
+                         "chat": asks(m.get("chat"), p)}
     S["v2"]["course_keys"] = []
     done: dict[int, dict | None] = {}
     lock = threading.Lock()
@@ -466,18 +469,17 @@ def _builtin(S: dict, job_id: str) -> None:
             n = next((k for k in range(len(skills)) if k not in done), len(skills))  # the finished prefix
             out = [x for x in (done[k] for k in range(n)) if x]
             S["v2"]["course_keys"] = [x["quiz"] for x in out]
-            co.update(modules=[pub1(x) for x in out], progress=30 + int(70 * len(have) / len(skills)),
+            co.update(modules=[pub1(x, p) for p, x in enumerate(out)], progress=30 + int(70 * len(have) / len(skills)),
                       debate=next((x["debate"] for x in out if x.get("debate")), None),
                       message=f"{len(out)} of {len(skills)} modules ready · {co['cast']['maya']} is writing the rest")
 
     mods = build_modules(S, job_id, skills, per, ready, cached=bool(S["v2"].get("sample")))
     S["v2"]["course_keys"] = [m["quiz"] for m in mods]
-    pub = [pub1(m) for m in mods]
+    pub = [pub1(m, p) for p, m in enumerate(mods)]
     debate = next((m["debate"] for m in mods if m.get("debate")), None)
     n = sum(len(m["slides"]) for m in mods)
     co.update(status="succeeded", phase="ready", progress=100, modules=pub, slides=[], scenes=n, url="", embed_url="", debate=debate,
-              message=f"{len(mods)} module{'s' if len(mods) != 1 else ''} · {n} slides · classmates' questions, a practice "
-                      f"lab and a checkpoint in each" + (" · a closing debate" if debate else "")
+              message=f"{len(mods)} module{'s' if len(mods) != 1 else ''} · {n} slides · a practice lab and a checkpoint in each" + (" · a closing debate" if debate else "")
                       + ("" if are_gaps else " · you already qualify, so this sharpens what the job values most"))
 
 
@@ -522,6 +524,20 @@ def course(b: Course, x_passcode: str | None = Header(None)):
     v["stage"] = "prepare"
     background(S, run_course, b.job_id)
     return state(S)
+
+
+@router.get("/api/v2/course/preview")
+def preview(id: str, job_id: str, x_passcode: str | None = Header(None)):
+    """What a course for this job would teach, before any AI runs: the modules (gaps first), the level, the job."""
+    S = session(id, x_passcode)
+    if job_id not in ((S["v2"].get("analysis") or {}).get("decisions") or {}):
+        raise HTTPException(400, "Pick and analyse this job first")
+    keys, has_gaps = topics(S, job_id)
+    level, per = levels(S, job_id, keys)
+    gaps = {g["skill"] for g in S["v2"]["analysis"]["decisions"][job_id].get("gaps", [])}
+    j = jobsdb.get(job_id) or {}
+    return {"job_title": j.get("title", ""), "company": j.get("company", ""), "level": level, "has_gaps": has_gaps,
+            "modules": [{"key": k, "skill": nice(k), "gap": k in gaps, "level": per.get(k, level)} for k in keys]}
 
 
 DEBATE_PROMPT = """You are {name}, a warm career counsellor. A university student has just joined the class's closing debate.

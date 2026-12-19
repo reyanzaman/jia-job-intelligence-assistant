@@ -539,7 +539,7 @@ export function ArenaPanel({ jobId, onNext, nextLabel, away, onLeave, onEnter }:
           ))}
         </div>
         <h3 className="h3">Three candidates. One offer.</h3>
-        <p className="sub" style={{ maxWidth: 560 }}>You and two AI rivals, same questions, blind panel.</p>
+        <p className="sub">You and two AI rivals, same questions, blind panel.</p>
         <p className="small">4 questions · about 14 minutes</p>
         <Button variant="primary" size="lg" onClick={start} {...busy(phase === "starting")}>{phase === "starting" ? <Working label={retrying || startLabel} /> : <><Icon name="play" />Enter the panel room</>}</Button>
         {err && <p className="err" role="alert">{err}</p>}

@@ -83,6 +83,8 @@ seen = []  # streaming: every skill is reported as its call ends, a failed one a
 C.build_modules({"id": "t"}, "j", ["python", "sql", "docker"], None, lambda i, m: seen.append((i, m and m["key"])))
 assert sorted(seen) == [(0, "python"), (1, "sql"), (2, None)], seen
 print("test_course: parallel build checks passed")
+qs = [{"after": 0, "asker": "arif", "q": "a", "a": "b"}, {"after": 1, "asker": "lin", "q": "c", "a": "d"}]
+assert sum(len(C.asks(qs, p)) for p in range(5)) == 2 and C.asks(qs, 0) == qs[:1] and C.asks(qs, 1) == []  # 2 a course at most
 
 # --- interactive moments: classmates' questions, the practice lab and the closing debate are validated in code
 from unlockd.classroom import clean_chat, clean_debate, clean_lab
