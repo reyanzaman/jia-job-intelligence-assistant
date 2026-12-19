@@ -81,8 +81,6 @@
 .btn.iv-busy { cursor: progress; }
 
 /* which selected jobs' interviews are done */
-.iv-progress { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--panel-2); border: 1px solid var(--line); }
-.iv-progress .row { align-items: center; }
 .iv-state { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8125rem; font-weight: 600; }
 .iv-state.done { color: var(--mint-ink); }
 .iv-state.todo { color: var(--muted); }
@@ -269,3 +267,17 @@
 .chat-panel .copilotKitChat h3[style] { font-size: var(--t-17); }
 .chat-panel .copilotKitChat h4[style], .chat-panel .copilotKitChat h5[style] { font-size: var(--t-15); }
 .chat-panel .copilotKitChat small[style] { color: var(--muted) !important; }
+
+/* Interview start: one setup card (job, mode, progress) and a one-row lobby, so it fits without scrolling */
+.iv-setup { display: grid; gap: var(--s3); padding: var(--s4) var(--s5); }
+.iv-setup-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.iv-setup-right { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; }
+.iv-count { font-weight: 500; color: var(--muted); }
+.iv-lobby { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s5); padding: var(--s5) var(--s6); }
+.iv-lobby-seats { display: flex; gap: var(--s3); }
+.iv-lobby-text .h3 { margin: 0 0 4px; }
+.iv-lobby-text .sub { margin: 0; }
+.iv-lobby-err { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 760px) {
+  .iv-lobby { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+}

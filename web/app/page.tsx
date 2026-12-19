@@ -1,5 +1,6 @@
 "use client";
 import { AnimatePresence, LayoutGroup, motion, MotionConfig, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { AskJia, JiaCopilot } from "@/components/ui/AskJia";
 import { Header } from "@/components/ui/Header";
 import { JourneyRail } from "@/components/ui/JourneyRail";
@@ -8,7 +9,7 @@ import { NetBanner } from "@/components/ui/NetBanner";
 import { Toast } from "@/components/ui/Toast";
 import { JiaAvatar } from "@/components/graphics/JiaAvatar";
 import { Brief } from "@/components/stages/Brief";
-import { Search } from "@/components/stages/Search";
+import { MIN_SEARCH_MS, Search, SKIP_SEARCH } from "@/components/stages/Search";
 import { Jobs } from "@/components/stages/Jobs";
 import { AnalysisStage } from "@/components/stages/Analysis";
 import { Decide } from "@/components/stages/Decide";
@@ -27,9 +28,27 @@ const STAGES: Record<Stage, () => React.ReactNode> = {
   projects: Projects, cv: CvBuilder, interview: Interview, apply: Apply,
 };
 
+/** The stage on screen: a search that finishes fast (cached results) stays up until MIN_SEARCH_MS have passed, so its
+ *  lines can be read; "Show the jobs" (SKIP_SEARCH) or reduced motion moves on at once. Other changes show right away. */
+function useShownStage(stage: Stage | undefined, reduce: boolean) {
+  const [shown, setShown] = useState(stage);
+  const since = useRef(0);
+  useEffect(() => {
+    if (stage === "search") since.current = Date.now();
+    const wait = shown === "search" && stage === "jobs" && !reduce ? MIN_SEARCH_MS - (Date.now() - since.current) : 0;
+    if (wait <= 0) { setShown(stage); return; }
+    const go = () => setShown(stage);
+    const t = setTimeout(go, wait);
+    addEventListener(SKIP_SEARCH, go);
+    return () => { clearTimeout(t); removeEventListener(SKIP_SEARCH, go); };
+  }, [stage, reduce]); // eslint-disable-line react-hooks/exhaustive-deps -- `shown` is read, not watched
+  return shown;
+}
+
 function Journey() {
   const { state, error } = useJia();
   const reduce = useReducedMotion();
+  const stage = useShownStage(state?.stage, !!reduce);
   if (!state) {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "50vh", gap: 16, textAlign: "center" }} role="status">
@@ -38,10 +57,10 @@ function Journey() {
       </div>
     );
   }
-  const Comp = STAGES[state.stage] ?? Brief;
+  const Comp = STAGES[stage ?? state.stage] ?? Brief;
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.div key={state.stage} onAnimationStart={() => window.scrollTo({ top: 0 })}
+      <motion.div key={stage ?? state.stage} onAnimationStart={() => window.scrollTo({ top: 0 })}
         initial={reduce ? { opacity: 0 } : { opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={reduce ? { opacity: 0 } : { opacity: 0, y: -12 }}
         transition={reduce ? { duration: 0.2 } : spring}>
         <Comp />

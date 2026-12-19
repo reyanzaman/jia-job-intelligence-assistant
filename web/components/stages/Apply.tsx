@@ -166,7 +166,6 @@ function Detail({ id, app }: { id: string; app: Application }) {
   const hasPack = !!app.cover_letter;
   const isEmail = !!app.email?.to;
   const calm = selfServe(app);
-  const everything = [letter && `Cover letter\n\n${letter}`, ...answers.map((a) => `${a.field}\n${a.value}`)].filter(Boolean).join("\n\n");
   const [label, tone] = calm ? STATUS.manual : STATUS[app.status] ?? [app.status, "neutral"];
   const sent = SENT.includes(app.status);
   const cvErrors = cvErrorCount(state);
@@ -176,9 +175,6 @@ function Detail({ id, app }: { id: string; app: Application }) {
   const openBtn = link && (
     <a className="btn primary lg" href={link} target="_blank" rel="noopener noreferrer" onClick={() => { if (app.status !== "manual") void setStatus("manual"); }}>
       <Icon name="ext" />Apply on {host(link)}</a>
-  );
-  const copyAll = everything && (
-    <Button size="lg" onClick={() => copy("all", everything)}><Icon name={done === "all" ? "check" : "copy"} />{done === "all" ? "Copied" : "Copy all my answers"}</Button>
   );
   const fields = [...(letter ? [{ field: "Cover letter", value: letter }] : []), ...answers];
 
@@ -221,15 +217,6 @@ function Detail({ id, app }: { id: string; app: Application }) {
             {openBtn}
             <Button variant="go" size="lg" onClick={() => setStatus("submitted")}><Icon name="check" />I submitted it</Button>
           </div>
-          {fields.length > 0 && (
-            <div className={s.copies} role="group" aria-label="Copy one answer">
-              {fields.map((f, i) => (
-                <button key={f.field} type="button" className="chip" onClick={() => copy(`f${i}`, f.value)} aria-label={`Copy: ${f.field}`}>
-                  <Icon name={done === `f${i}` ? "check" : fieldIcon(f.field)} size={14} />{done === `f${i}` ? "Copied" : f.field}
-                </button>
-              ))}
-            </div>
-          )}
           <ListingNote app={app} />
         </motion.div>
       )}
@@ -261,7 +248,6 @@ function Detail({ id, app }: { id: string; app: Application }) {
         <div className={s.pack}>
           <div className={s.packHead}>
             <h3>Your application pack</h3>
-            {copyAll && app.status !== "manual" && <Button size="sm" variant="ghost" onClick={() => copy("all", everything)}><Icon name={done === "all" ? "check" : "copy"} size={16} />{done === "all" ? "Copied" : "Copy everything"}</Button>}
           </div>
           <div className={s.files}>
             {app.files?.pdf && <a className={s.file} href={fileUrl(app.files.pdf)} download><span className={s.red}><Icon name="file" /></span><span>Tailored CV<small>PDF</small></span></a>}

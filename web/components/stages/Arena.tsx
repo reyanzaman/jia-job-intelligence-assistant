@@ -530,19 +530,20 @@ export function ArenaPanel({ jobId, onNext, nextLabel, away, onLeave, onEnter }:
   if (off) return <ComingOnline what="The competitive interview" />;
   if (!a) {
     return (
-      <div className="card pad-lg stack" style={{ justifyItems: "center", textAlign: "center" }}>
-        <div className="row" style={{ justifyContent: "center", gap: 16 }}>
+      <div className="card iv-lobby">
+        <div className="iv-lobby-seats">
           {["user", "rival_strong", "rival_talker"].map((k, i) => (
             <motion.div key={k} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={stagger(i, 0.1)}>
               <Seat c={{ key: k, name: k === "user" ? "You" : "?", you: k === "user" }} speaking={false} size={56} />
             </motion.div>
           ))}
         </div>
-        <h3 className="h3">Three candidates. One offer.</h3>
-        <p className="sub">You and two AI rivals, same questions, blind panel.</p>
-        <p className="small">4 questions · about 14 minutes</p>
+        <div className="iv-lobby-text">
+          <h3 className="h3">Three candidates. One offer.</h3>
+          <p className="sub">You and two AI rivals, same questions, blind panel · 4 questions, about 14 min.</p>
+        </div>
         <Button variant="primary" size="lg" onClick={start} {...busy(phase === "starting")}>{phase === "starting" ? <Working label={retrying || startLabel} /> : <><Icon name="play" />Enter the panel room</>}</Button>
-        {err && <p className="err" role="alert">{err}</p>}
+        {err && <p className="err iv-lobby-err" role="alert">{err}</p>}
       </div>
     );
   }

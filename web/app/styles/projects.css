@@ -89,8 +89,14 @@
   display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px;
   font-size: var(--t-13); font-weight: 700; color: var(--brand-ink); background: var(--brand-soft);
 }
-.hb-feats li:nth-child(3n+2) .hb-feat-ico { color: var(--mint-ink); background: var(--mint-soft); }
-.hb-feats li:nth-child(3n) .hb-feat-ico { color: var(--amber-ink); background: var(--amber-soft); }
+.hb-feats .hb-feat-ico { width: 26px; height: 26px; border-radius: 50%; color: var(--mint-ink); background: var(--mint-soft); }
+.hb-feats li { grid-template-columns: 26px minmax(0, 1fr); padding: 10px var(--s3); }
+/* the project in plain words, before any picture */
+.hb-brief { display: flex; gap: var(--s3); align-items: flex-start; padding: var(--s4); border-radius: var(--r-ctl);
+  background: var(--brand-soft); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); }
+.hb-brief-ico { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 12px; background: var(--brand); color: #fff; }
+.hb-brief-what { margin: 0 0 4px; font-size: var(--t-15, 0.95rem); font-weight: 600; line-height: 1.5; color: var(--ink); }
+.hb-brief .small { margin: 0; color: var(--ink-2); }
 
 /* How it fits: data source -> stack -> the finished thing (reuses the wireframe's flow boxes) */
 .hb-flow {

@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, asState, clearTabStorage, NotReadyError, SessionExpiredError, sid } from "./api";
+import { api, ApiError, asState, clearTabStorage, NotReadyError, savedSessions, SessionExpiredError, sid } from "./api";
 import type { JiaState, Stage } from "./types";
 
 export type Mood = "idle" | "thinking" | "listening" | "speaking";
@@ -40,8 +40,11 @@ interface Ctx {
   /** Ask JIA's chat to do something (set by the chat panel). */
   ask: (text: string, opts?: { open?: boolean; voice?: boolean }) => void;
   setAsk: (fn: (text: string, opts?: { open?: boolean; voice?: boolean }) => void) => void;
-  /** Start over: a brand-new session, an empty store and tab storage (passcode kept), back to the brief. */
+  /** Start over: a brand-new session, an empty store and tab storage (passcode kept), back to the brief.
+   *  The old session stays saved and can be opened again from Sessions. */
   startOver: () => Promise<boolean>;
+  /** Switch to another saved session of this browser. */
+  openSession: (id: string) => void;
 }
 
 /** quiet: don't animate JIA. onError: show the message inline instead of the toast (the caller keeps the user's input). */
@@ -73,13 +76,16 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
   const askRef = useRef<(t: string, o?: { open?: boolean; voice?: boolean }) => void>(() => {});
 
   const boot = useCallback(async () => {
-    let s = sid.get();
+    let s = sid.get() || savedSessions.list()[0] || "";  // a new tab picks up this browser's latest session
     try {
       if (!s) s = await api.newSession();
+      sid.set(s);
       setId(s);
       setState(await api.state());
+      savedSessions.add(s);
     } catch (e) {
       if (e instanceof SessionExpiredError) {
+        savedSessions.remove(s);
         sid.clear();
         const n = await api.newSession();
         setId(n);
@@ -160,13 +166,21 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
     }
   }, [restart]);
 
+  const openSession = useCallback((to: string) => {
+    clearTabStorage();
+    sid.set(to);
+    savedSessions.add(to);
+    restart();
+  }, [restart]);
+
   const value = useMemo<Ctx>(() => ({
     sid: id, state, error, setError, retry, mood: live && mood === "idle" ? "thinking" : mood, setMood, act, refresh, go, setState,
     notReady, pending: pending > 0,
     ask: (t, o) => askRef.current(t, o),
     setAsk: (fn) => { askRef.current = fn; },
     startOver,
-  }), [id, state, error, setError, retry, mood, live, act, refresh, go, notReady, pending, startOver]);
+    openSession,
+  }), [id, state, error, setError, retry, mood, live, act, refresh, go, notReady, pending, startOver, openSession]);
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

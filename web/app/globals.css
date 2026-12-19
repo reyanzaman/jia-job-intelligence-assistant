@@ -187,6 +187,13 @@ details.sec > summary:focus-visible { outline-offset: 4px; }
 .brand b { font-size: var(--t-17); letter-spacing: -0.01em; }
 .brand small { display: block; font-size: var(--t-12); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .header .meta { margin-left: auto; display: flex; align-items: center; gap: var(--s2); }
+/* phones: the top bar keeps its working buttons and never pushes the page sideways */
+@media (max-width: 560px) {
+  .hide-phone { display: none !important; }
+  .brand small { display: none; }
+  .header .meta { gap: 2px; }
+  .main .btn { max-width: 100%; white-space: normal; text-align: center; }  /* a long label wraps rather than pushing the page sideways */
+}
 .chip-meta {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--s3);
   border-radius: var(--r-pill); background: var(--panel); border: 1px solid var(--line);

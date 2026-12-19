@@ -1,5 +1,5 @@
 /* Apply stage only. Neutral panels with small coloured icon tiles (no large tinted boxes); theme variables keep dark mode working. */
-.panel { display: grid; gap: var(--s4); padding: var(--s5); border-radius: 18px; background: var(--panel-2); border: 1px solid var(--line); }
+.panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); padding: var(--s5); border-radius: 18px; background: var(--panel-2); border: 1px solid var(--line); }
 .turnHead { display: flex; gap: var(--s4); align-items: flex-start; }
 .badge { flex: none; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-ink); }
 .brand { background: var(--brand-soft); color: var(--brand-ink); }
@@ -26,7 +26,7 @@
 .num { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-size: 12px; font-weight: 700; }
 
 /* Pack -> filled -> review -> sent */
-.tracker { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tracker { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow-x: clip; }
 .tracker li { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; }
 .node { position: relative; z-index: 1; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-2); color: var(--muted);
   border: 2px solid var(--panel); transition: background var(--dur-3) var(--ease), color var(--dur-3) var(--ease); }

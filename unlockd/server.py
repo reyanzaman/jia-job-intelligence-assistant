@@ -2,6 +2,7 @@
 import os
 import secrets
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -14,7 +15,15 @@ from pydantic import BaseModel  # noqa: E402
 
 from . import agent, llm  # noqa: E402
 
-app = FastAPI(title="Unlockd")
+@asynccontextmanager
+async def _life(_app):
+    """Sessions survive a restart (data/sessions). Started here, not on import, so tests never write there."""
+    threading.Thread(target=agent.autosave, daemon=True).start()
+    yield
+    agent.save_all()
+
+
+app = FastAPI(title="Unlockd", lifespan=_life)
 STATIC = Path(__file__).parent / "static"
 UPLOADS = agent.OUT.parent / "uploads"
 PASSCODE = "" if os.getenv("JIA_OPEN") else os.getenv("DEMO_PASSCODE", "")  # JIA_OPEN: the owner turned the passcode off (data/open-demo)
@@ -29,12 +38,17 @@ def healthz():
     return {"ok": True}
 
 
-def _session(sid: str, passcode: str | None) -> dict:
+def _pass(passcode: str | None) -> None:
     if PASSCODE and not secrets.compare_digest(passcode or "", PASSCODE):
         raise HTTPException(401, "Wrong passcode")
-    if sid not in agent.SESSIONS:
+
+
+def _session(sid: str, passcode: str | None) -> dict:
+    _pass(passcode)
+    S = agent.load(sid)  # memory, else the saved copy on disk
+    if not S:
         raise HTTPException(404, "Session expired, please reload the page")
-    return agent.SESSIONS[sid]
+    return S
 
 
 def _run(S: dict, text: str, keep_live: bool = False) -> dict:
@@ -54,10 +68,37 @@ def index():
 
 @app.post("/api/session")
 def session(x_passcode: str | None = Header(None)):
-    if PASSCODE and not secrets.compare_digest(x_passcode or "", PASSCODE):
-        raise HTTPException(401, "Wrong passcode")
+    _pass(x_passcode)
     S = agent.new_session()  # no AI call here: the brief form comes first
     return {"id": S["id"], "state": agent.state(S)}
+
+
+@app.get("/api/v2/sessions")
+def saved_sessions(ids: str = "", x_passcode: str | None = Header(None)):
+    """A short summary of each saved session the browser names. Listed by id only: the app is public, so no one
+    can list sessions they didn't start."""
+    _pass(x_passcode)
+    out = []
+    for sid in dict.fromkeys(ids.split(",")[:30]):
+        S = agent.load(sid.strip())
+        if not S:
+            continue
+        v, p = S.get("v2") or {}, S["profile"]
+        out.append({"id": S["id"], "name": v2._natural((p.get("cv") or {}).get("name") or ""), "stage": v.get("stage", "brief"),
+                    "role": ((v.get("prefs") or {}).get("roles") or [p.get("target_role") or ""])[0] or "",
+                    "jobs": len(v.get("jobs") or []), "updated": agent.updated(S["id"])})
+    return {"sessions": out}
+
+
+class Sid(BaseModel):
+    id: str
+
+
+@app.post("/api/v2/sessions/delete")
+def delete_session(b: Sid, x_passcode: str | None = Header(None)):
+    _pass(x_passcode)
+    agent.forget(b.id)
+    return {"ok": True}
 
 
 class Msg(BaseModel):
@@ -279,7 +320,7 @@ def demo_file(name: str):
 
 @app.get("/files/{sid}/{name}")
 def files(sid: str, name: str):
-    S = agent.SESSIONS.get(sid)
+    S = agent.load(sid)
     if not S or name not in S["files"]:  # only files generated for this session
         raise HTTPException(404)
     return FileResponse(agent.OUT / sid / name, filename=name)

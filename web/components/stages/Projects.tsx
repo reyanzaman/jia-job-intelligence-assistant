@@ -239,7 +239,7 @@ function Visual({ v }: { v: HandbookT["visual"] }) {
   return (
     <figure className="hb-vis" role="img" aria-label={`Wireframe of ${v.title}: ${parts.join(", ")}`}>
       <div className="hb-vis-art" aria-hidden><Art kind={kind} title={v.title} parts={parts} /></div>
-      <figcaption className="tiny"><b>{v.title}</b> · a wireframe of the finished thing, not real data</figcaption>
+      <figcaption className="tiny">A sketch of the finished <b>{v.title}</b> (placeholder shapes, no real data)</figcaption>
     </figure>
   );
 }
@@ -253,7 +253,6 @@ type Sec = (typeof SECTIONS)[number][0];
 /** Written in part 2 of the handbook: shown as skeletons while the server writes them (the page polls). */
 const LATER = new Set<Sec>(["steps", "stretch", "present", "yours"]);
 
-const FEAT_ICONS: IconName[] = ["sparkle", "chart", "search", "shield", "rocket"];
 
 function Pending() {
   return (
@@ -269,8 +268,17 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
   switch (k) {
     case "build":
       return (<>
+        <div className="hb-brief">
+          <span className="hb-brief-ico"><Icon name="bulb" size={20} /></span>
+          <div><p className="hb-brief-what">You&apos;ll build <b>{h.visual.title || p.title}</b>.</p>
+            <p className="small">{[h.sources[0] && `It starts from ${h.sources[0].name} data`, h.stack.length > 0 && `uses ${h.stack.slice(0, 3).map((x) => x.name).join(", ")}`,
+              `and ends as the ${({ dashboard: "dashboard", app: "app", mobile: "app", report: "report", chat: "chatbot" } as Record<string, string>)[h.visual.kind] ?? "finished project"} sketched below`].filter(Boolean).join(", ")}.</p></div>
+        </div>
         <Visual v={h.visual} />
-        {h.build.length > 0 && <ul className="hb-feats" aria-label="The finished project">{h.build.map((b, i) => <li key={b}><span className="hb-feat-ico"><Icon name={FEAT_ICONS[i % FEAT_ICONS.length]} size={16} /></span>{b}</li>)}</ul>}
+        {h.build.length > 0 && <>
+          <h4 className="hb-h">When it&apos;s done, you&apos;ll have</h4>
+          <ul className="hb-feats" aria-label="When it's done, you'll have">{h.build.map((b) => <li key={b}><span className="hb-feat-ico"><Icon name="check" size={16} /></span>{b}</li>)}</ul>
+        </>}
       </>);
     case "stack": {
       const chain = [h.sources[0]?.name, ...h.stack.slice(0, 3).map((s) => s.name), h.visual.title].filter(Boolean) as string[];

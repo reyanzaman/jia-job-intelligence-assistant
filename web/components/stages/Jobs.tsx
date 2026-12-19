@@ -8,7 +8,7 @@ import type { JobCard, Market } from "@/lib/types";
 import { FitRing } from "../graphics/FitRing";
 import { JobsArt } from "../graphics/StageArt";
 import { Button } from "../ui/Button";
-import { Check, NumberField, SearchSelect, Select } from "../ui/Controls";
+import { Check, InfoTip, NumberField, SearchSelect, Select } from "../ui/Controls";
 import { Icon } from "../ui/Icon";
 import { Segmented } from "../ui/Segmented";
 import { StageHead } from "../ui/StageHead";
@@ -48,11 +48,9 @@ export function Logo({ job, size = 48 }: { job: Pick<JobCard, "logo" | "company"
 /** "Aina" from the CV name, or "" (then the copy simply drops the name). */
 export const firstName = (name?: string) => { const f = (name ?? "").trim().split(/\s+/)[0] ?? ""; return /^[\p{L}'-]{2,}$/u.test(f) ? f : ""; };
 
-const MYSIP = "https://www.nst.com.my/amp/business/home/2024/03/1028999/hr-ministry-empowers-young-talents-four-internship-incentives";
-const GLC = "https://mof.gov.my/portal/en/news/press-citations/glcs-gov-t-offices-to-pay-minimum-rm800-in-apprenticeship-allowance-anwar";
 const rm = (n?: number) => `RM${(n ?? 0).toLocaleString()}`;
 
-/** What the listings themselves say, counted in code (unlockd/engine.market), drawn small; the official floors as chips. */
+/** What the listings themselves say, counted in code (unlockd/engine.market): a slim side column beside the job list. */
 function MarketFacts({ m }: { m: Market }) {
   const p = m.pay;
   const most = Math.max(1, ...m.top_skills.map((s) => s.count));
@@ -62,66 +60,48 @@ function MarketFacts({ m }: { m: Market }) {
   const fresh = m.dated ? m.fresh_14d / m.dated : 0;
   const C = 2 * Math.PI * 15;
   return (
-    <section className="mk" aria-label="What these listings say">
-      <div className="mk-head">
-        <span className="section-label" style={{ margin: 0 }}>Across {m.listings} listings</span>
-        <span className="mk-floors">
-          <span className="tiny">Official floors:</span>
-          <a className="rt-src" href={MYSIP} target="_blank" rel="noreferrer noopener" aria-label="MySIP internships: at least RM600 a month for degree, RM500 for diploma. HR Ministry via NST, 2024 (opens in a new tab)">
-            <span className="rt-kind official">official</span>MySIP ≥ RM600<Icon name="ext" size={12} />
-          </a>
-          <a className="rt-src" href={GLC} target="_blank" rel="noreferrer noopener" aria-label="Government offices and GLCs: at least RM800 a month. Ministry of Finance, 2023 (opens in a new tab)">
-            <span className="rt-kind official">official</span>GLC ≥ RM800<Icon name="ext" size={12} />
-          </a>
-        </span>
-      </div>
-      <div className="mk-grid">
-        {m.top_skills.length > 0 && (
-          <div className="mk-tile">
-            <span className="mk-t"><Icon name="bars" size={15} />Most asked</span>
-            <ul className="mk-bars">
-              {m.top_skills.slice(0, 4).map((s, i) => (
-                <li key={s.skill} aria-label={`${s.skill}: ${s.count} of ${m.listings} listings`}>
-                  <span className="lbl">{s.skill}</span>
-                  <span className="track" aria-hidden><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: s.count / most }} transition={stagger(i, 0.05)} /></span>
-                  <b className="num">{s.count}</b>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+    <aside className="mk" aria-label={`What these ${m.listings} listings say`}>
+      <span className="section-label" style={{ margin: 0 }}>Across {m.listings} listings</span>
+      {m.top_skills.length > 0 && (
         <div className="mk-tile">
-          <span className="mk-t"><Icon name="wallet" size={15} />Pay a month</span>
-          {p.stated ? (
-            <>
-              <div className="mk-big"><b className="num">{rm(p.median)}</b><span className="tiny">median · {p.stated} state pay</span></div>
-              <div className="mk-range" role="img" aria-label={`Stated pay ${rm(p.low)} to ${rm(p.high)} a month, median ${rm(p.median)}; official floors RM600 and RM800`}>
-                <span className="band" style={{ left: at(p.low), width: `calc(${at(p.high)} - ${at(p.low)})` }} />
-                <span className="floor" style={{ left: at(600) }} title="MySIP floor RM600" />
-                <span className="floor" style={{ left: at(800) }} title="GLC floor RM800" />
-                <span className="med" style={{ left: at(p.median) }} />
-              </div>
-              <div className="mk-axis tiny" aria-hidden><span>{p.low === p.high ? rm(p.low) : `${rm(p.low)}–${rm(p.high)}`} stated</span><span>┆ official floors</span></div>
-            </>
-          ) : <p className="small" style={{ margin: 0 }}>None of them state an allowance; ask before you accept.</p>}
+          <span className="mk-t"><Icon name="bars" size={14} />Most asked</span>
+          <ul className="mk-bars">
+            {m.top_skills.slice(0, 4).map((s, i) => (
+              <li key={s.skill} aria-label={`${s.skill}: ${s.count} of ${m.listings} listings`}>
+                <span className="lbl">{s.skill}</span>
+                <span className="track" aria-hidden><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: s.count / most }} transition={stagger(i, 0.05)} /></span>
+                <b className="num">{s.count}</b>
+              </li>
+            ))}
+          </ul>
         </div>
-        {m.median_age_days != null && (
-          <div className="mk-tile mk-fresh">
-            <span className="mk-t"><Icon name="clock" size={15} />Freshness</span>
-            <div className="row tight" style={{ flexWrap: "nowrap", gap: 12 }}>
-              <svg viewBox="0 0 36 36" width="48" height="48" role="img" aria-label={`${m.fresh_14d} of ${m.dated} posted in the last 14 days`}>
-                <circle cx="18" cy="18" r="15" fill="none" stroke="var(--bg-2)" strokeWidth="5" />
-                <motion.circle cx="18" cy="18" r="15" fill="none" stroke="var(--mint)" strokeWidth="5" strokeLinecap="round" transform="rotate(-90 18 18)"
-                  strokeDasharray={C} initial={{ strokeDashoffset: C }} animate={{ strokeDashoffset: C * (1 - fresh) }} transition={{ ...spring, duration: 0.9 }} />
-                <text x="18" y="21" textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--ink)">{Math.round(fresh * 100)}%</text>
-              </svg>
-              <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{m.fresh_14d} of {m.dated}</b> in 14 days<br />
-                <span className="tiny">median {m.median_age_days} days old</span></span>
+      )}
+      <div className="mk-tile">
+        <span className="mk-t"><Icon name="wallet" size={14} />Pay a month
+          <InfoTip label="About pay">{p.stated ? `Median of the ${p.stated} listing${p.stated === 1 ? "" : "s"} that state pay. ` : ""}Official floors, shown as dashed lines: MySIP internships RM600 (degree), government offices and GLCs RM800.</InfoTip></span>
+        {p.stated ? (
+          <>
+            <div className="mk-big"><b className="num">{rm(p.median)}</b><span className="tiny">median</span></div>
+            <div className="mk-range" role="img" aria-label={`Stated pay ${rm(p.low)} to ${rm(p.high)} a month, median ${rm(p.median)}; official floors RM600 and RM800`}>
+              <span className="band" style={{ left: at(p.low), width: `calc(${at(p.high)} - ${at(p.low)})` }} />
+              <span className="floor" style={{ left: at(600) }} />
+              <span className="floor" style={{ left: at(800) }} />
+              <span className="med" style={{ left: at(p.median) }} />
             </div>
-          </div>
-        )}
+          </>
+        ) : <span className="tiny">None state pay; ask first.</span>}
       </div>
-    </section>
+      {m.median_age_days != null && (
+        <div className="mk-tile mk-fresh">
+          <svg viewBox="0 0 36 36" width="40" height="40" aria-hidden>
+            <circle cx="18" cy="18" r="15" fill="none" stroke="var(--bg-2)" strokeWidth="5" />
+            <motion.circle cx="18" cy="18" r="15" fill="none" stroke="var(--mint)" strokeWidth="5" strokeLinecap="round" transform="rotate(-90 18 18)"
+              strokeDasharray={C} initial={{ strokeDashoffset: C }} animate={{ strokeDashoffset: C * (1 - fresh) }} transition={{ ...spring, duration: 0.9 }} />
+          </svg>
+          <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{m.fresh_14d} of {m.dated}</b><br /><span className="tiny">posted in the last 14 days</span></span>
+        </div>
+      )}
+    </aside>
   );
 }
 
@@ -254,11 +234,15 @@ export function Jobs() {
     );
   }
   return (
-    <div className="stack-lg">
-      <StageHead eyebrow="Step 2 · Jobs" title={<>{jobs.length} job{jobs.length === 1 ? "" : "s"} matched for {firstName(state.profile.name) || "you"}</>}
-        lead={<>{counts["Strong apply"] ? `${counts["Strong apply"]} strong matches. ` : ""}Percentages estimate a callback, not a promise.</>}
-        art={<JobsArt />} />
-      {state.market && state.market.listings > 0 && <MarketFacts m={state.market} />}
+    <div className="jb">
+      <header className="jb-head">
+        <span className="eyebrow">Step 2 · Jobs</span>
+        <div className="jb-title">
+          <h1 className="display">{jobs.length} job{jobs.length === 1 ? "" : "s"} matched for {firstName(state.profile.name) || "you"}</h1>
+          {counts["Strong apply"] > 0 && <span className="pill have">{counts["Strong apply"]} strong</span>}
+          <InfoTip label="About the percentages">Callback chance estimates a callback, not a promise. Skill fit, distance and chance are computed in code from each listing.</InfoTip>
+        </div>
+      </header>
       <div className="toolbar" role="toolbar" aria-label="Filter and sort jobs">
         <div className="top-n">
           <label htmlFor="top-n" className="small">Show top</label>
@@ -279,12 +263,17 @@ export function Jobs() {
           {allShown ? `Deselect all ${shown.length}` : `Select all ${shown.length}`}
         </Button>
       </div>
-      <motion.div className="jobs" layout>
-        <AnimatePresence mode="popLayout">
-          {shown.map((j, i) => <Card key={j.id} job={j} on={sel.has(j.id)} toggle={() => toggle(j.id)} i={i} mode={sort === "fit" ? "fit" : "chance"} />)}
-        </AnimatePresence>
-      </motion.div>
-      {!shown.length && <p className="sub">No jobs match these filters.</p>}
+      <div className="jb-grid">
+        <div>
+          <motion.div className="jobs" layout>
+            <AnimatePresence mode="popLayout">
+              {shown.map((j, i) => <Card key={j.id} job={j} on={sel.has(j.id)} toggle={() => toggle(j.id)} i={i} mode={sort === "fit" ? "fit" : "chance"} />)}
+            </AnimatePresence>
+          </motion.div>
+          {!shown.length && <p className="sub">No jobs match these filters.</p>}
+        </div>
+        {state.market && state.market.listings > 0 && <MarketFacts m={state.market} />}
+      </div>
       <AnimatePresence>
         {n > 0 && (
           <motion.div className="footer-bar" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={spring} role="region" aria-label="Selection">

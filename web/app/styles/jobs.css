@@ -43,32 +43,40 @@
 .plan-actions { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: center; }
 .plan-actions .rec-tag { font-size: var(--t-12); padding: 0 8px; border-radius: 99px; background: color-mix(in srgb, currentColor 16%, transparent); font-weight: 700; }
 
-/* Market facts on the Jobs board: counted from the listings (Jobs.tsx MarketFacts). .rt-src/.rt-kind come from cv.css. */
-.stage-head:has(+ .mk) { margin-bottom: calc(var(--s3) - var(--s6)); }  /* the facts sit right under the header */
-.mk { display: grid; gap: var(--s3); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--panel); }
-.mk-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
-.mk-floors { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
-.mk-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); }
+/* Jobs board: a one-line header, the toolbar, then the job list with a slim market column beside it (sticky on desktop) */
+.jb { display: grid; gap: var(--s4); }
+.jb-head { display: grid; gap: 4px; }
+.jb-title { display: flex; align-items: center; gap: var(--s2) var(--s3); flex-wrap: wrap; min-width: 0; }
+.jb-title h1 { font-size: clamp(var(--t-24), 2.6vw, var(--display)); text-wrap: balance; }
+.jb .toolbar { margin: 0; }
+.jb-grid { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: var(--s4); align-items: start; }
+.jb-grid .jobs { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+@media (max-width: 1100px) { .jb-grid { grid-template-columns: 1fr; } }
+
+/* Market facts (Jobs.tsx MarketFacts), counted from the listings */
+.mk { position: sticky; top: calc(var(--header-h) + var(--s4)); display: grid; gap: var(--s4); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r-card); background: var(--panel); }
+.mk .section-label { color: var(--muted); font-size: var(--t-12); }
 .mk-tile { display: grid; align-content: start; gap: var(--s2); min-width: 0; }
-.mk-tile + .mk-tile { border-left: 1px solid var(--line); padding-left: var(--s4); }
-.mk-t { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-13); font-weight: 650; color: var(--ink-2); }
+.mk-tile + .mk-tile { border-top: 1px solid var(--line); padding-top: var(--s3); }
+.mk-t { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-12); font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); white-space: nowrap; }
 .mk-t svg { color: var(--brand); }
-.mk-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.mk-bars li { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 2.5ch; align-items: center; gap: var(--s2); font-size: var(--t-12); }
+.mk-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.mk-bars li { display: grid; grid-template-columns: minmax(0, 6.5em) minmax(0, 1fr) 2.5ch; align-items: center; gap: var(--s2); font-size: var(--t-12); }
 .mk-bars .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
-.mk-bars .track { height: 8px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.mk-bars .track { height: 6px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
 .mk-bars .track i { display: block; height: 100%; border-radius: inherit; background: var(--brand); transform-origin: left; }
 .mk-bars b { text-align: right; color: var(--ink); }
-.mk-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.mk-big { display: flex; align-items: baseline; gap: 6px; }
 .mk-big b { font-size: var(--t-20); font-weight: 750; letter-spacing: -0.02em; }
-.mk-range { position: relative; height: 10px; margin-top: 6px; border-radius: 99px; background: var(--bg-2); }
+.mk-range { position: relative; height: 8px; margin: 4px 0; border-radius: 99px; background: var(--bg-2); }
 .mk-range .band { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 99px; background: color-mix(in srgb, var(--mint) 55%, transparent); }
 .mk-range .floor { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px dashed var(--muted); }
 .mk-range .med { position: absolute; top: 50%; width: 14px; height: 14px; translate: -50% -50%; border-radius: 50%; background: var(--mint-ink); border: 2px solid var(--panel); }
-.mk-axis { display: flex; justify-content: space-between; }
-@media (max-width: 900px) {
-  .mk-grid { grid-template-columns: 1fr; }
-  .mk-tile + .mk-tile { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: var(--s3); }
+.mk-fresh { grid-auto-flow: column; justify-content: start; align-items: center; gap: var(--s3); }
+@media (max-width: 1100px) {
+  .mk { position: static; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .mk .section-label { grid-column: 1 / -1; }
+  .mk-tile + .mk-tile { border-top: 0; padding-top: 0; }
 }
 
 /* Job card: why this skill fit / chance (Jobs.tsx Reasons), for the active sort */
@@ -89,26 +97,11 @@
 .srch-boards .tiny { color: var(--muted); margin-right: 2px; }
 .srch-boards .pill { padding: 0 8px; }
 
-/* Jobs header + market card, compact: smaller art, icon badges, airy tiles, thinner bars */
-.stage-head:has(+ .mk) .art { width: 150px; height: 104px; }
-.mk { padding: var(--s4) var(--s5); gap: var(--s4); background: linear-gradient(180deg, var(--panel), var(--panel-2)); }
-.mk-head .section-label { color: var(--muted); }
-.mk-grid { gap: var(--s5); align-items: center; }
-.mk-tile + .mk-tile { padding-left: var(--s5); }
-.mk-t { font-size: var(--t-12); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); gap: 8px; }
-.mk-t svg { box-sizing: content-box; padding: 5px; border-radius: 8px; background: var(--brand-soft); }
-.mk-bars { gap: 6px; }
-.mk-bars .track { height: 6px; }
-.mk-big b { font-size: var(--t-24); }
-.mk-range { height: 8px; }
-@media (max-width: 900px) { .mk-tile + .mk-tile { padding-left: 0; } .mk-grid { gap: var(--s3); } }
-
 /* Jobs: guidance next to Show top / Select all */
 .tb-hint { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-13); color: var(--muted); white-space: nowrap; }
 .tb-hint svg { color: var(--brand); flex: none; }
 @media (max-width: 900px) { .tb-hint { display: none; } }
 
-.mk-axis { flex-wrap: wrap; gap: 2px var(--s2); }
 
 /* Skill check as its own section (Analysis.tsx SkillCheck + ProofChart): the check on the left, what proof is worth on the right */
 .vf-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; gap: var(--s5);

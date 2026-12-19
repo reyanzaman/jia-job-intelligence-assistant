@@ -102,6 +102,11 @@ function useNarration(lines: { key: string; text: string }[], ms = 1400) {
   return { cur: lines[k], past: lines.slice(Math.max(0, k - 2), k).reverse() };
 }
 
+/** A search that ends sooner than this (cached results) stays on screen until then, so its lines can be read (app/page.tsx). */
+export const MIN_SEARCH_MS = 7000;
+/** Window event that skips the rest of that wait. */
+export const SKIP_SEARCH = "jia:skip-search";
+
 type Row = { key: string; src: string; role?: string; state: "todo" | "doing" | "done" | "error"; res: string };
 
 /** Step 2: one screen. The globe fills with pins, a live line says what JIA is doing, and the list shows every source. */
@@ -116,6 +121,7 @@ export function Search() {
   const n = state?.jobs.length || found(steps);
   const place = p?.anywhere ? "anywhere" : p?.location?.label;
   const failed = !!state && !state.busy && steps.some((s) => s.tool === "error");
+  const ready = state?.stage === "jobs";  // results are in; page.tsx keeps this screen up a moment longer
 
   // Narration: a line when each step starts and when it ends, all from the server's real steps.
   const lines = [{ key: "start", text: `Starting the search${place ? ` around ${place}` : ""}…` }];
@@ -180,7 +186,7 @@ export function Search() {
       <div className="srch-side">
         <div className="stack" style={{ gap: 6 }}>
           <span className="eyebrow">Step 2 · Search</span>
-          <h1 id="srch-h">{failed ? "The search hit a problem" : "Searching live job boards for you"}</h1>
+          <h1 id="srch-h">{failed ? "The search hit a problem" : ready ? "Search done" : "Searching live job boards for you"}</h1>
         </div>
 
         <div className="srch-narr">
@@ -229,6 +235,10 @@ export function Search() {
           <div className="row">
             <Button variant="primary" onClick={retry} disabled={pending}>{retrying ? <Working label="Restarting the search…" /> : "Try the search again"}</Button>
             <Button onClick={() => go("brief")}>Edit my brief</Button>
+          </div>
+        ) : ready ? (
+          <div className="row">
+            <Button variant="primary" onClick={() => dispatchEvent(new Event(SKIP_SEARCH))}>Show the {state.jobs.length} jobs<Icon name="arrow" /></Button>
           </div>
         ) : (
           <p className="srch-foot">Google Jobs gathers listings from many boards and career sites at once. A board that doesn&apos;t answer falls back to saved listings. Scoring is done in code, not by AI.</p>

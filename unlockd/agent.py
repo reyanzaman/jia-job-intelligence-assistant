@@ -1,5 +1,6 @@
 """The Unlockd agent: a tool-calling loop whose market tools are locked until the intake checklist is complete."""
 import json
+import os
 import re
 import secrets
 import threading
@@ -17,7 +18,7 @@ from .engine import best_role, nearby, rank, relevant, unlock
 from .skills import canon, nice, scan
 
 OUT = jobsdb.DB.parent / "out"
-SESSIONS: dict[str, dict] = {}  # ponytail: in-memory sessions; persist to SQLite if students need to come back later
+SESSIONS: dict[str, dict] = {}  # live sessions; each is also saved to data/sessions/<sid>.json (see save/load below)
 
 REQUIRED = {
     "target_role": "the kind of internship they want",
@@ -164,6 +165,119 @@ def new_session() -> dict:
                      "files": set(), "applications": {}, "original_xray": None, "live": [],
                      "profile": {"skills": {}, "cv": None, "remote_ok": True, "confirmed": False}}
     return SESSIONS[sid]
+
+
+# ---------------------------------------------------------------- saved sessions: data/sessions/<sid>.json
+SAVED = jobsdb.DB.parent / "sessions"
+_SID = re.compile(r"[A-Za-z0-9_-]{8,64}")
+_saved: dict[str, tuple[int, float]] = {}  # sid -> (hash of the last text written, when it changed)
+_load_lock = threading.Lock()
+RESTARTED = "JIA restarted while this was running. Please try again."
+
+
+def _enc(o):
+    """JSON for the odd values a session holds: sets, bytes (the sample CV PDF), paths. Threads and events are dropped."""
+    if isinstance(o, (set, frozenset)):
+        return {"__set__": list(o)}
+    if isinstance(o, bytes):
+        import base64
+        return {"__b64__": base64.b64encode(o).decode()}
+    return str(o) if isinstance(o, Path) else None
+
+
+def _dec(d: dict):
+    if "__set__" in d and len(d) == 1:
+        return set(d["__set__"])
+    if "__b64__" in d and len(d) == 1:
+        import base64
+        return base64.b64decode(d["__b64__"])
+    return d
+
+
+def save(S: dict) -> bool:
+    """Write the session if it changed since the last write (atomic: temp file, then replace). False if unchanged."""
+    text = json.dumps(S, default=_enc, ensure_ascii=False)  # may raise if another thread changes S mid-dump: caller retries
+    h = hash(text)
+    if _saved.get(S["id"], (None,))[0] == h:
+        return False
+    SAVED.mkdir(parents=True, exist_ok=True)
+    tmp = SAVED / f"{S['id']}.json.tmp"
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, SAVED / f"{S['id']}.json")
+    _saved[S["id"]] = (h, time.time())
+    return True
+
+
+def _settle(S: dict) -> dict:
+    """Nothing runs after a restart: work that was mid-flight comes back as failed or idle, never stuck."""
+    v = S.get("v2")
+    S["chat_busy"] = False
+    for e in (S.get("log") or []) + (S.get("live") or []):
+        if e.get("state") == "running":
+            e.update(state="error", summary=RESTARTED, t1=time.time())
+    if v:
+        v.update(busy=False, jobs_running=0)
+        if v.get("stage") == "search":
+            v["stage"] = "jobs" if v.get("jobs") else "brief"
+        if (v.get("course") or {}).get("status") in ("queued", "running"):
+            v["course"].update(status="failed", phase="", message=RESTARTED)
+        for a in (v.get("applications") or {}).values():
+            if a.get("status") in ("filling", "awaiting_approval") or (a.get("status") == "draft" and not a.get("cover_letter")):
+                a.update(status="failed", stop="error", error=RESTARTED + " Nothing was submitted by JIA.")
+        for p in v.get("projects") or []:
+            p["writing"] = False
+        for r in (v.get("arena") or {}).get("rounds") or []:
+            if (r.get("challenge") or {}).get("status") == "running":
+                r["challenge"]["status"] = "error"
+    return S
+
+
+def load(sid: str) -> dict | None:
+    """The session from memory, else from disk (settled, see _settle). None if it doesn't exist."""
+    if sid in SESSIONS or not _SID.fullmatch(sid or ""):
+        return SESSIONS.get(sid)
+    with _load_lock:  # two requests for the same saved session must share one dict
+        if sid not in SESSIONS:
+            f = SAVED / f"{sid}.json"
+            try:
+                S = json.loads(f.read_text(encoding="utf-8"), object_hook=_dec)
+            except (OSError, ValueError):
+                return None
+            SESSIONS[sid] = _settle(S)  # idempotent, so the settled copy needn't be written back until something changes
+            _saved[sid] = (hash(json.dumps(S, default=_enc, ensure_ascii=False)), f.stat().st_mtime)
+        return SESSIONS[sid]
+
+
+def forget(sid: str) -> None:
+    """Delete a saved session: memory, its file, and the files made or uploaded for it."""
+    import shutil
+    if not _SID.fullmatch(sid or ""):
+        return
+    SESSIONS.pop(sid, None)
+    _saved.pop(sid, None)
+    (SAVED / f"{sid}.json").unlink(missing_ok=True)
+    for d in (OUT / sid, OUT.parent / "uploads" / sid):
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def updated(sid: str) -> float:
+    return _saved.get(sid, (None, time.time()))[1]
+
+
+def autosave(every: float = 3) -> None:
+    """Background loop: save every session that changed. ponytail: dumps each session every few seconds to spot
+    changes; mark sessions dirty per request if there are ever many at once."""
+    while True:
+        time.sleep(every)
+        save_all()
+
+
+def save_all() -> None:
+    for S in list(SESSIONS.values()):
+        try:
+            save(S)
+        except (RuntimeError, ValueError, TypeError, OSError) as e:  # changed mid-dump (next tick retries) or unwritable
+            print("[sessions] not saved:", S.get("id"), type(e).__name__, str(e)[:120], flush=True)
 
 
 def missing(p: dict) -> list[str]:

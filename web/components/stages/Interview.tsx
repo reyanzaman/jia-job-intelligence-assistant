@@ -88,33 +88,32 @@ export function Interview() {
         <div className="soon"><p className="h4">Pick some jobs first</p><p className="small">Interviews follow the jobs you pick.</p></div>
       ) : (
         <>
-          {jobs.length > 1 && !inRoom && (
-            <div className="iv-progress" role="status">
-              <div className="row spread">
-                <b>{doneCount === jobs.length ? "Every interview done. Nice work." : `${doneCount} of ${jobs.length} interviews done`}</b>
-                {next && <Button size="sm" variant="primary" onClick={goNext}>Next interview<Icon name="arrow" size={14} /></Button>}
+          {!inRoom && (
+            <div className="card iv-setup">
+              <div className="iv-setup-top">
+                <span className="label" id="ij">Job{jobs.length > 1 && <span className="iv-count" role="status"> · {doneCount === jobs.length ? `all ${jobs.length} done` : `${doneCount} of ${jobs.length} done`}</span>}</span>
+                <div className="iv-setup-right">
+                  <div className="seg" role="group" aria-label="Interview mode">
+                    {MODES.map((o) => (
+                      <button key={o.value} type="button" aria-pressed={mode === o.value} onClick={() => setMode(o.value)}>
+                        {mode === o.value && <motion.span layoutId="seg-interview-mode" className="seg-pill" transition={spring} />}
+                        <span>{o.label}{o.rec && <span className="rec-badge">Recommended</span>}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {jobs.length > 1 && next && <Button size="sm" onClick={goNext}>Next interview<Icon name="arrow" size={14} /></Button>}
+                </div>
+              </div>
+              <div className="chips" role="radiogroup" aria-labelledby="ij">
+                {jobs.map((j) => (
+                  <button key={j.id} type="button" role="radio" aria-checked={jobId === j.id} aria-pressed={jobId === j.id} className="chip iv-job" onClick={() => setJobId(j.id)}>
+                    <Logo job={j} size={32} /><span className="iv-job-text">{j.title}<span className="tiny" style={{ display: "block" }}>{j.company}</span>
+                      <span className={`iv-state ${done(j.id) ? "done" : "todo"}`}>{done(j.id) ? <><Icon name="check" size={12} />Done</> : "Not done"}</span></span>
+                  </button>
+                ))}
               </div>
             </div>
           )}
-          {!inRoom && <div className="stack" style={{ gap: 8 }}>
-            <span className="label" id="ij">Job</span>
-            <div className="chips" role="radiogroup" aria-labelledby="ij">
-              {jobs.map((j) => (
-                <button key={j.id} type="button" role="radio" aria-checked={jobId === j.id} aria-pressed={jobId === j.id} className="chip iv-job" onClick={() => setJobId(j.id)}>
-                  <Logo job={j} size={32} /><span className="iv-job-text">{j.title}<span className="tiny" style={{ display: "block" }}>{j.company}</span>
-                    <span className={`iv-state ${done(j.id) ? "done" : "todo"}`}>{done(j.id) ? <><Icon name="check" size={12} />Done</> : "Not done"}</span></span>
-                </button>
-              ))}
-            </div>
-          </div>}
-          {!inRoom && <div className="seg" role="group" aria-label="Interview mode">
-            {MODES.map((o) => (
-              <button key={o.value} type="button" aria-pressed={mode === o.value} onClick={() => setMode(o.value)}>
-                {mode === o.value && <motion.span layoutId="seg-interview-mode" className="seg-pill" transition={spring} />}
-                <span>{o.label}{o.rec && <span className="rec-badge">Recommended</span>}</span>
-              </button>
-            ))}
-          </div>}
           {mode === "regular" ? <Regular jobId={jobId} /> : <ArenaPanel key={jobId} jobId={jobId} onNext={goNext} nextLabel={next ? `Next interview: ${next.company}` : undefined} away={away} onLeave={() => setAway(true)} onEnter={() => setAway(false)} />}
         </>
       )}

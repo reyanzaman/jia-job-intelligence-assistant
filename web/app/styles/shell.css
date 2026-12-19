@@ -115,3 +115,11 @@
 .net-banner > svg { color: var(--warn, #d97706); flex: none; }
 .net-banner.offline > svg { color: var(--danger, #dc2626); }
 .bf-retry { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* header: saved sessions sheet */
+.sess-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.sess { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.sess.cur { border-color: color-mix(in srgb, var(--brand) 45%, transparent); background: var(--brand-soft); }
+.sess-txt { display: grid; gap: 2px; min-width: 0; }
+.sess-txt b, .sess-txt .tiny { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sess .row { flex-wrap: nowrap; flex: none; }

@@ -2,6 +2,7 @@
 .venv/
 __pycache__/
 data/out/
+data/sessions/
 data/uploads/
 data/tts_cache/
 data/voice_samples/

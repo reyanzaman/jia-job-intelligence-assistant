@@ -22,6 +22,19 @@ export const sid = {
   set: (v: string) => sessionStorage.setItem(SID_KEY, v),
   clear: () => sessionStorage.removeItem(SID_KEY),
 };
+/** This browser's own saved sessions, most recent first (localStorage, so they outlive the tab). Only these are ever listed. */
+const LIST_KEY = "jia-sessions";
+export const savedSessions = {
+  list: (): string[] => {
+    try { const v = JSON.parse(localStorage.getItem(LIST_KEY) ?? "[]"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; }
+    catch { return []; }
+  },
+  set: (ids: string[]) => { try { localStorage.setItem(LIST_KEY, JSON.stringify(ids.slice(0, 30))); } catch { /* private mode */ } },
+  add: (id: string) => savedSessions.set([id, ...savedSessions.list().filter((x) => x !== id)]),
+  remove: (id: string) => savedSessions.set(savedSessions.list().filter((x) => x !== id)),
+};
+export type SessionSummary = { id: string; name: string; role: string; stage: Stage; jobs: number; updated: number };
+
 /** Start over: forget everything this tab stored (session id, CV draft, anything else) except the passcode. */
 export function clearTabStorage() {
   const keep = passcode.get();
@@ -107,8 +120,11 @@ export const api = {
   newSession: async () => {
     const r = await j<{ id: string }>("/api/session", { method: "POST" });
     sid.set(r.id);
+    savedSessions.add(r.id);
     return r.id;
   },
+  sessions: (ids: string[]) => j<{ sessions: SessionSummary[] }>(`/api/v2/sessions?ids=${encodeURIComponent(ids.join(","))}`),
+  deleteSession: (sessionId: string) => j<{ ok: boolean }>("/api/v2/sessions/delete", { json: { id: sessionId } }),
   info: () => j<{ provider: string; model: string; voice: string; voice_ready: boolean; default_voice: string }>("/api/info"),
   state: () => j<JiaState>(q("/api/v2/state")),
   stage: (stage: Stage) => j<JiaState>("/api/v2/stage", { json: { id: id(), stage } }),
