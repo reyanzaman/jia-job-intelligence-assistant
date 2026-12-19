@@ -369,6 +369,57 @@ PREF_KEYS = {"location", "radius_km", "remote_ok", "anywhere", "countries", "wor
              "salary_min", "start_date", "months_experience", "has_degree", "needs_sponsorship", "links", "name", "email", "phone", "education"}
 
 
+@router.post("/api/v2/brief/prefill")
+def brief_prefill(id: str = Form(...), cv: UploadFile = File(...), x_passcode: str | None = Header(None)):
+    """What the brief form can fill from a CV the moment it is dropped in: skills, experience, links, city and months of
+    experience. The AI only reads what the CV says (cv.extract_profile, cached, so submitting the brief doesn't pay
+    again); the months are counted in code from the CV's dates. Nothing is stored in the profile until the brief is sent."""
+    from .cv import extract_profile, months_between, read_text
+    from .server import _save_upload
+    S = session(id, x_passcode)
+    path = _save_upload(S, cv, "prefill")
+    try:
+        text, _ = read_text(path)
+    except Exception:  # noqa: BLE001  unreadable file: the form just isn't filled
+        raise HTTPException(400, "JIA couldn't read text from this file. Fill the form in yourself.")
+    finally:
+        path.unlink(missing_ok=True)
+    if len(text.strip()) < 40:
+        raise HTTPException(400, "Almost no text could be read from this file. Fill the form in yourself.")
+    prof = extract_profile(text, S["id"])
+    c = prof["cv"]
+    known = set(prof["evidence"])
+    other = [str(x).strip() for x in c.get("other_skills") or [] if str(x).strip()
+             and not all(canon(p) in known for p in re.split(r"\s*[/,&+]\s*|\s+and\s+", str(x)) if p.strip())]  # "HTML / CSS" when both are in
+    skills = list(dict.fromkeys([nice(k) for k in sorted(known)] + other))
+    s_ = lambda x: str(x or "").strip()  # noqa: E731
+    lines = [f"{', '.join(x for x in (s_(e.get('title')), s_(e.get('org'))) if x)}"
+             + (f" ({s_(e.get('dates'))})" if s_(e.get("dates")) else "")
+             + (f": {'; '.join(s_(b) for b in e.get('bullets') or [] if s_(b))}" if e.get("bullets") else "")
+             for e in c.get("experience") or [] if isinstance(e, dict) and (s_(e.get("title")) or s_(e.get("org")))]
+    lines += [f"Project: {s_(pj.get('name'))}" + (f": {'; '.join(s_(b) for b in pj.get('bullets') or [] if s_(b))}" if pj.get("bullets") else "")
+              for pj in c.get("projects") or [] if isinstance(pj, dict) and s_(pj.get("name"))]
+    exp, used = "", 0
+    for ln in lines:  # whole lines only, within the form's 4,000-character limit
+        if used + len(ln) + 1 > 3900:
+            break
+        exp += ln + "\n"
+        used += len(ln) + 1
+    t = time.localtime()
+    spans = [months_between(s_(e.get("dates")), (t.tm_year, t.tm_mon)) for e in c.get("experience") or [] if isinstance(e, dict)]
+    links = [s_(x) for x in c.get("links") or [] if s_(x)]
+    gh = next((x for x in links if "github.com" in x.lower()), "")
+    gh = re.sub(r"^(?:https?://)?(?:www\.)?github\.com/", "https://github.com/", gh) if gh else ""
+    site = next((x for x in links if not re.search(r"github\.com|linkedin\.com|@", x, re.I)), "")
+    site = site if not site or site.startswith("http") else f"https://{site}"
+    return {"skills": ", ".join(skills)[:1000].rsplit(",", 1)[0] if len(", ".join(skills)) > 1000 else ", ".join(skills),
+            "experience": exp.strip(), "github": gh if gh and _GH.fullmatch(gh) else "",
+            "portfolio": site if re.fullmatch(r"https?://[^\s/$.?#][^\s]*\.[^\s]+", site) else "",
+            "city": s_(c.get("location"))[:120],
+            "months": min(600, sum(x for x in spans if x)) if any(spans) else None,
+            "name": s_(c.get("name"))[:80]}
+
+
 @router.post("/api/v2/brief")
 def brief(id: str = Form(...), prefs: str = Form("{}"), github: str = Form(""), portfolio: str = Form(""),
           skills: str = Form(""), experience: str = Form(""), cv: UploadFile | None = File(None), linkedin: UploadFile | None = File(None),
@@ -1009,7 +1060,7 @@ def brief_summary(id: str, x_passcode: str | None = Header(None)):
                          for x in cv.get("projects") or [] if isinstance(x, dict) and x.get("name")][:8],
             "languages": [txt(x, 40) for x in cv.get("languages") or []][:8],
             "certifications": [txt(x, 120) for x in cv.get("certifications") or []][:6],
-            "other_skills": [txt(x, 40) for x in p.get("other_skills") or []][:16],
+            "other_skills": list(dict.fromkeys(txt(x, 60) for x in p.get("other_skills") or []))[:60],
             "location": txt((pr.get("location") or {}).get("label") or cv.get("location")),
             "months": pr.get("months_experience") if pr.get("months_experience") not in (None, "") else None}
 

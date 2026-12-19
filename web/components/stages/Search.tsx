@@ -11,6 +11,7 @@ import { Icon } from "../ui/Icon";
 import { CountUp } from "../ui/CountUp";
 import { Button } from "../ui/Button";
 import { Working } from "../ui/Controls";
+import "@/app/styles/jobs.css";
 
 export function StepList({ steps }: { steps: Step[] }) {
   return (
@@ -43,10 +44,25 @@ const ADZUNA = new Set(["Singapore", "United Kingdom", "United States", "Austral
 const EUROPE = new Set(["Germany", "Netherlands", "France", "Spain", "Ireland"]);
 function planned(p: Profile): string[] {
   const cs = (p.countries?.length ? p.countries : ["Malaysia"]).slice(0, 3);
-  const srcs = [...cs.map((c) => `Google Jobs · ${c}`), ...cs.filter((c) => ADZUNA.has(c)).map((c) => `Adzuna · ${c}`),
+  const srcs = [...cs.map((c) => `Google Jobs · ${c}`), ...cs.map((c) => `Indeed · ${c}`), ...cs.filter((c) => ADZUNA.has(c)).map((c) => `Adzuna · ${c}`),
     ...(p.remote_ok !== false || p.anywhere ? ["Remotive (remote, worldwide)"] : []),
     ...(p.anywhere || (p.countries ?? []).some((c) => EUROPE.has(c)) ? ["Arbeitnow (Europe)"] : [])];
   return (p.roles ?? []).flatMap((r) => srcs.map((s) => `Searching ${s} for “${r}”`));
+}
+
+// Boards Google Jobs (via JSearch) has actually returned listings from in JIA's own job store (unlockd.db `source`),
+// shown until this search's listings arrive; then the strip shows the real publishers of these listings instead.
+const VIA_GOOGLE = ["LinkedIn", "Jooble", "JobLeads", "Talent.com"];
+const VIA_GOOGLE_LOCAL: Record<string, string[]> = { Malaysia: ["JobStreet", "Hiredly", "Maukerja", "Foundit"], Singapore: ["MyCareersFuture", "Careers@Gov", "JobStreet"] };
+/** "Google Jobs via JSearch (LinkedIn Singapore)" → "LinkedIn Singapore"; "Indeed" → "Indeed". */
+const publisher = (src: string) => src.match(/\(([^()]+)\)$/)?.[1]?.trim() || src.replace(/ via JSearch$/, "").trim();
+function boards(jobs: JobCard[], p: Profile, plan: string[]) {
+  const n = new Map<string, number>();
+  jobs.forEach((j) => { const b = publisher(j.source || ""); if (b && b !== "?") n.set(b, (n.get(b) ?? 0) + 1); });
+  if (n.size) return { live: true, list: [...n].sort((a, b) => b[1] - a[1]).map(([b]) => b) };
+  const direct = [...new Set(plan.map((l) => l.match(SRC)?.[1]?.split(" ·")[0].replace(/ \(.+\)$/, "") ?? ""))].filter((b) => b && b !== "Google Jobs");
+  const local = (p.countries?.length ? p.countries : ["Malaysia"]).flatMap((c) => VIA_GOOGLE_LOCAL[c] ?? []);
+  return { live: false, list: [...new Set([...local, ...VIA_GOOGLE, ...direct, "Company career sites"])] };
 }
 
 const SRC = /^Searching (.+?) for “(.+)”$/;
@@ -59,7 +75,8 @@ function say(s: Step, skills: number, n: number): string {
     const [, src, role] = m;
     if (s.state === "running") return `Checking ${where(src)} for “${role}”…`;
     if (s.state === "done") {
-      const k = s.summary.match(/\d+/)?.[0] ?? "0";
+      const k = s.summary.match(/\d+/)?.[0];
+      if (!k) return `${where(src)} was skipped for now, so JIA uses its saved listings`;
       return /^up to date/i.test(s.summary) ? `${where(src)}: ${k} listings, already fresh` : `Found ${k} listings on ${where(src)}`;
     }
     return `${where(src)} didn't answer, so JIA uses its saved listings`;
@@ -120,7 +137,7 @@ export function Search() {
     const m = label.match(SRC);
     const st: Row["state"] = !s ? "todo" : s.state === "done" ? "done" : s.state === "running" ? "doing" : "error";
     const k = s ? s.summary.match(/\d+/)?.[0] : "";
-    const res = st === "doing" ? "checking…" : st === "error" ? "saved listings" : st === "done" ? (/^up to date/i.test(s!.summary) ? `${k} saved` : `${k} new`) : "";
+    const res = st === "doing" ? "checking…" : st === "error" ? "saved listings" : st === "done" ? (!k ? "saved listings" : /^up to date/i.test(s!.summary) ? `${k} saved` : `${k} new`) : "";
     return { key: `${i}-${label}`, src: m?.[1] ?? label, role: m?.[2], state: st, res };
   });
   const match = steps.find((s) => s.tool === "match");
@@ -145,6 +162,7 @@ export function Search() {
   const pins: JobCard[] = state.jobs.length ? state.jobs
     : Array.from({ length: Math.min(40, n) }, (_, i) => ({ id: `p${i}`, remote: i % 5 === 4 }) as JobCard);
   const retry = async () => { setRetrying(true); await act(() => api.search([])); setRetrying(false); };
+  const bd = boards(state.jobs, p, plan);
   const enter = reduce ? { opacity: 0 } : { opacity: 0, clipPath: "inset(0 100% 0 0)" };
   const shown = reduce ? { opacity: 1 } : { opacity: 1, clipPath: "inset(0 0% 0 0)" };
 
@@ -186,6 +204,13 @@ export function Search() {
         <div className="srch-prog">
           <div className="track" aria-hidden><motion.i animate={{ width: `${Math.max(4, (done / Math.max(1, rows.length)) * 100)}%` }} transition={{ type: "spring", bounce: 0, duration: 0.6 }} /></div>
           <small><span>{done} of {rows.length} steps</span><span>{place ? `Around ${place}` : ""}{p.remote_ok ? " · remote too" : ""}</span></small>
+          <div className="srch-boards" role="group" aria-label={bd.live ? "Boards these listings came from" : "Boards this search covers"}>
+            <span className="tiny">{bd.live ? `From ${bd.list.length} board${bd.list.length === 1 ? "" : "s"}:` : "Covers:"}</span>
+            {bd.list.slice(0, 10).map((b, i) => (
+              <motion.span key={b} className="pill neutral" initial={reduce ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: reduce ? 0 : i * 0.05 }}>{b}</motion.span>
+            ))}
+            {bd.list.length > 10 && <span className="pill neutral">+{bd.list.length - 10} more</span>}
+          </div>
         </div>
 
         <ol className="srch-steps" ref={list} aria-label="Sources JIA checks">
@@ -206,7 +231,7 @@ export function Search() {
             <Button onClick={() => go("brief")}>Edit my brief</Button>
           </div>
         ) : (
-          <p className="srch-foot">Live boards first. A board that doesn&apos;t answer falls back to saved listings. Scoring is done in code, not by AI.</p>
+          <p className="srch-foot">Google Jobs gathers listings from many boards and career sites at once. A board that doesn&apos;t answer falls back to saved listings. Scoring is done in code, not by AI.</p>
         )}
       </div>
     </section>

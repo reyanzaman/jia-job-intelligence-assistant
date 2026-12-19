@@ -17,7 +17,7 @@ from . import agent, llm  # noqa: E402
 app = FastAPI(title="Unlockd")
 STATIC = Path(__file__).parent / "static"
 UPLOADS = agent.OUT.parent / "uploads"
-PASSCODE = os.getenv("DEMO_PASSCODE", "")
+PASSCODE = "" if os.getenv("JIA_OPEN") else os.getenv("DEMO_PASSCODE", "")  # JIA_OPEN: the owner turned the passcode off (data/open-demo)
 if os.getenv("JIA_PUBLIC") and not PASSCODE:  # the owner's choice: runs open, but say loudly that anyone can spend the keys
     print("WARNING: no DEMO_PASSCODE set, so anyone with the link can use JIA on your API keys. "
           "The spending caps (SPEND_CAP_USD, SESSION_CAP_USD) still apply.", flush=True)

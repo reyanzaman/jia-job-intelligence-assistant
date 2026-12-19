@@ -87,3 +87,20 @@ for raw, want in (("Jun - Dec 2025", ("Jun 2025", "Dec 2025")), ("2023 - 2027 (e
     got = _dates(raw)
     assert got == want and all(DATE_RE.match(d) for d in got), (raw, got)
 print("cv date checks passed")
+
+# --- months of experience for the brief's prefill, counted in code from the CV's dates
+from unlockd.cv import months_between
+assert months_between("Jun - Dec 2025", (2026, 12)) == 7
+assert months_between("Jan 2026 – present", (2026, 12)) == 12
+assert months_between("2023 - 2024", (2026, 12)) == 24
+assert months_between("Summer 2025", (2026, 12)) is None and months_between("", (2026, 12)) is None
+print("test_cv_checks: prefill month counting passed")
+
+# --- grouped CV skills ("Category: a, b") are split, so every known part counts and only unknown parts are "other"
+from unittest import mock
+from unlockd import cv as _cv
+with mock.patch.object(_cv.llm, "chat", return_value={"skills": ["UI/UX Design: Figma, Canva", "Blender: 3D Modelling, Rendering", "React JS"]}):
+    _r = _cv.extract_profile("fictional grouped skills cv " * 4, "test")
+assert {"ui/ux", "figma", "graphic design", "3d modelling", "react"} <= set(_r["evidence"]), _r["evidence"]
+assert _r["cv"]["other_skills"] == ["Rendering"], _r["cv"]["other_skills"]
+print("test_cv_checks: grouped skills passed")

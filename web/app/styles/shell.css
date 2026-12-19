@@ -106,3 +106,9 @@
 .um-up { color: var(--mint-ink); font-weight: 650; }
 @media (max-width: 520px) { .um-lift li { grid-template-columns: minmax(0, 1fr) auto; } .um-bars { display: none; } }
 @media (prefers-reduced-motion: reduce) { .act-live { animation: none; } }
+
+/* Connection strip (NetBanner): offline or slow */
+.net-banner { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 8px;
+  margin-top: 8px; padding: 8px 14px; border-radius: 12px; font-size: 0.875rem; font-weight: 600; max-width: calc(100vw - 24px);
+  background: var(--warn, #b45309); color: #fff; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
+.net-banner.offline { background: var(--danger, #b91c1c); }

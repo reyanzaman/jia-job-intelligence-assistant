@@ -25,7 +25,11 @@ if (-not $ready) {
 # Load .env into this process only (values are never printed).
 Get-Content (Join-Path $Root ".env") | Where-Object { $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$' } | ForEach-Object {
     $null = $_ -match '^\s*([A-Z0-9_]+)\s*=\s*(.*)$'; [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim('"'), "Process") }
-if (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env before sharing, so strangers can't use your API keys." }
+# The file data\open-demo turns the passcode off (anyone with the link can use JIA; the spend caps in .env still apply).
+# Delete the file and restart JIA to ask for the passcode again.
+$Open = Test-Path (Join-Path $Root "data\open-demo")
+if ($Open) { $env:JIA_OPEN = "1" }  # the API then ignores DEMO_PASSCODE (an empty value would be reloaded from .env)
+elseif (-not $env:DEMO_PASSCODE) { throw "Set DEMO_PASSCODE in .env before sharing, so strangers can't use your API keys." }
 
 if ($Background -or $KeepAlive) {
     $url = Join-Path $Logs "public-url.txt"
@@ -130,7 +134,7 @@ try {
     $link = Restart-Tunnel
     Write-Log "JIA is live at $link"
     $link | Set-Content (Join-Path $Logs "public-url.txt")
-    Write-Host "  Passcode:  the DEMO_PASSCODE in .env"
+    Write-Host $(if ($Open) { "  Passcode:  none (data\open-demo is set): anyone with the link can use it" } else { "  Passcode:  the DEMO_PASSCODE in .env" })
     Write-Host "  Keep this window open and the laptop on power + Wi-Fi. Ctrl+C stops everything." -ForegroundColor Green
     if (-not $NoBrowser) { Start-Process $link }
 

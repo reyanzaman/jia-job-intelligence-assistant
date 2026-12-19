@@ -62,6 +62,7 @@ copy .env.example .env   # fill LLM_API_KEY and JSEARCH_KEY
 - **The Render deployment was removed on 12 Dec 2026** at the owner's request; there is no cloud host and no keep-awake workflow any more.
 - **Source:** public GitHub repo https://github.com/reyanzaman/jia-job-intelligence-assistant (branch `main`).
 - **Locked down:** every route that spends AI tokens checks `DEMO_PASSCODE`. With `JIA_PUBLIC` set, the app refuses to start without one. The passcode goes to judges only, never into git.
+- **Passcode off (20 Dec 2026, owner's request):** while the git-ignored file `data/open-demo` exists, `demo-up.ps1` sets `JIA_OPEN=1` and the API ignores `DEMO_PASSCODE` (it logs a warning; the spend caps still apply). Delete the file and restart JIA to turn the passcode back on.
 - **Resets:** sessions are in memory and the spend total is per process, so they reset when the server restarts.
 - **Why not Vercel:** serverless functions would lose the in-memory sessions and kill the background mission threads, and they have no Tesseract and can't write to SQLite.
 - **Hugging Face Space (ready, not live):** the `Dockerfile` runs the web app on port 7860 with the API behind it, and `scripts/deploy-hf.py <user>/<space>` uploads it (tested locally in Docker on 14 Dec 2026). Docker Spaces now need a paid PRO plan, so it is not deployed; the laptop + ngrok setup is the live one.

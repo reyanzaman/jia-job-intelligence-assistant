@@ -8,14 +8,18 @@ export function Sheet({ open, onClose, title, children, labelledBy }: { open: bo
   const reduce = useReducedMotion();
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
+  // The latest onClose, read at Escape time. Callers pass inline arrows, so with onClose in the effect's deps every
+  // parent render (each keystroke in a field inside the sheet) re-ran the effect: focus jumped out and back in, a keystroke was lost.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const t = setTimeout(() => ref.current?.querySelector<HTMLElement>("input,textarea,select,button")?.focus(), 50);
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose?.(); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") close.current?.(); };
     addEventListener("keydown", k);
     return () => { clearTimeout(t); removeEventListener("keydown", k); prev?.focus?.(); };
-  }, [open, onClose]);
+  }, [open]);
   return (
     <AnimatePresence>
       {open && (

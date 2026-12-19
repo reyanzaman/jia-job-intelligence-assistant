@@ -103,6 +103,21 @@ assert "- [ ] **1. Get the data**" in rd and "## Make it yours" in rd and "- Add
 assert milestones_left(rd) == 3 and milestones_left(rd.replace("- [ ]", "- [x]")) == 0 and milestones_left("# mine") is None
 assert "NOTES.md" in starter_files({**pj, "template": "ux-case"})  # non-code projects get notes per milestone
 
+# --- repo report: graded in code from GitHub's facts; unknowns are left out, never guessed
+from unlockd.prep import grade_repo  # noqa: E402
+
+empty = grade_repo({"readme": "", "files": [("src/main.py", 90), ("tests/test_main.py", 55)], "license": False, "found": set(),
+                    "commits": [(f"Starter: add {i}", "2026-12-01") for i in range(6)]}, ["Python", "SQL"])
+assert empty["grade"] == "F" and empty["score"] < 10 and len(empty["next"]) == 3, empty  # an untouched starter earns nothing
+assert {c["key"]: c["note"] for c in empty["criteria"]}["history"] == "0 commits on 0 days"
+good = grade_repo({"readme": "# Prices\n![shot](a.png)\n## How to run\n" + "word " * 320 + "\n- [x] one\n- [x] two",
+                   "files": [("src/a.py", 900), ("src/b.py", 2000), ("app/c.sql", 700), ("tests/test_a.py", 400), ("tests/test_b.py", 300),
+                             (".github/workflows/ci.yml", 300)], "license": True, "found": {"python", "sql"},
+                   "commits": [("work", f"2026-12-0{d}") for d in range(1, 6) for _ in range(3)]}, ["Python", "SQL"])
+assert good["score"] == 100 and good["grade"] == "A" and good["next"] == [] and len(good["criteria"]) == 8, good
+half = grade_repo({"found": {"python"}}, ["Python", "SQL"])  # GitHub unreadable: only the skills criterion counts
+assert [c["key"] for c in half["criteria"]] == ["skills"] and half["score"] == 50 and "missing SQL" in half["criteria"][0]["note"]
+
 # --- project handbook: the model words it; code keeps the sources, visual layout, repo tree and CV-line honesty
 from unlockd.prep import SOURCES, clean_handbook  # noqa: E402
 

@@ -19,3 +19,6 @@ data/ms-playwright/
 submission/JIA_Proposal.docx
 submission/JIA_Proposal.pdf
 submission/JIA_Pitch.pptx
+
+# local switch: the public demo runs without a passcode while this file exists (scripts/demo-up.ps1)
+data/open-demo

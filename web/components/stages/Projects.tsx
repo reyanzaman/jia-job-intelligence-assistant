@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { api, asState } from "@/lib/api";
 import { stagger } from "@/lib/motion";
 import { useJia } from "@/lib/store";
-import type { Handbook as HandbookT, Project, UnlockProject, VisualKind } from "@/lib/types";
+import type { Handbook as HandbookT, Project, RepoReport as RepoReportT, UnlockProject, VisualKind } from "@/lib/types";
+import { FitRing } from "../graphics/FitRing";
 import { PublishTick } from "../graphics/PublishTick";
 import { UnlockMeter } from "../graphics/UnlockMeter";
 import { Button } from "../ui/Button";
 import { ComingOnline } from "../ui/ComingOnline";
 import { useCycle, Working } from "../ui/Controls";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { StageHead } from "../ui/StageHead";
 import { Switch } from "../ui/Switch";
@@ -18,12 +19,7 @@ import { Switch } from "../ui/Switch";
 const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "jia-project";
 
 /** What a starter holds: the plan and empty files. JIA never writes the solution. */
-const TREE: [string, string][] = [
-  ["README.md", "your brief, milestones to tick, “make it yours” ideas"],
-  ["data/", "where to get the dataset or API"],
-  ["src/ · tests/", "empty files with a TODO per milestone"],
-  ["requirements / package", "the libraries to install"],
-];
+const TREE = ["README.md", "data/", "src/", "tests/"];
 
 function StarterSheet({ p, open, onClose, onDone }: { p: Project; open: boolean; onClose: () => void; onDone: () => void }) {
   const { act, notReady } = useJia();
@@ -58,24 +54,23 @@ function StarterSheet({ p, open, onClose, onDone }: { p: Project; open: boolean;
     <Sheet open={open} onClose={close} title="Create a starter">
       {notReady.has("/api/v2/projects/starter") ? <ComingOnline what="Project starters" /> : (
         <div className="stack">
-          <p className="small">A starting point, not the answer. You write the code.</p>
-          <ul className="pj-tree" aria-label="What the starter contains">
-            {TREE.map(([f, what]) => <li key={f}><Icon name="file" size={14} /><code>{f}</code><span>{what}</span></li>)}
+          <ul className="pj-tree" aria-label="The starter: a plan and empty files. You write the code.">
+            {TREE.map((f) => <li key={f}><Icon name={f.endsWith("/") ? "archive" : "file"} size={14} /><code>{f}</code></li>)}
           </ul>
           <Button variant="primary" onClick={zip} disabled={!!busy}>
-            {busy === "zip" ? <Working label="Packing your starter…" /> : <><Icon name="download" />Download starter (.zip)</>}
+            {busy === "zip" ? <Working label="Packing your starter…" /> : <><Icon name="download" />Download .zip</>}
           </Button>
-          <p className="pj-or"><span>or put it on your GitHub</span></p>
+          <p className="pj-or"><span>or on GitHub</span></p>
           <form className="stack" onSubmit={submit}>
             <div className="field">
-              <label htmlFor="tok">GitHub token <span className="opt">fine-grained, “Contents” write</span></label>
-              <input id="tok" className="input" type="password" autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)} required aria-describedby="tok-note" />
-              <span id="tok-note" className="hint"><Icon name="lock" size={12} /> Used once for this request. Never stored.</span>
+              <label htmlFor="tok">GitHub token</label>
+              <input id="tok" className="input" type="password" autoComplete="off" spellCheck={false} placeholder="github_pat_…" value={token} onChange={(e) => setToken(e.target.value)} required aria-describedby="tok-note" />
+              <span id="tok-note" className="hint" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><Icon name="lock" size={12} />Used once, never stored.</span>
             </div>
-            <div className="field"><label htmlFor="repo">Repository name</label><input id="repo" className="input" value={repo} onChange={(e) => setRepo(slug(e.target.value))} required /></div>
-            <Switch checked={priv} onChange={setPriv} label="Private repository" hint="Make it public when you want JIA to check it" />
+            <div className="field"><label htmlFor="repo">Repo name</label><input id="repo" className="input" value={repo} onChange={(e) => setRepo(slug(e.target.value))} required /></div>
+            <Switch checked={priv} onChange={setPriv} label="Private" hint="JIA can only check public repos" />
             {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
-            <div className="row">{busy === "repo" ? <Working label={label} /> : <><Button type="submit" disabled={!token || !!busy}><Icon name="github" />{err ? "Try again" : "Create starter repo"}</Button><Button variant="ghost" onClick={close}>Cancel</Button></>}</div>
+            <div className="row">{busy === "repo" ? <Working label={label} /> : <><Button type="submit" disabled={!token || !!busy}><Icon name="github" />{err ? "Try again" : "Create repo"}</Button><Button variant="ghost" onClick={close}>Cancel</Button></>}</div>
           </form>
         </div>
       )}
@@ -89,7 +84,7 @@ function DoneSheet({ p, open, onClose }: { p: Project; open: boolean; onClose: (
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => { if (open) setUrl((u) => u || p.repo_url); }, [open, p.repo_url]);
-  const label = useCycle(["Opening your repo…", `Looking for ${p.skills.slice(0, 2).join(" and ")}…`, "Reading the README and code…", "Rescoring your jobs…"], busy, 2400);
+  const label = useCycle(["Opening your repo…", `Looking for ${p.skills.slice(0, 2).join(" and ")}…`, "Reading the README, code and commits…", "Grading it…", "Rescoring your jobs…"], busy, 2400);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr("");
@@ -101,13 +96,48 @@ function DoneSheet({ p, open, onClose }: { p: Project; open: boolean; onClose: (
     <Sheet open={open} onClose={onClose} title="Check my repo">
       {notReady.has("/api/v2/projects/done") ? <ComingOnline what="Repo review" /> : (
         <form className="stack" onSubmit={submit}>
-          <p className="small">JIA reads your public repo, looks for {p.skills.join(", ")}, and rescores your jobs.</p>
+          <p className="small">JIA grades your public repo and rescores your jobs.</p>
           <div className="field"><label htmlFor="rurl">Repository URL</label><input id="rurl" className="input" type="url" placeholder="https://github.com/you/project" value={url} onChange={(e) => setUrl(e.target.value)} required /></div>
           {err && <p className="small" role="alert" style={{ color: "var(--amber-ink)" }}><Icon name="alert" size={14} /> {err}</p>}
           <div className="row">{busy ? <Working label={label} /> : <><Button type="submit" variant="primary" disabled={!/^https?:\/\/github\.com\//.test(url.trim())}>{err ? "Try again" : "Review it"}</Button><Button variant="ghost" onClick={onClose}>Cancel</Button></>}</div>
         </form>
       )}
     </Sheet>
+  );
+}
+
+const CRIT_ICON: Record<string, IconName> = { readme: "book", checklist: "check", skills: "target", code: "code", tests: "shield", history: "clock", ci: "bolt", license: "file" };
+const tone = (s: number) => (s >= 70 ? "good" : s >= 40 ? "mid" : "low");
+
+/** The repo report: every number graded in code from what GitHub shows (prep.grade_repo). */
+function RepoReport({ r, onAgain }: { r: RepoReportT; onAgain: () => void }) {
+  const reduce = useReducedMotion();
+  return (
+    <section className="rr" aria-label={`Repo report: grade ${r.grade}, ${r.score} out of 100`}>
+      <div className="rr-hero">
+        <FitRing value={r.score / 100} size={104} label={`${r.score} out of 100`} />
+        <div className="rr-grade"><b className={`rr-letter ${tone(r.score)}`}>{r.grade}</b><span className="tiny">Repo grade</span></div>
+        <Button size="sm" variant="ghost" className="rr-again" onClick={onAgain}><Icon name="reset" size={14} />Check again</Button>
+      </div>
+      <ul className="rr-rows">
+        {r.criteria.map((c, i) => (
+          <li key={c.key} className={tone(c.score)}>
+            <Icon name={CRIT_ICON[c.key] ?? "check"} size={14} />
+            <b>{c.label}</b>
+            <span className="rr-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={c.score} aria-label={c.label}>
+              <motion.i initial={reduce ? false : { width: 0 }} animate={{ width: `${Math.max(c.score, 3)}%` }} transition={{ duration: 0.6, delay: reduce ? 0 : i * 0.06 }} />
+            </span>
+            <span className="tiny rr-note">{c.note}</span>
+          </li>
+        ))}
+      </ul>
+      {r.next.length > 0 && (
+        <div className="rr-next">
+          <h4 className="pj-label"><Icon name="up" size={14} />Improve next</h4>
+          <ol>{r.next.map((t) => <li key={t}>{t}</li>)}</ol>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -223,6 +253,8 @@ type Sec = (typeof SECTIONS)[number][0];
 /** Written in part 2 of the handbook: shown as skeletons while the server writes them (the page polls). */
 const LATER = new Set<Sec>(["steps", "stretch", "present", "yours"]);
 
+const FEAT_ICONS: IconName[] = ["sparkle", "chart", "search", "shield", "rocket"];
+
 function Pending() {
   return (
     <div className="hb-pending" role="status">
@@ -238,11 +270,19 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
     case "build":
       return (<>
         <Visual v={h.visual} />
-        {h.build.length > 0 && <><h4 className="hb-h">The finished project</h4><ul className="hb-ticks">{h.build.map((b) => <li key={b}><Icon name="check" size={14} />{b}</li>)}</ul></>}
+        {h.build.length > 0 && <ul className="hb-feats" aria-label="The finished project">{h.build.map((b, i) => <li key={b}><span className="hb-feat-ico"><Icon name={FEAT_ICONS[i % FEAT_ICONS.length]} size={16} /></span>{b}</li>)}</ul>}
       </>);
-    case "stack":
+    case "stack": {
+      const chain = [h.sources[0]?.name, ...h.stack.slice(0, 3).map((s) => s.name), h.visual.title].filter(Boolean) as string[];
       return (<>
-        <h4 className="hb-h">Suggested tech stack</h4>
+        {chain.length >= 3 && (
+          <figure className="hb-flow" role="img" aria-label={`How it fits together: ${chain.join(" to ")}`}>
+            <ol className="vf" aria-hidden>{chain.map((t, i) => (
+              <li key={t + i}>{i > 0 && <svg className="vf-arrow" viewBox="0 0 24 12"><path d="M1 6h20m-5-5 5 5-5 5" /></svg>}
+                <span className="vf-box"><Icon name={i === 0 ? "database" : i === chain.length - 1 ? "eye" : "layers"} size={14} />{t}</span></li>
+            ))}</ol>
+          </figure>
+        )}
         <ul className="hb-stack">{h.stack.map((s) => (
           <li key={s.name} className={skills.has(s.name.toLowerCase()) ? "core" : ""}><b>{s.name}</b>{s.why && <span className="small">{s.why}</span>}</li>
         ))}</ul>
@@ -254,6 +294,7 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
           {h.data_tip && <p className="hb-tip"><Icon name="info" size={14} />{h.data_tip}</p>}
         </>}
       </>);
+    }
     case "steps": {
       const last = p.steps[p.steps.length - 1];
       return (<>
@@ -264,12 +305,12 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
         <ol className="hb-ms">
           {h.milestones.map((m, i) => (
             <li key={m.title + i}>
-              <div className="hb-ms-head"><span className="pj-n" aria-hidden>{i + 1}</span><b>{m.title}</b><span className="pill neutral">about {m.hours} h</span></div>
+              <div className="hb-ms-head"><span className="pj-n" aria-hidden>{i + 1}</span><b>{m.title}</b><span className="pill neutral"><Icon name="clock" size={12} />{m.hours} h</span></div>
               {m.tasks.length > 0 && <ul className="hb-tasks">{m.tasks.map((t) => <li key={t}>{t}</li>)}</ul>}
-              {m.done_when && <p className="hb-done"><Icon name="check" size={14} /><span><b>Done when:</b> {m.done_when}</span></p>}
+              {m.done_when && <p className="hb-done"><Icon name="check" size={14} /><span>{m.done_when}</span></p>}
             </li>
           ))}
-          {last && <li className="final"><div className="hb-ms-head"><span className="pj-n" aria-hidden>{h.milestones.length + 1}</span><b>{last.title}</b></div><p className="small">{last.detail}</p></li>}
+          {last && <li className="final"><div className="hb-ms-head"><span className="pj-n" aria-hidden><Icon name="github" size={14} /></span><b>{last.title}</b></div></li>}
         </ol>
       </>);
     }
@@ -284,16 +325,21 @@ function Section({ k, p, h }: { k: Sec; p: UnlockProject; h: HandbookT }) {
         </ul>
       </>);
     case "stretch":
-      return <ul className="hb-ticks up">{h.stretch.map((s) => <li key={s}><Icon name="up" size={14} />{s}</li>)}</ul>;
+      return (
+        <ol className="hb-levels">{h.stretch.map((s, i) => (
+          <li key={s}><span className="hb-lvl" aria-label={`Level ${i + 1}`}>{[0, 1, 2].map((b) => <i key={b} className={b <= i ? "on" : ""} />)}</span>{s}</li>
+        ))}</ol>
+      );
     case "present":
       return (<>
-        {h.cv_tips.length > 0 && <><h4 className="hb-h">On your CV</h4><ul className="hb-ticks">{h.cv_tips.map((t) => <li key={t}><Icon name="file" size={14} />{t}</li>)}</ul></>}
-        {h.interview.length > 0 && <><h4 className="hb-h">In the interview</h4>
-          <ul className="hb-qa">{h.interview.map((x) => <li key={x.q}><p className="hb-q"><Icon name="chat" size={14} />“{x.q}”</p>{x.hint && <p className="small">{x.hint}</p>}</li>)}</ul></>}
+        {h.cv_tips.length > 0 && <><h4 className="hb-h"><Icon name="file" size={14} />On your CV</h4><ul className="hb-feats">{h.cv_tips.map((t, i) => <li key={t}><span className="hb-feat-ico">{i + 1}</span>{t}</li>)}</ul></>}
+        {h.interview.length > 0 && <><h4 className="hb-h"><Icon name="chat" size={14} />In the interview</h4>
+          <ul className="hb-qa">{h.interview.map((x) => (
+            <li key={x.q}><p className="hb-q"><Icon name="user" size={14} />{x.q}</p>{x.hint && <p className="hb-a"><Icon name="bulb" size={14} />{x.hint}</p>}</li>
+          ))}</ul></>}
       </>);
     default:
       return (<>
-        <p className="hb-lead">A starting point, not a script. Make it yours.</p>
         <ul className="hb-yours">
           {h.yours.map((y) => <li key={y.h}><Icon name="sparkle" size={16} /><b>{y.h}</b>{y.d && <span className="small">{y.d}</span>}</li>)}
           <li className="own"><Icon name="plus" size={16} /><b>Your own idea</b><span className="small">Change the data, users or question.</span></li>
@@ -421,6 +467,8 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
         {p.unlock && <UnlockMeter u={p.unlock} done={built} />}
       </div>
 
+      {built && p.report && <RepoReport r={p.report} onAgain={() => setSheet("done")} />}
+
       {h && <Handbook p={p} h={h} drafting={drafting} />}
 
       <footer className="pj-foot">
@@ -428,7 +476,8 @@ function ProjectCard({ p, i }: { p: UnlockProject; i: number }) {
           {!built && <Button variant={p.status === "todo" ? "primary" : "default"} onClick={() => setSheet("starter")} disabled={!p.steps.length}><Icon name="plus" />Create starter</Button>}
           {p.repo_url && <a className="btn" href={p.repo_url} target="_blank" rel="noreferrer"><Icon name="github" />{built ? "Repo" : "Your starter repo"}</a>}
           {p.pages_url && <a className="btn" href={p.pages_url} target="_blank" rel="noreferrer"><Icon name="ext" />Live demo</a>}
-          {!built && <Button variant={p.status === "building" ? "primary" : "default"} onClick={() => setSheet("done")}><Icon name="check" />I built it — check my repo</Button>}
+          {!built ? <Button variant={p.status === "building" ? "primary" : "default"} onClick={() => setSheet("done")}><Icon name="check" />I built it — check my repo</Button>
+            : !p.report && <Button onClick={() => setSheet("done")}><Icon name="gauge" />Grade my repo</Button>}
         </div>
       </footer>
 

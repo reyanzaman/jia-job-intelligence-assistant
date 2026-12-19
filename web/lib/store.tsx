@@ -84,9 +84,13 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
         const n = await api.newSession();
         setId(n);
         setState(await api.state());
-      } else setError(friendly(e));
+      } else { setError(friendly(e)); setTimeout(() => { if (!stateRef.current) void bootRef.current(); }, 5000); }  // keep trying until JIA answers
     }
   }, [setError]);
+  const bootRef = useRef(boot);
+  useEffect(() => { bootRef.current = boot; }, [boot]);
+  const stateRef = useRef(state);
+  useEffect(() => { stateRef.current = state; }, [state]);
 
   useEffect(() => { void boot(); }, [boot]);
 
@@ -94,6 +98,13 @@ function Inner({ children, restart }: { children: ReactNode; restart: () => void
     try { setState(await api.state()); }
     catch (e) { if (e instanceof SessionExpiredError) { sid.clear(); await boot(); } }
   }, [boot]);
+
+  // Back online: pick up where JIA is (or start the session that couldn't start while offline).
+  useEffect(() => {
+    const back = () => { setError(""); void (sid.get() ? refresh() : boot()); };
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+  }, [boot, refresh, setError]);
 
   const act = useCallback(async <T,>(fn: () => Promise<T>, opts?: ActOpts): Promise<T | undefined> => {
     setPending((n) => n + 1);

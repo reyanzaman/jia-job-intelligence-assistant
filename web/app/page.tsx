@@ -4,6 +4,7 @@ import { AskJia, JiaCopilot } from "@/components/ui/AskJia";
 import { Header } from "@/components/ui/Header";
 import { JourneyRail } from "@/components/ui/JourneyRail";
 import { PassSheet } from "@/components/ui/PassSheet";
+import { NetBanner } from "@/components/ui/NetBanner";
 import { Toast } from "@/components/ui/Toast";
 import { JiaAvatar } from "@/components/graphics/JiaAvatar";
 import { Brief } from "@/components/stages/Brief";
@@ -33,7 +34,7 @@ function Journey() {
     return (
       <div style={{ display: "grid", placeItems: "center", minHeight: "50vh", gap: 16, textAlign: "center" }} role="status">
         <JiaAvatar mood="thinking" size={72} />
-        <p className="sub">{error ? `JIA's server isn't reachable yet (${error}).` : "Waking JIA up…"}</p>
+        <p className="sub">{error ? `${error} JIA keeps trying on its own.` : "Waking JIA up…"}</p>
       </div>
     );
   }
@@ -66,6 +67,7 @@ export default function Page() {
           </LayoutGroup>
           <PassSheet />
           <Toast />
+          <NetBanner />
         </JiaCopilot>
       </JiaProvider>
     </MotionConfig>

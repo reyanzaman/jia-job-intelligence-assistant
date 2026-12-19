@@ -1,4 +1,5 @@
 """Read any CV (PDF, photo, DOCX), build a tailored ATS-friendly CV (DOCX + PDF), and X-ray how an ATS reads a file."""
+import hashlib
 import json
 import os
 import re
@@ -52,15 +53,28 @@ Return: {"name": str, "email": str, "phone": str, "location": str, "links": [str
 Use "" or [] when something is missing. OCR text may contain noise; fix obvious OCR typos only."""
 
 
+_READ: dict[str, dict] = {}  # CV text hash -> what the AI read from it: the brief's prefill and its submit pay for it once
+
+
 def extract_profile(text: str, session: str) -> dict:
-    cv = llm.chat([{"role": "system", "content": PROFILE_PROMPT},
-                   {"role": "user", "content": f"<cv_text>\n{text[:15000]}\n</cv_text>"}], session, as_json=True)
+    key = hashlib.sha1(text[:15000].encode()).hexdigest()
+    if key not in _READ:
+        _READ[key] = llm.chat([{"role": "system", "content": PROFILE_PROMPT},
+                               {"role": "user", "content": f"<cv_text>\n{text[:15000]}\n</cv_text>"}], session, as_json=True)
+        while len(_READ) > 200:  # ponytail: oldest out
+            _READ.pop(next(iter(_READ)))
+    cv = json.loads(json.dumps(_READ[key]))  # a copy: callers change it
     evidence = scan_with_evidence(text)
+    # CVs often group skills ("UI/UX Design: Figma, Canva"): credit every known part, keep only the unknown parts as "other".
+    other: list[str] = []
     for s in cv.get("skills", []):
-        c = canon(s)
-        if c and c not in evidence:
-            evidence[c] = f"Listed in skills: {s}"
-    cv["other_skills"] = [s for s in cv.get("skills", []) if not canon(s)]
+        s = str(s)
+        parts = [x.strip(" .-&") for x in re.split(r"[:,;()|]|\band\b|\bfor\b", s) if x.strip(" .-&")]
+        for part in [s] + parts:
+            for c in ({canon(part)} - {None}) | scan(part):
+                evidence.setdefault(c, f"Listed in skills: {s}"[:160])
+        other += [x for x in parts if not canon(x) and not scan(x) and 1 < len(x) <= 40]
+    cv["other_skills"] = list(dict.fromkeys(other))
     return {"cv": cv, "evidence": evidence}
 
 
@@ -375,3 +389,27 @@ def xray_detail(path: Path, job_skills: set[str] | None = None) -> dict:
             "sections": [{"name": n, "line": at} for n, at in sections.items()], "contact": contact,
             "layout": {"columns": columns, "merged": merged, "tables": tables, "images": images, "pages": pages},
             "keywords": kw, "note": note, "ocr": ocr}
+
+
+_MON = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def months_between(dates: str, now: tuple[int, int]) -> int | None:
+    """Months covered by a CV date range ("Jun - Dec 2025", "Jan 2024 – present", "2023 - 2024"), counted in code;
+    None when it can't be read. A lone year on the start borrows the end's year; a bare year range counts whole years."""
+    d = (dates or "").lower()
+    parts = re.split(r"\s*(?:-|–|—|to|until)\s*", d, maxsplit=1)
+    if len(parts) != 2:
+        return None
+    def point(x: str, end: bool):
+        if re.search(r"present|now|current|ongoing", x):
+            return now
+        y = re.search(r"(19|20)\d\d", x)
+        m = next((_MON[k[:3]] for k in re.findall(r"[a-z]{3,}", x) if k[:3] in _MON), None)
+        return (int(y.group()) if y else None, m or (12 if end else 1) if y else m)
+    (y1, m1), (y2, m2) = point(parts[0], False), point(parts[1], True)
+    y1 = y1 or y2
+    if not (y1 and y2 and m1 and m2):
+        return None
+    n = (y2 - y1) * 12 + (m2 - m1) + 1
+    return n if 0 < n <= 600 else None

@@ -70,15 +70,23 @@ def fetch_indeed(query: str, country: str = "my") -> list[dict]:
 
 def fetch_jsearch(query: str, pages: int = 2, country: str = "my", url: str = "", via: str = "Google Jobs via JSearch") -> list[dict]:
     """Google Jobs via JSearch (OpenWebNinja key 'ak_…', or a RapidAPI key). Free tiers cover a few hundred listings."""
-    key = os.getenv("JSEARCH_KEY") or os.environ["RAPIDAPI_KEY"]
-    rapid = not key.startswith("ak_")
-    if url and rapid:
-        raise RuntimeError(f"{via} needs an OpenWebNinja key (ak_…)")
-    url = url or ("https://jsearch.p.rapidapi.com/search" if rapid else "https://api.openwebninja.com/jsearch/search")
-    headers = {"x-rapidapi-key": key, "x-rapidapi-host": "jsearch.p.rapidapi.com"} if rapid else {"x-api-key": key}
-    r = httpx.get(url, timeout=60, headers=headers,
-                  params={"query": query, "country": country, "page": 1, "num_pages": pages, "date_posted": "month"})
-    r.raise_for_status()
+    # the main key, then the backup (JSEARCH_KEY_BACKUP) when the main one is out of quota or refused
+    keys = [k for k in (os.getenv("JSEARCH_KEY") or os.getenv("RAPIDAPI_KEY"), os.getenv("JSEARCH_KEY_BACKUP")) if k]
+    if not keys:
+        raise RuntimeError("no JSEARCH_KEY set")
+    for n, key in enumerate(keys):
+        rapid = not key.startswith("ak_")
+        if url and rapid:
+            raise RuntimeError(f"{via} needs an OpenWebNinja key (ak_…)")
+        u = url or ("https://jsearch.p.rapidapi.com/search" if rapid else "https://api.openwebninja.com/jsearch/search")
+        headers = {"x-rapidapi-key": key, "x-rapidapi-host": "jsearch.p.rapidapi.com"} if rapid else {"x-api-key": key}
+        r = httpx.get(u, timeout=60, headers=headers,
+                      params={"query": query, "country": country, "page": 1, "num_pages": pages, "date_posted": "month"})
+        if r.status_code in (401, 403, 429) and n + 1 < len(keys):
+            print(f"[jobs] job-search key {n + 1} answered {r.status_code}; trying the backup key", flush=True)
+            continue
+        r.raise_for_status()
+        break
     out = []
     for j in r.json().get("data", []):
         lo, hi = j.get("job_min_salary"), j.get("job_max_salary")
@@ -123,7 +131,7 @@ def refresh(role: str) -> dict:
     row = con.execute("select at from refreshed where query=?", (q,)).fetchone()
     if row and time.time() - row["at"] < LIVE_TTL:
         return {"at": row["at"], "new": 0, "cached": True}
-    if not (os.getenv("JSEARCH_KEY") or os.getenv("RAPIDAPI_KEY")):
+    if not (os.getenv("JSEARCH_KEY") or os.getenv("RAPIDAPI_KEY") or os.getenv("JSEARCH_KEY_BACKUP")):
         raise RuntimeError("no JSEARCH_KEY set")
     rows = fetch_jsearch(q, pages=1)
     known = {r[0] for r in con.execute("select id from jobs")}

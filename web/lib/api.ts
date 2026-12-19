@@ -35,12 +35,49 @@ export function onPasscodeNeeded(fn: Asker | null) { asker = fn; }
 
 type Body = { json?: unknown; form?: FormData; method?: "GET" | "POST" };
 
+// Connection health, for the banner: offline (the device says so), slow (a quick request is taking long), or ok.
+export type Net = "ok" | "slow" | "offline";
+const netFns = new Set<(n: Net) => void>();
+let slowNow = 0;
+const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
+const tell = () => { const n: Net = offline() ? "offline" : slowNow > 0 ? "slow" : "ok"; netFns.forEach((f) => f(n)); };
+export const net = {
+  now: (): Net => (offline() ? "offline" : slowNow > 0 ? "slow" : "ok"),
+  on: (f: (n: Net) => void) => { netFns.add(f); return () => { netFns.delete(f); }; },
+};
+if (typeof window !== "undefined") { window.addEventListener("online", tell); window.addEventListener("offline", tell); }
+export const OFFLINE_MSG = "You're offline. Check your internet connection; JIA carries on when you're back.";
+const UNREACHABLE_MSG = "Can't reach JIA right now (the connection dropped or is very slow). Check your internet, then retry.";
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** fetch with the network handled: no attempt while offline, a "slow" flag after 8 s on quick (GET) calls,
+ *  GETs time out at 30 s and retry 3 times with back-off; uploads and AI work (POST) are never cut off or re-sent. */
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const get = (init.method ?? "GET") === "GET";
+  for (let i = 0; ; i++) {
+    if (offline()) { tell(); throw new ApiError(OFFLINE_MSG, 0); }
+    const ctl = new AbortController();
+    let slow = false;
+    const t1 = get ? setTimeout(() => { slow = true; slowNow++; tell(); }, 8000) : undefined;
+    const t2 = get ? setTimeout(() => ctl.abort(), 30000) : undefined;
+    try {
+      return await fetch(path, { ...init, signal: ctl.signal });
+    } catch {
+      if (!get || i >= 3) throw new ApiError(offline() ? OFFLINE_MSG : UNREACHABLE_MSG, 0);
+      await pause(1000 * 2 ** i);
+    } finally {
+      clearTimeout(t1); clearTimeout(t2);
+      if (slow) { slowNow--; tell(); }
+    }
+  }
+}
+
 async function raw(path: string, b: Body = {}, tries = 0): Promise<Response> {
   const headers: Record<string, string> = { "X-Passcode": passcode.get() };
   let body: BodyInit | undefined;
   if (b.form) body = b.form;
   else if (b.json !== undefined) { headers["Content-Type"] = "application/json"; body = JSON.stringify(b.json); }
-  const r = await fetch(path, { method: b.method ?? (body ? "POST" : "GET"), headers, body });
+  const r = await send(path, { method: b.method ?? (body ? "POST" : "GET"), headers, body });
   if (r.status === 401 && asker && tries < 5) {
     passcode.set(await asker(tries > 0 || !!passcode.get()));
     return raw(path, b, tries + 1);
@@ -89,6 +126,14 @@ export const api = {
     if (files.linkedin) f.set("linkedin", files.linkedin);
     if (files.extra) f.set("extra", files.extra);
     return j<JiaState>("/api/v2/brief", { form: f });
+  },
+  /** What the brief form can fill from a CV as soon as it is added (nothing is saved until the brief is sent). */
+  prefill: (cv: File) => {
+    const f = new FormData();
+    f.set("id", id());
+    f.set("cv", cv);
+    return j<{ skills: string; experience: string; github: string; portfolio: string; city: string; months: number | null; name: string }>(
+      "/api/v2/brief/prefill", { form: f });
   },
   search: (remove: string[]) => j<JiaState>("/api/v2/search", { json: { id: id(), remove } }),
   knownSkills: async () => (await j<{ skills: string[] }>(q("/api/v2/skills"))).skills,

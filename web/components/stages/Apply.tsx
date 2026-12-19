@@ -59,10 +59,10 @@ function useCopy() {
   return { done, copy: async (key: string, text: string) => { try { await navigator.clipboard.writeText(text); setDone(key); } catch { setDone(""); } } };
 }
 
-/** Pack, fill, review, sent: a small animated tracker. */
+/** Pack ready, you apply, sent: a small animated tracker. `at` runs 0..3; 3 means every step is done (sent). */
 function Tracker({ at, compact = false }: { at: number; compact?: boolean }) {
   return (
-    <ol className={`${s.tracker} ${compact ? s.compact : ""}`} aria-label={`Step ${Math.min(at + 1, 4)} of 4: ${TRACK[Math.min(at, 3)].label}`}>
+    <ol className={`${s.tracker} ${compact ? s.compact : ""}`} aria-label={at >= TRACK.length ? "All steps done: sent" : `Step ${at + 1} of ${TRACK.length}: ${TRACK[at].label}`}>
       {TRACK.map((t, i) => {
         const st = i < at ? "done" : i === at ? "now" : "todo";
         return (
@@ -218,7 +218,7 @@ function Detail({ id, app }: { id: string; app: Application }) {
             ))}
           </ol>
           <div className={s.actions}>
-            {openBtn}{copyAll}
+            {openBtn}
             <Button variant="go" size="lg" onClick={() => setStatus("submitted")}><Icon name="check" />I submitted it</Button>
           </div>
           {fields.length > 0 && (

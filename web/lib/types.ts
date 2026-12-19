@@ -121,6 +121,11 @@ export interface Project {
   data?: { name: string; url: string }; accept?: string[]; ideas?: string[];
   handbook?: Handbook; writing?: boolean; // writing: the server is writing the handbook right now
   draft?: Handbook; // part 1 of the handbook while part 2 is still being written (no milestones yet)
+  report?: RepoReport | null; // set by "check my repo": graded in code (prep.grade_repo) from what GitHub shows
+}
+export interface RepoReport {
+  score: number; grade: "A" | "B" | "C" | "D" | "F";
+  criteria: { key: string; label: string; score: number; note: string }[]; next: string[];
 }
 // Project handbook: words from one cached LLM call; sources, visual kind and repo tree come from code
 export type VisualKind = "dashboard" | "flow" | "chat" | "app" | "mobile" | "report" | "camera";
@@ -209,7 +214,13 @@ export interface RenderResult { pdf: string; docx: string; ats?: number | { scor
 // Competitive interview (unlockd/arena.py)
 export interface ArenaCandidate { face?: string; voice_style?: string; key: string; name: string; you?: boolean; background?: string; months?: number; skills?: string[]; style?: string; voice?: string; gender?: "m" | "f"; persona?: { vibe: string; traits: string };
   /** Real university in the rival's background; playback speed of their voice (pitch kept). */
-  uni?: string; rate?: number }
+  uni?: string; rate?: number;
+  /** Read-only CV shown from the seat: the student's own, or a short one made in code for a fictional rival. */
+  cv?: ArenaCv }
+export interface ArenaCv { headline?: string; fictional?: boolean; skills?: string[];
+  education?: { school: string; degree: string; dates?: string }[];
+  experience?: { title: string; org: string; dates?: string; bullets?: string[] }[];
+  projects?: { name: string; tech?: string[] }[] }
 export interface ArenaQuestion { kind: "behavioural" | "technical" | "situational" | "why"; text: string;
   /** Said to the student only, before the question: names an item on their CV. */
   lead?: string }
@@ -247,6 +258,10 @@ export interface Arena {
   candidates: ArenaCandidate[]; questions: ArenaQuestion[]; turn: number;
   status: "answering" | "judging" | "done"; rounds: ArenaRound[]; result: ArenaResult | null;
   est_minutes?: number; asks_left?: number; probes_left?: number; mood?: ArenaMood;
+  /** The interviewer's welcome (who they are, the role from the listing, the process), said before the first question. */
+  intro?: string;
+  /** The interviewer cut in on the student's answer: the follow-up and the first answer, waiting for the reply. */
+  pending_probe?: string; pending_answer?: { text: string };
 }
 
 // "Try with a sample student" (GET /api/v2/sample): a random fictional persona matching the country

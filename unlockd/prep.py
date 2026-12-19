@@ -585,6 +585,85 @@ def milestones_left(readme: str) -> int | None:
     return len(re.findall(r"^- \[ \]", part, re.M))
 
 
+# ---------------------------------------------------------------- repo report: graded in code from what GitHub shows
+# Each criterion: (key, label, weight, tip). A criterion JIA couldn't read is left out of the score, never guessed.
+CRITERIA = (("readme", "README", 15, "Explain what it does and how to run it, and add a screenshot or sample output."),
+            ("checklist", "Milestones ticked", 10, "Finish and tick the open checklist items in your README."),
+            ("skills", "Skills in the code", 25, "Use the missing skills in real code, not only in the README."),
+            ("code", "Code written", 15, "Write the code for each milestone: the starter's stub files are nearly empty."),
+            ("tests", "Tests", 10, "Add a test for each 'done when' check, e.g. in tests/."),
+            ("history", "Commit history", 15, "Commit little and often, on different days, with clear messages."),
+            ("ci", "CI", 5, "Add a GitHub Actions workflow in .github/workflows/ that runs your tests."),
+            ("license", "Licence", 5, "Add a LICENSE file (MIT is a common choice)."))
+CODE_EXT = re.compile(r"\.(py|ipynb|js|jsx|ts|tsx|java|kt|sql|go|dart|r|cs|cpp|c|swift|php|rb|html|vue|svelte)$", re.I)
+TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_[^/]+$|_test\.\w+$|\.(test|spec)\.\w+$|Test\.java$")
+
+
+def grade_repo(f: dict, skills: list[str]) -> dict:
+    """The repo report, from facts JIA fetched (never from the model). f: readme (str; "" = none; missing = unknown),
+    files [(path, bytes)] or None, commits [(message, "YYYY-MM-DD")] or None, license bool or None, found {canonical skill}."""
+    got: dict[str, tuple[float, str]] = {}
+    rd = f.get("readme")
+    if isinstance(rd, str):
+        words = len(re.findall(r"\w+", rd.replace(MARK, "")))
+        run = bool(re.search(r"(?im)^#+.*\b(run|install|setup|usage|getting started)", rd))
+        pic = "![" in rd or "<img" in rd
+        got["readme"] = (min(1, words / 300) * .6 + .2 * run + .2 * pic,
+                         f"{words} words" + (", how to run" if run else "") + (", a screenshot" if pic else "") if rd else "No README")
+        done, todo = len(re.findall(r"(?m)^\s*[-*] \[[xX]\]", rd)), len(re.findall(r"(?m)^\s*[-*] \[ \]", rd))
+        if done + todo:
+            got["checklist"] = (done / (done + todo), f"{done} of {done + todo} ticked")
+    want = {canon(s) or s.lower(): s for s in skills}
+    if want and f.get("found") is not None:
+        have = [n for k, n in want.items() if k in f["found"]]
+        lack = [n for k, n in want.items() if k not in f["found"]]
+        got["skills"] = (len(have) / len(want), (", ".join(have) + " found" if have else "None found") + ("; missing " + ", ".join(lack) if lack else ""))
+    files = f.get("files")
+    if files is not None:
+        code = [p for p, n in files if CODE_EXT.search(p) and not TEST_PATH.search(p) and n > 400]  # bigger than a stub
+        tests = [p for p, n in files if TEST_PATH.search(p) and CODE_EXT.search(p) and n > 120]  # more than a TODO line
+        got["code"] = (min(1, len(code) / 3), f"{len(code)} code file{'s' * (len(code) != 1)} with real content")
+        got["tests"] = (min(1, len(tests) / 2), f"{len(tests)} test file{'s' * (len(tests) != 1)}" if tests else "No tests yet")
+        ci = any(p.startswith(".github/workflows/") for p, _ in files)
+        got["ci"] = (float(ci), "A GitHub Actions workflow" if ci else "No workflow")
+    if f.get("commits") is not None:
+        mine = [(m, d) for m, d in f["commits"] if not m.startswith("Starter: add")]  # JIA's starter commits don't count
+        days = len({d for _, d in mine})
+        got["history"] = (min(1, len(mine) / 10) * .6 + min(1, days / 4) * .4,
+                          f"{len(mine)}{'+' * (len(f['commits']) >= 100)} commit{'s' * (len(mine) != 1)} on {days} day{'s' * (days != 1)}")
+    if f.get("license") is not None:
+        got["license"] = (float(f["license"]), "Has a licence" if f["license"] else "No licence")
+    rows = [{"key": k, "label": lab, "weight": w, "score": round(100 * got[k][0]), "note": got[k][1], "tip": tip}
+            for k, lab, w, tip in CRITERIA if k in got]
+    total = round(sum(r["weight"] * r["score"] for r in rows) / (sum(r["weight"] for r in rows) or 1))
+    grade = next(g for g, cut in (("A", 85), ("B", 70), ("C", 55), ("D", 40), ("F", 0)) if total >= cut)
+    nxt = [r["tip"] for r in sorted(rows, key=lambda r: -r["weight"] * (100 - r["score"])) if r["score"] < 90][:3]
+    return {"score": total, "grade": grade, "criteria": [{k: r[k] for k in ("key", "label", "score", "note")} for r in rows], "next": nxt}
+
+
+def repo_facts(owner: str, name: str) -> dict:
+    """Files (path, size), the last 100 commits and the licence, read from GitHub's public API. Anything that fails stays unknown."""
+    out: dict = {}
+    api = f"https://api.github.com/repos/{owner}/{name}"
+    with httpx.Client(timeout=15, headers={"Accept": "application/vnd.github+json", "User-Agent": "JIA-placement-coach"}) as gh:
+        try:
+            meta = gh.get(api)
+            if meta.status_code != 200:
+                return out
+            m = meta.json()
+            out["license"] = bool(m.get("license"))
+            t = gh.get(f"{api}/git/trees/{m.get('default_branch') or 'main'}", params={"recursive": 1})
+            if t.status_code == 200:
+                out["files"] = [(x["path"], int(x.get("size") or 0)) for x in t.json().get("tree", []) if x.get("type") == "blob"]
+            c = gh.get(f"{api}/commits", params={"per_page": 100})
+            if c.status_code == 200:
+                out["commits"] = [((x["commit"].get("message") or ""), str((x["commit"].get("author") or {}).get("date") or "")[:10])
+                                  for x in c.json() if isinstance(x, dict) and x.get("commit")]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as ex:
+            print("[report] GitHub read failed:", type(ex).__name__, flush=True)
+    return out
+
+
 class Done(BaseModel):
     id: str
     project_id: str
@@ -597,20 +676,33 @@ def project_done(b: Done, x_passcode: str | None = Header(None)):
     p = _project(S, b.project_id)
     url = b.repo_url.strip()
     m = re.match(r"https?://github\.com/([\w.-]+)/([\w.-]+)", url)
+    readme = None  # the README's text; "" when the repo has none; None when GitHub couldn't be read
     if m:  # an untouched starter README would "prove" every skill it names: ask for the milestones first
         try:
             rd = httpx.get(f"https://api.github.com/repos/{m.group(1)}/{m.group(2).removesuffix('.git')}/readme", timeout=15,
                            headers={"Accept": "application/vnd.github.raw+json", "User-Agent": "JIA-placement-coach"})
-            left = milestones_left(rd.text) if rd.status_code == 200 else None
+            readme = rd.text if rd.status_code == 200 else "" if rd.status_code == 404 else None
+            left = milestones_left(readme) if readme else None
         except httpx.HTTPError:
             left = None
         if left:
             raise HTTPException(400, f"Your README still shows {left} unticked milestone{'s' if left > 1 else ''}. "
                                      "Finish them and tick them there, then ask again.")
-    r = agent.t_review_repo(S, url=url)
+    try:
+        r = agent.t_review_repo(S, url=url)
+    except httpx.HTTPError as ex:  # slow or no connection: say so instead of a server error
+        print("[review] GitHub unreachable:", type(ex).__name__, flush=True)
+        raise HTTPException(502, "JIA couldn't reach GitHub just now. Check your connection and try again.")
     if r.get("error"):
         raise HTTPException(400, r["error"])
-    p.update(status="done", repo_url=url, review=r)
+    report = None
+    try:  # the graphical report: graded in code from GitHub's facts; never blocks the check itself
+        o, n = r["repo"].split("/", 1)
+        facts = {**repo_facts(o, n), "found": {canon(x) or x.lower() for x in r.get("skills_found", [])}}
+        report = grade_repo({**facts, "readme": readme} if readme is not None else facts, p["skills"])
+    except Exception as ex:
+        print("[report] grading failed:", type(ex).__name__, flush=True)
+    p.update(status="done", repo_url=url, review=r, report=report)
     resume.add_project(S, p)  # the finished project goes on the CV too (keeps the user's edits)
     with _lock:
         rescore(S)

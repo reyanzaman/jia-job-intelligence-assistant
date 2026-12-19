@@ -75,16 +75,20 @@ export function Interview() {
   const at = jobs.findIndex((j) => j.id === jobId);
   const next = [...jobs.slice(at + 1), ...jobs.slice(0, Math.max(0, at))].find((j) => !done(j.id) && j.id !== jobId);
   const goNext = next ? () => { setJobId(next.id); window.scrollTo({ top: 0, behavior: "smooth" }); } : undefined;
+  // In the panel room only the interview shows (the app's top bar stays); "Leave room" brings the pickers back.
+  const [away, setAway] = useState(false);
+  const live = state?.arena?.job_id === jobId && (state.arena.status === "answering" || state.arena.status === "judging");
+  const inRoom = mode === "competitive" && live && !away;
   return (
     <div className="stack-lg iv-area">
-      <StageHead eyebrow="Step 8 · Interview" title="Practise until it's easy"
+      {!inRoom && <StageHead eyebrow="Step 8 · Interview" title="Practise until it's easy"
         lead="A panel against AI rivals, or one-to-one. Both use your real jobs."
-        art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><Waveform active bars={18} /></div>} />
+        art={<div style={{ display: "grid", placeItems: "center", height: "100%" }}><Waveform active bars={18} /></div>} />}
       {!jobs.length ? (
         <div className="soon"><p className="h4">Pick some jobs first</p><p className="small">Interviews follow the jobs you pick.</p></div>
       ) : (
         <>
-          {jobs.length > 1 && (
+          {jobs.length > 1 && !inRoom && (
             <div className="iv-progress" role="status">
               <div className="row spread">
                 <b>{doneCount === jobs.length ? "Every interview done. Nice work." : `${doneCount} of ${jobs.length} interviews done`}</b>
@@ -92,7 +96,7 @@ export function Interview() {
               </div>
             </div>
           )}
-          <div className="stack" style={{ gap: 8 }}>
+          {!inRoom && <div className="stack" style={{ gap: 8 }}>
             <span className="label" id="ij">Job</span>
             <div className="chips" role="radiogroup" aria-labelledby="ij">
               {jobs.map((j) => (
@@ -102,16 +106,16 @@ export function Interview() {
                 </button>
               ))}
             </div>
-          </div>
-          <div className="seg" role="group" aria-label="Interview mode">
+          </div>}
+          {!inRoom && <div className="seg" role="group" aria-label="Interview mode">
             {MODES.map((o) => (
               <button key={o.value} type="button" aria-pressed={mode === o.value} onClick={() => setMode(o.value)}>
                 {mode === o.value && <motion.span layoutId="seg-interview-mode" className="seg-pill" transition={spring} />}
                 <span>{o.label}{o.rec && <span className="rec-badge">Recommended</span>}</span>
               </button>
             ))}
-          </div>
-          {mode === "regular" ? <Regular jobId={jobId} /> : <ArenaPanel key={jobId} jobId={jobId} onNext={goNext} nextLabel={next ? `Next interview: ${next.company}` : undefined} />}
+          </div>}
+          {mode === "regular" ? <Regular jobId={jobId} /> : <ArenaPanel key={jobId} jobId={jobId} onNext={goNext} nextLabel={next ? `Next interview: ${next.company}` : undefined} away={away} onLeave={() => setAway(true)} onEnter={() => setAway(false)} />}
         </>
       )}
     </div>

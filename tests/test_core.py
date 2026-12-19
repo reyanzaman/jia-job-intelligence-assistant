@@ -183,7 +183,7 @@ assert probe_for("I did it.", "behavioural").startswith("That's thin")
 assert "YOU" in probe_for("we planned it and we built it and we shipped it, our team was great " * 3, "behavioural")
 assert probe_for("I cleaned 2,000 rows of survey data in pandas, built the dashboard myself and my lecturer used it in class "
                  "for three weeks; I also wrote the tests and documented every step so the next student could reuse it", "behavioural") == ""
-assert est_minutes(4) == 16
+assert est_minutes(4) == 14  # a welcome, then the student and two rivals per question
 from unlockd.arena import _country
 assert _country({"v2": {"prefs": {"location": {"label": "XMUM", "country": ""}, "countries": ["Malaysia"]}}}) == "malaysia"
 assert _country({"v2": {"prefs": {}}}, {"country": "UK"}) == "united kingdom"

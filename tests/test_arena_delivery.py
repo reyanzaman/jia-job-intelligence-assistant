@@ -79,4 +79,19 @@ v = A.assess("t", ar, q, "I did it.", True)
 assert v["verdict"] == "vague" and v["followup"] == A.PROBES[0]
 assert A.assess("t", ar, q, A.SKIP_ANSWER, False) == {"verdict": "blank", "followup": "", "react": ""}
 A._ask = real
+
+# --- three seats; skip lines vary and still count as blanks; the interviewer says plainly when moving on
+assert len(A.ROLES) == 2
+assert all(A.GAVE_UP.search(x) and A.delivery(x, None, False)["gave_up"] for x in A.SKIP_ANSWERS + A.SKIP_REPLIES)
+assert all(A.pick(A.SKIP_ANSWERS, t) != A.pick(A.SKIP_ANSWERS, t + 1) for t in range(10))  # never twice in a row
+assert all(A.pick(v, t) != A.pick(v, t + 1) for v in A.SKIP_REACT.values() for t in range(6))
+h = A.handover("That doesn't answer my question. What did you do?", "evasive", 0, "Tan Wei Ming")
+assert h == "Never mind. Let me move on to Tan Wei Ming.", h  # a hanging question is dropped: the student's turn is over
+assert A.handover("Okay.", "ok", 1, "Nur Aisyah") == "Okay. Thanks. Nur Aisyah, your turn."
+w = A.welcome({"interviewer": {"name": "Tan Wei Ming", "title": "Data Lead"}, "company": "Acme", "title": "Data Intern",
+               "questions": [{}] * 4, "candidates": [{"name": "Aina", "you": True}, {"name": "Lim JIA Xin"}, {"name": "Arjun Pillai"}]}, "")
+assert "Acme" in w and "4 questions" in w and "all 3 of you" in w and "Aina goes first, then Lim JIA Xin, then Arjun Pillai" in w, w
+cv = A.rival_cv({"background": "Interned at a Shah Alam logistics firm", "uni": "UTAR", "months": 6, "skills": ["SQL"]})
+assert cv["fictional"] and cv["education"][0]["school"] == "UTAR" and cv["skills"] == ["SQL"]
+assert all(not x or x["to"] == "user" for _ in range(50) for x in A.peer_plan(random.Random(), 4))  # rivals never question each other
 print("arena delivery checks passed")

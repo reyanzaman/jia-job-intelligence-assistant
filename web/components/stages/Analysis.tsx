@@ -18,25 +18,58 @@ const TIER = ["", "preferred", "high", "critical"];
 
 const VERDICT = { verified: "have", "partly verified": "miss", "not verified": "warn" } as const;
 const FILL = { verified: "var(--mint)", "partly verified": "var(--amber)", "not verified": "var(--red)" } as const;
+/** On screen a failed claim reads "Unqualified"; the server's verdict values stay as they are. */
+const SAY = { verified: "Verified", "partly verified": "Partly verified", "not verified": "Unqualified" } as const;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 type Answer = number | string | null;
 
+/** Display names of the skills the check showed the student has (verified or partly), strongest first. */
+function strongSkills(v: Record<string, Verified>, skills: Skill[]): string[] {
+  return Object.entries(v).filter(([, r]) => r.verdict !== "not verified").sort((a, b) => b[1].score - a[1].score)
+    .map(([k]) => skills.find((s) => s.key === k)?.skill ?? cap(k));
+}
+/** Picked jobs that use the proven skills: most proven skills first, then today's chance. Counted in code from each job's matched skills. */
+function jobsForStrong(strong: string[], decisions: Record<string, Decision>, byId: Record<string, JobCard>) {
+  const want = new Set(strong.map((s) => s.toLowerCase()));
+  return Object.keys(decisions).map((id) => byId[id]).filter(Boolean)
+    .map((j) => ({ j, n: j.have.filter((h) => want.has(h.toLowerCase())).length }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || b.j.chance - a.j.chance);
+}
+
 /** Claim vs evidence, drawn: per skill a score bar, the level, and whether the CV's claim held up (all computed in code). */
-function Report({ v, skills }: { v: Record<string, Verified>; skills: Skill[] }) {
+function Report({ v, skills, decisions, byId }: { v: Record<string, Verified>; skills: Skill[]; decisions: Record<string, Decision>; byId: Record<string, JobCard> }) {
   const rows = Object.entries(v).sort((a, b) => b[1].score - a[1].score);
   const name = (k: string) => skills.find((s) => s.key === k)?.skill ?? cap(k);
   const ok = rows.filter(([, r]) => r.verdict === "verified").length;
+  const unq = rows.some(([, r]) => r.verdict === "not verified");
+  const strong = strongSkills(v, skills);
+  const best = unq ? jobsForStrong(strong, decisions, byId).slice(0, 3) : [];
   return (
     <div className="vf-report">
       <p className="small"><b style={{ color: "var(--ink)" }}>{ok} of {rows.length}</b> CV claim{rows.length === 1 ? "" : "s"} verified{" "}
-        <InfoTip label="How scores work">Scores weight hard questions 3×, medium 2×, easy 1×.</InfoTip></p>
+        <InfoTip label="How scores work">Scores weight hard questions 3×, medium 2×, easy 1×. Below 40 is unqualified.</InfoTip></p>
+      {unq && (
+        <div className="vf-focus" role="note">
+          <Icon name="target" size={16} />
+          {best.length ? (
+            <div className="stack" style={{ gap: 6 }}>
+              <b className="small" style={{ color: "var(--ink)" }}>Lead with {strong.slice(0, 2).join(" and ")}</b>
+              <ul className="vf-focus-jobs">
+                {best.map(({ j, n }) => (
+                  <li key={j.id}><span className="vf-fj-t">{j.title}</span><span className="tiny">{j.company} · uses {n} proven skill{n === 1 ? "" : "s"}</span></li>
+                ))}
+              </ul>
+            </div>
+          ) : <span className="small">{strong.length ? `Lead with ${strong.slice(0, 2).join(" and ")}.` : "Nothing passed yet."} Prepare the rest, then check again.</span>}
+        </div>
+      )}
       <ul className="vf-rows">
         {rows.map(([k, r], i) => (
-          <li key={k} aria-label={`${name(k)}: ${r.score} out of 100, ${r.level}, ${r.verdict}`}>
+          <li key={k} aria-label={`${name(k)}: ${r.score} out of 100, ${r.level}, ${SAY[r.verdict]}`}>
             <div className="vf-head">
               <b>{name(k)}</b>
               <span className="pill neutral" title={r.claimed}>Claimed on CV</span>
-              <span className={`pill ${VERDICT[r.verdict]}`}>{cap(r.verdict)}</span>
+              <span className={`pill ${VERDICT[r.verdict]}`}>{SAY[r.verdict]}</span>
             </div>
             <div className="bar">
               <span>{cap(r.level)}</span>
@@ -61,45 +94,56 @@ function proof(c: Chance) {
   return { none: callback(base, c.stops), all: callback(base + e.weight, c.stops), now: c.chance, weight: e.weight };
 }
 
-/** What proof is worth, per job: a dumbbell from "nothing proven" to "everything proven", with today's chance marked. */
-function ProofChart({ decisions, byId }: { decisions: Record<string, Decision>; byId: Record<string, JobCard> }) {
-  const rows = Object.entries(decisions).flatMap(([id, d]) => { const p = proof(d.now); return p ? [{ id, job: byId[id], ...p }] : []; })
-    .sort((x, y) => (y.all - y.none) - (x.all - x.none));
+/** What proving your skills does, per job: today's chance as a bar, and the extra it gains if every matched skill is proven.
+ * After a skill check, jobs that use the skills the student proved come first and carry a check mark. */
+function ProofChart({ decisions, byId, strong }: { decisions: Record<string, Decision>; byId: Record<string, JobCard>; strong: string[] }) {
+  const want = new Set(strong.map((s) => s.toLowerCase()));
+  const uses = (j?: JobCard) => (j ? j.have.filter((h) => want.has(h.toLowerCase())).length : 0);
+  const rows = Object.entries(decisions).flatMap(([id, d]) => { const p = proof(d.now); return p ? [{ id, job: byId[id], n: uses(byId[id]), ...p }] : []; })
+    .sort((x, y) => y.n - x.n || (y.all - y.now) - (x.all - x.now));
   if (!rows.length) return null;
-  const avg = (k: "none" | "all") => Math.round(rows.reduce((n, r) => n + r[k], 0) / rows.length);
-  const max = Math.max(10, ...rows.map((r) => r.all)) * 1.1;
-  const x = (v: number) => `${(v / max) * 100}%`;
-  const shown = rows.slice(0, 6);
+  const avg = (k: "now" | "all") => Math.round(rows.reduce((n, r) => n + r[k], 0) / rows.length);
+  const max = Math.max(10, ...rows.map((r) => r.all));
+  const pct = (v: number) => `${(v / max) * 100}%`;
+  const shown = rows.slice(0, 5);
+  if (rows.every((r) => r.all - r.now < 1)) return (  // nothing to gain: say so in one line instead of "25% → 25%"
+    <figure className="pf" aria-labelledby="pf-h">
+      <figcaption id="pf-h" className="pf-head"><span className="pf-t"><Icon name="gauge" size={16} />If you prove your skills</span></figcaption>
+      <p className="small" style={{ margin: 0 }}>Your proof already counts in full for these jobs. To raise your chances, close the gaps below instead.</p>
+    </figure>
+  );
   return (
     <figure className="pf" aria-labelledby="pf-h">
       <figcaption id="pf-h" className="pf-head">
-        <span className="pf-t"><Icon name="gauge" size={16} />Unproven vs proven skills</span>
-        <span className="pf-big" aria-label={`Average callback chance ${avg("none")}% with no skill proven, ${avg("all")}% with all proven`}>
-          <b className="num" style={{ color: "var(--red-ink)" }}><CountUp to={avg("none")} suffix="%" /></b>
+        <span className="pf-t"><Icon name="gauge" size={16} />If you prove your skills
+          <InfoTip label="About this chart">Your chance of hearing back from each job, today and with every matched skill proven (a skill check, a checkpoint or a public project). Proof is {rows[0].weight} of 100 points in JIA&apos;s chance model, computed in code. A guide, not a promise.</InfoTip></span>
+        <span className="pf-big" aria-label={`Average chance ${avg("now")}% today, ${avg("all")}% with your skills proven`}>
+          <b className="num" style={{ color: "var(--ink-2)" }}><CountUp to={avg("now")} suffix="%" /></b>
           <Icon name="arrow" size={18} />
           <b className="num" style={{ color: "var(--mint-ink)" }}><CountUp to={avg("all")} suffix="%" /></b>
         </span>
       </figcaption>
       <ul className="pf-rows">
         {shown.map((r, i) => (
-          <li key={r.id} aria-label={`${r.job?.title ?? "Job"}: ${r.none}% unproven, ${r.all}% proven, ${r.now}% now`}>
-            <span className="lbl" title={`${r.job?.title ?? ""} · ${r.job?.company ?? ""}`}>{r.job?.company || r.job?.title || "Job"}</span>
-            <span className="pf-track" aria-hidden>
-              <motion.i className="pf-span" style={{ left: x(r.none) }} initial={{ width: "0%" }} animate={{ width: x(r.all - r.none) }} transition={stagger(i, 0.06)} />
-              <i className="pf-dot bad" style={{ left: x(r.none) }} />
-              <motion.i className="pf-dot good" initial={{ left: x(r.none) }} animate={{ left: x(r.all) }} transition={stagger(i, 0.06)} />
-              <i className="pf-now" style={{ left: x(r.now) }} />
+          <li key={r.id} className={r.n ? "fits" : undefined}
+            aria-label={`${r.job?.title ?? "Job"} at ${r.job?.company ?? "unknown"}: ${r.now}% today, ${r.all}% proven${r.n ? `, uses ${r.n} skill${r.n === 1 ? "" : "s"} you proved` : ""}`}>
+            <span className="pf-job">
+              <b>{r.n > 0 && <Icon name="check" size={13} />}{r.job?.title || "Job"}</b>
+              {r.job?.company && <span className="tiny">{r.job.company}</span>}
             </span>
-            <span className="num tiny"><b style={{ color: "var(--red-ink)" }}>{r.none}</b> → <b style={{ color: "var(--mint-ink)" }}>{r.all}%</b></span>
+            <span className="pf-bar" aria-hidden>
+              <motion.i className="pf-gain" initial={{ width: 0 }} animate={{ width: pct(r.all) }} transition={stagger(i, 0.06)} />
+              <motion.i className="pf-today" initial={{ width: 0 }} animate={{ width: pct(r.now) }} transition={stagger(i, 0.06)} />
+            </span>
+            <span className="num tiny pf-nums">{r.now}% → <b>{r.all}%</b></span>
           </li>
         ))}
       </ul>
       <div className="pf-key tiny" aria-hidden>
-        <span><i className="pf-dot bad" />Nothing proven</span><span><i className="pf-dot good" />All proven</span><span><i className="pf-now" />You now</span>
-        {rows.length > shown.length && <span>+{rows.length - shown.length} more jobs</span>}
+        <span><i className="pf-sw today" />Today</span><span><i className="pf-sw gain" />If proven</span>
+        {strong.length > 0 && <span><Icon name="check" size={12} />Uses what you proved</span>}
+        {rows.length > shown.length && <span>+{rows.length - shown.length} more</span>}
       </div>
-      <p className="tiny" style={{ margin: 0 }}>Proof is worth {rows[0].weight} of 100 points{" "}
-        <InfoTip label="About this chart">Proof of skills is {rows[0].weight} of 100 points in JIA&apos;s chance model. Computed in code from each job&apos;s own factors; a guide, not a promise.</InfoTip></p>
     </figure>
   );
 }
@@ -158,17 +202,17 @@ function SkillCheck({ skills, decisions, byId }: { skills: Skill[]; decisions: R
           {!has && !qs.length && !collapsed && <Button variant="ghost" onClick={skip} disabled={!!busy}>Skip</Button>}
         </div>
       </div>
-      {has ? <Report v={verified} skills={skills} />
+      {has ? <Report v={verified} skills={skills} decisions={decisions} byId={byId} />
         : <p className="small">{collapsed ? "Skipped. Unproven skills count for less." : "See which CV claims hold up before employers test them."}{" "}
           <InfoTip label="About the skill check">Employers test what a CV claims. About 4 questions on each of up to 5 skills from your CV, picked for your chosen jobs, show which claims hold up and your level. Skills you only list count for less than skills you can show. Every answer is graded in code.</InfoTip></p>}
       {err && !open && <p className="err field-err" role="alert"><Icon name="alert" size={14} />{err}</p>}
       </div>
-      <ProofChart decisions={decisions} byId={byId} />
+      <ProofChart decisions={decisions} byId={byId} strong={strongSkills(verified, skills)} />
 
       <Sheet open={open} onClose={() => setOpen(false)} title={done ? "Your skill check" : "Skill check"}>
         {done ? (
           <div className="stack">
-            <Report v={verified} skills={skills} />
+            <Report v={verified} skills={skills} decisions={decisions} byId={byId} />
             <Button variant="primary" onClick={() => setOpen(false)}>Done</Button>
           </div>
         ) : q ? (

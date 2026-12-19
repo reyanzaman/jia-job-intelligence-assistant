@@ -1,6 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { spring, stagger } from "@/lib/motion";
 import { useJia } from "@/lib/store";
@@ -64,9 +64,9 @@ function MarketFacts({ m }: { m: Market }) {
   return (
     <section className="mk" aria-label="What these listings say">
       <div className="mk-head">
-        <span className="section-label" style={{ margin: 0 }}>From the {m.listings} listings in your search</span>
+        <span className="section-label" style={{ margin: 0 }}>Across {m.listings} listings</span>
         <span className="mk-floors">
-          <span className="tiny">Official floors (MY):</span>
+          <span className="tiny">Official floors:</span>
           <a className="rt-src" href={MYSIP} target="_blank" rel="noreferrer noopener" aria-label="MySIP internships: at least RM600 a month for degree, RM500 for diploma. HR Ministry via NST, 2024 (opens in a new tab)">
             <span className="rt-kind official">official</span>MySIP ≥ RM600<Icon name="ext" size={12} />
           </a>
@@ -80,7 +80,7 @@ function MarketFacts({ m }: { m: Market }) {
           <div className="mk-tile">
             <span className="mk-t"><Icon name="bars" size={15} />Most asked</span>
             <ul className="mk-bars">
-              {m.top_skills.map((s, i) => (
+              {m.top_skills.slice(0, 4).map((s, i) => (
                 <li key={s.skill} aria-label={`${s.skill}: ${s.count} of ${m.listings} listings`}>
                   <span className="lbl">{s.skill}</span>
                   <span className="track" aria-hidden><motion.i initial={{ scaleX: 0 }} animate={{ scaleX: s.count / most }} transition={stagger(i, 0.05)} /></span>
@@ -94,14 +94,14 @@ function MarketFacts({ m }: { m: Market }) {
           <span className="mk-t"><Icon name="wallet" size={15} />Pay a month</span>
           {p.stated ? (
             <>
-              <div className="mk-big"><b className="num">{rm(p.median)}</b><span className="tiny">median · {p.stated} of {m.listings} state it</span></div>
+              <div className="mk-big"><b className="num">{rm(p.median)}</b><span className="tiny">median · {p.stated} state pay</span></div>
               <div className="mk-range" role="img" aria-label={`Stated pay ${rm(p.low)} to ${rm(p.high)} a month, median ${rm(p.median)}; official floors RM600 and RM800`}>
                 <span className="band" style={{ left: at(p.low), width: `calc(${at(p.high)} - ${at(p.low)})` }} />
                 <span className="floor" style={{ left: at(600) }} title="MySIP floor RM600" />
                 <span className="floor" style={{ left: at(800) }} title="GLC floor RM800" />
                 <span className="med" style={{ left: at(p.median) }} />
               </div>
-              <div className="mk-axis tiny" aria-hidden><span>{p.low === p.high ? rm(p.low) : `${rm(p.low)}–${rm(p.high)}`} stated</span><span>dashes: RM600 / RM800 floors</span></div>
+              <div className="mk-axis tiny" aria-hidden><span>{p.low === p.high ? rm(p.low) : `${rm(p.low)}–${rm(p.high)}`} stated</span><span>┆ official floors</span></div>
             </>
           ) : <p className="small" style={{ margin: 0 }}>None of them state an allowance; ask before you accept.</p>}
         </div>
@@ -109,14 +109,14 @@ function MarketFacts({ m }: { m: Market }) {
           <div className="mk-tile mk-fresh">
             <span className="mk-t"><Icon name="clock" size={15} />Freshness</span>
             <div className="row tight" style={{ flexWrap: "nowrap", gap: 12 }}>
-              <svg viewBox="0 0 36 36" width="56" height="56" role="img" aria-label={`${m.fresh_14d} of ${m.dated} posted in the last 14 days`}>
+              <svg viewBox="0 0 36 36" width="48" height="48" role="img" aria-label={`${m.fresh_14d} of ${m.dated} posted in the last 14 days`}>
                 <circle cx="18" cy="18" r="15" fill="none" stroke="var(--bg-2)" strokeWidth="5" />
                 <motion.circle cx="18" cy="18" r="15" fill="none" stroke="var(--mint)" strokeWidth="5" strokeLinecap="round" transform="rotate(-90 18 18)"
                   strokeDasharray={C} initial={{ strokeDashoffset: C }} animate={{ strokeDashoffset: C * (1 - fresh) }} transition={{ ...spring, duration: 0.9 }} />
                 <text x="18" y="21" textAnchor="middle" fontSize="9" fontWeight="700" fill="var(--ink)">{Math.round(fresh * 100)}%</text>
               </svg>
-              <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{m.fresh_14d} of {m.dated}</b> from the last 14 days<br />
-                <span className="tiny">median age {m.median_age_days} days; older posts fill up</span></span>
+              <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{m.fresh_14d} of {m.dated}</b> in 14 days<br />
+                <span className="tiny">median {m.median_age_days} days old</span></span>
             </div>
           </div>
         )}
@@ -218,6 +218,16 @@ export function Jobs() {
     return top ? sorted.slice(0, top) : sorted;
   }, [jobs, top, remote, country, sort]);
 
+  // First visit to this list: preselect the best 3 by chance (the default sort), once per job list, so a later
+  // "deselect all" or reload never brings them back.
+  useEffect(() => {
+    if (!jobs.length || sel.size) return;
+    const best = [...jobs].sort((a, b) => b.chance - a.chance || (b.skill_fit ?? b.fit * 100) - (a.skill_fit ?? a.fit * 100)).slice(0, 3).map((j) => j.id);
+    const key = best.join("|");
+    try { if (sessionStorage.getItem("jia-top3") === key) return; sessionStorage.setItem("jia-top3", key); } catch { /* storage blocked: preselect each visit */ }
+    setSel(new Set(best));
+  }, [jobs]); // eslint-disable-line react-hooks/exhaustive-deps -- only when the list itself changes
+
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const allShown = shown.length > 0 && shown.every((j) => sel.has(j.id));
   const someShown = !allShown && shown.some((j) => sel.has(j.id));
@@ -245,7 +255,7 @@ export function Jobs() {
   }
   return (
     <div className="stack-lg">
-      <StageHead eyebrow="Step 2 · Jobs" title={<>{jobs.length} jobs, scored for {firstName(state.profile.name) || "you"}</>}
+      <StageHead eyebrow="Step 2 · Jobs" title={<>{jobs.length} job{jobs.length === 1 ? "" : "s"} matched for {firstName(state.profile.name) || "you"}</>}
         lead={<>{counts["Strong apply"] ? `${counts["Strong apply"]} strong matches. ` : ""}Percentages estimate a callback, not a promise.</>}
         art={<JobsArt />} />
       {state.market && state.market.listings > 0 && <MarketFacts m={state.market} />}
@@ -259,7 +269,8 @@ export function Jobs() {
           placeholder="Search countries" empty="No country matches" /></div>
         <div className="tb-select"><Select<Sort> compact label="Sort by" value={sort} onChange={setSort}
           options={[{ value: "chance", label: "Best chance" }, { value: "fit", label: "Best skill fit" }, { value: "distance", label: "Nearest" }, { value: "newest", label: "Newest" }]} /></div>
-        <Button size="sm" className="sel-all" onClick={selectAll} disabled={!shown.length} style={{ marginLeft: "auto" }}
+        <span className="tb-hint" style={{ marginLeft: "auto" }}><Icon name="sparkle" size={14} />Best results: about 3 at a time, each tailored</span>
+        <Button size="sm" className="sel-all" onClick={selectAll} disabled={!shown.length}
           aria-pressed={allShown ? true : someShown ? "mixed" : false}>
           <span className="tri" aria-hidden>
             {allShown ? <svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -279,9 +290,7 @@ export function Jobs() {
           <motion.div className="footer-bar" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 24 }} transition={spring} role="region" aria-label="Selection">
             <span className="jb-bar-text" aria-live="polite">
               <span className="small"><b className="num" style={{ color: "var(--ink)" }}>{n}</b> selected{batches > 1 && <> · <b style={{ color: "var(--ink)" }}>batch {batchNo} of {batches}</b></>}</span>
-              {queued > 0
-                ? <span className="hint"><span className="t">JIA analyses {BATCH} at a time for sharper results. {queued} more follow next.</span></span>
-                : <span className="hint"><span className="pill brand">Recommended</span><span className="t">Apply to about 3 at a time, each one tailored.</span></span>}
+              {queued > 0 && <span className="hint"><span className="t">JIA analyses {BATCH} at a time. {queued} more follow next.</span></span>}
             </span>
             <Button variant="primary" onClick={analyse} disabled={pending} loading={analysing} loadingLabel={`Analysing ${now} job${now === 1 ? "" : "s"}…`}>
               {queued > 0 ? `Analyse first ${now}` : `Analyse ${now} job${now === 1 ? "" : "s"}`}<Icon name="arrow" />

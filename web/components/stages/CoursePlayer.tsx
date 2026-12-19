@@ -854,11 +854,26 @@ export function CoursePlayer({ modules, checkpoints, people, names, debate, onSp
   const debateAt = steps.findIndex((x) => x.t === "debate");
   const label = slide ? `Slide ${st.i + 1} of ${m!.slides.length}` : LABEL[st.t];
   const canNext = st.t !== "check" && st.t !== "done" && st.t !== "wait";
+  // Arrow keys move through the slides from anywhere on the page, not only once focus is inside the player,
+  // except while typing or answering (fields, quizzes, the debate) or when a dialog is open.
+  const keys = useRef({ canNext, pos, goTo });
+  keys.current = { canNext, pos, goTo };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable=true], fieldset, .quiz-q, .cs-rail, .cs-debate, [role=dialog], [role=slider], [role=tablist]")) return;
+      const k = keys.current;
+      if (e.key === "ArrowRight" && k.canNext) { e.preventDefault(); k.goTo(k.pos + 1); }
+      if (e.key === "ArrowLeft" && k.pos > 0) { e.preventDefault(); k.goTo(k.pos - 1); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
 
   return (
     <div ref={box} className={`cs-player${full ? " is-full" : ""}`} onKeyDown={(e) => { if (e.key === "Escape" && full && !document.fullscreenElement) { toggleFull(); return; }
-      if ((e.target as HTMLElement).closest("fieldset, textarea, .quiz-q, .cs-rail, .cs-debate")) return;
-      if (e.key === "ArrowRight" && canNext) goTo(pos + 1); if (e.key === "ArrowLeft" && pos > 0) goTo(pos - 1); }}>
+      }}>
       {/* progress rail: modules, their slides, classmates' questions, labs and checkpoints, then the debate */}
       <nav className="cs-rail" aria-label="Course modules">
         {level && <span className={`cs-track ${level}`}>{LEVEL_NAME[level] ?? cap(level)} track</span>}

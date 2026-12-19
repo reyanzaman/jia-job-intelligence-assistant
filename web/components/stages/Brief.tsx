@@ -10,7 +10,7 @@ import { MapRing } from "../graphics/MapRing";
 import { JiaAvatar } from "../graphics/JiaAvatar";
 import { Button } from "../ui/Button";
 import { InfoTip, MultiCombo, NumberField, Select, Slider, StepLoader, Working, type LoadStep } from "../ui/Controls";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
 import { Switch } from "../ui/Switch";
@@ -40,6 +40,7 @@ type Errs = Partial<Record<string, string>>;
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 const nextQuarter = () => { const d = new Date(); d.setMonth(d.getMonth() + 3, 1); return ym(d); };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const DRAFT = "jia-brief-draft";  // the brief form, kept through a reload (this tab only)
 const GH = /^(https?:\/\/(www\.)?github\.com\/)?[A-Za-z\d][A-Za-z\d-]{0,38}(\/[\w.-]{1,100})?\/?$/;
 
 function fileProblem(f: File, types: string[]) {
@@ -119,6 +120,10 @@ export function Brief() {
   const [tried, setTried] = useState(false);   // show every error only after the first submit
   const [formErr, setFormErr] = useState("");
   const [filling, setFilling] = useState<string>("");  // id of the field the sample is filling now
+  const [afterFill, setAfterFill] = useState(0);  // bumped when a fill ends; the check runs on the filled values
+  const [nudge, setNudge] = useState(false);       // "Read my brief" pulses to say: you can go
+  const [cvFill, setCvFill] = useState<string>("");  // id of the field the CV prefill is typing into now
+  const hot = filling || cvFill;
   const [sampleName, setSampleName] = useState("");
   const [sampleCv, setSampleCv] = useState<File | null>(null);  // the sample student's CV, for "Preview CV"
   const [preview, setPreview] = useState(false);
@@ -130,6 +135,38 @@ export function Brief() {
 
   useEffect(() => { if (p?.skills.length && state?.stage === "brief" && phase === "form" && !pending && !filling && !tried) setPhase("check"); }, [p?.skills.length]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { alive.current = true; return () => { alive.current = false; cancel.current = true; }; }, []);
+
+  // A reload keeps what was typed (and the CV, when it fits): this tab only, cleared by "Start over".
+  const [restored, setRestored] = useState(false);  // saving starts only once the draft is back on screen
+  useEffect(() => {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(DRAFT) || "null");
+      if (d && phase === "form") {
+        setGithub(d.github ?? ""); setPortfolio(d.portfolio ?? ""); setTypedSkills(d.typedSkills ?? ""); setExperience(d.experience ?? "");
+        setRoles(d.roles ?? []); setRoleText(d.roleText ?? ""); setJobType(d.jobType ?? "internship"); setMode(d.mode ?? "city");
+        setCity(d.city ?? ""); setRadius(d.radius ?? 40); setCountries(d.countries ?? ["Malaysia"]); setRights(d.rights ?? ["Malaysia"]);
+        setSponsor(!!d.sponsor); setRemote(d.remote ?? true); if (d.start) setStart(d.start); setMonths(d.months ?? null); setSalary(d.salary ?? null);
+        auto.current = d.auto ?? auto.current;
+        const f = d.cv as { name: string; type: string; data: string } | undefined;
+        if (f) void fetch(f.data).then((r) => r.blob()).then((b) => { if (alive.current) setCv(new File([b], f.name, { type: f.type })); });
+      }
+    } catch { /* no draft, or storage blocked */ }
+    setRestored(true);  // batched with the values above, so the first save already has them
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!restored || phase !== "form") return;
+    try {
+      const old = JSON.parse(sessionStorage.getItem(DRAFT) || "{}");
+      sessionStorage.setItem(DRAFT, JSON.stringify({ github, portfolio, typedSkills, experience, roles, roleText, jobType, mode, city, radius,
+        countries, rights, sponsor, remote, start, months, salary, auto: auto.current, cv: cv && old.cv?.name === cv.name ? old.cv : undefined }));
+    } catch { /* storage full or blocked: the form still works, it just won't survive a reload */ }
+  }, [github, portfolio, typedSkills, experience, roles, roleText, jobType, mode, city, radius, countries, rights, sponsor, remote, start, months, salary, cv, phase, restored]);
+  useEffect(() => {  // the CV itself, read once per file (up to ~3 MB fits in the tab's storage)
+    if (!restored || !cv || cv.size > 3e6) return;
+    const r = new FileReader();
+    r.onload = () => { try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || "{}"); d.cv = { name: cv.name, type: cv.type, data: r.result }; sessionStorage.setItem(DRAFT, JSON.stringify(d)); } catch { /* too big for storage */ } };
+    r.readAsDataURL(cv);
+  }, [cv, restored]);
 
   // While the brief is read, poll so the loader shows the server's real steps as they happen.
   useEffect(() => {
@@ -153,7 +190,54 @@ export function Brief() {
     setErrs((e) => ({ ...e, [key]: bad || undefined, docs: undefined }));
     if (!bad) set(f);
   };
-  const onCv = pickFile("cv", setCv, CV_TYPES);
+  // A CV that is added fills whatever it can of the form at once: only fields still empty, so nothing typed is lost.
+  const [reading, setReading] = useState<"" | "busy" | string>("");  // "busy", or what was filled (or why not)
+  const auto = useRef({ skills: "", experience: "" });  // values filled from the CV: not sent twice (the CV itself is read)
+  const readCv = async (f: File) => {
+    setReading("busy");
+    try {
+      const x = await api.prefill(f);
+      if (!alive.current) return;
+      const done: string[] = [];
+      // Type each value in, one field after another, the way the sample student fills its brief.
+      const type = async (id: string, set: (v: string) => void, text: string, label: string) => {
+        done.push(label);
+        if (reduce) { set(text); return; }
+        setCvFill(id);
+        document.getElementById(id)?.scrollIntoView({ block: "center", behavior: "smooth" }); await sleep(260);
+        const step = Math.max(1, Math.ceil(text.length / 45));  // about 1.3 s a field, however long
+        for (let i = step; i < text.length + step; i += step) { if (!alive.current) return; set(text.slice(0, i)); await sleep(28); }
+        await sleep(180);
+      };
+      if (!typedSkills.trim() && x.skills) { auto.current.skills = x.skills; await type("sk", setTypedSkills, x.skills, "skills"); }
+      if (!experience.trim() && x.experience) { auto.current.experience = x.experience; await type("exp", setExperience, x.experience, "experience"); }
+      if (!github.trim() && x.github) await type("gh", setGithub, x.github, "GitHub");
+      if (!portfolio.trim() && x.portfolio) await type("pf", setPortfolio, x.portfolio, "portfolio");
+      if (months == null && x.months) {
+        done.push("months of experience");
+        if (!reduce) { setCvFill("mo"); document.getElementById("mo")?.scrollIntoView({ block: "center", behavior: "smooth" }); await sleep(260); }
+        for (let i = reduce ? 18 : 1; i <= 18; i++) { if (!alive.current) return; setMonths(Math.round((x.months * i) / 18)); if (!reduce) await sleep(24); }
+      }
+      if (x.city && mode === "city" && !city.trim()) {
+        await type("city", setCity, x.city, "city");
+        const home = SEARCH_COUNTRIES.find((c) => x.city.toLowerCase().includes(c.toLowerCase()));
+        if (home && !countries.includes(home) && countries.length < 6) setCountries((cs) => [home, ...cs]);
+      }
+      setCvFill("");
+      setAfterFill((n) => n + 1);  // then: point at what's missing, or at "Read my brief"
+      setErrs((e) => ({ ...e, docs: undefined }));
+      setReading(done.length ? `Filled ${done.join(", ").replace(/, ([^,]*)$/, " and $1")} from your CV. Check them below.`
+        : "Read your CV. Everything it could fill was already filled.");
+    } catch (e) {
+      setCvFill("");
+      if (alive.current) setReading(`${e instanceof Error ? e.message : "JIA couldn't read this CV."} You can still send it: JIA reads it again when you do.`);
+    }
+  };
+  const onCv = (f: File | null) => {
+    pickFile("cv", setCv, CV_TYPES)(f);
+    if (!f) { setReading(""); return; }
+    if (!fileProblem(f, CV_TYPES) && !filling) void readCv(f);  // the sample student fills its own brief
+  };
 
   const locate = () => {
     if (!navigator.geolocation) { setGeoMsg("Your browser can't share a location. Type a city instead."); return; }
@@ -204,6 +288,20 @@ export function Brief() {
   const errList = ORDER.filter(([k]) => shown[k]);
   const desc = (k: string, id: string) => ({ "aria-invalid": !!shown[k] || undefined, "aria-describedby": shown[k] ? `${id}-err` : undefined });
   const focusField = (id: string) => { const el = document.getElementById(id); el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" }); };
+
+  // After a fill: show and scroll to the first thing still missing or wrong; if nothing is, lead to "Read my brief".
+  useEffect(() => {
+    if (!afterFill) return;
+    const found = validate();
+    const first = ORDER.find(([k]) => found[k]);
+    if (first) { setTried(true); setTimeout(() => focusField(first[1]), 50); return; }
+    const go = document.getElementById("brief-go");
+    go?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    go?.focus({ preventScroll: true });
+    setNudge(true);
+    const t = setTimeout(() => setNudge(false), 4500);
+    return () => clearTimeout(t);
+  }, [afterFill]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ------------------------------------------------------------------ "Try with a sample student": fill every field, one after another
   const sample = async () => {
@@ -267,7 +365,7 @@ export function Brief() {
       await focus("sponsor"); setSponsor(abroad.length > 0); await beat();
     } catch (e) { if (e !== STOP) throw e; }
     setFilling("");
-    if (!quick && !cancel.current) document.getElementById("brief-go")?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!cancel.current) setAfterFill((n) => n + 1);
   };
 
   // ------------------------------------------------------------------ submit
@@ -291,7 +389,10 @@ export function Brief() {
     setResult(null);
     setPhase("loading");
     let msg = "";
-    const r = await act(() => api.brief(prefs, { cv, linkedin, extra }, github.trim(), portfolio.trim(), typedSkills, experience.trim()), { onError: (m) => { msg = m; } });
+    // what came from the CV unchanged isn't sent as typed text too: the CV is read itself (once, cached on the server)
+    const sk = cv && typedSkills === auto.current.skills ? "" : typedSkills;
+    const ex = cv && experience === auto.current.experience ? "" : experience.trim();
+    const r = await act(() => api.brief(prefs, { cv, linkedin, extra }, github.trim(), portfolio.trim(), sk, ex), { onError: (m) => { msg = m; } });
     if (!alive.current) return;
     if (!r) {
       setPhase("form"); setFormErr(msg || "JIA couldn't read your brief. Please retry.");
@@ -337,7 +438,7 @@ export function Brief() {
   if (phase === "check" && p) return <ProfileSummary removed={removed} setRemoved={setRemoved} onEdit={() => setPhase("form")} />;
 
   return (
-    <form className="stack-lg bf-form" onSubmit={submit} noValidate aria-busy={!!filling}>
+    <form className="stack-lg bf-form" onSubmit={submit} noValidate aria-busy={!!hot}>
       <header className="stage-head">
         <div className="stack" style={{ gap: 12 }}>
           <span className="eyebrow">Step 1 · Your brief</span>
@@ -357,14 +458,14 @@ export function Brief() {
       <section className="card pad-lg stack" aria-labelledby="docs-h">
         <h2 id="docs-h" className="section-label">Your documents</h2>
         <p className="bf-sec-sub" id="docs-need">Add at least one of: a CV, your skills, or your experience <Req sr /></p>
-        <div className={`field${filling === "cv-file" ? " filling" : ""}`}>
+        <div id="cv-drop" className={`field${hot === "cv-file" ? " filling" : ""}`}>
           <label className={`drop ${over ? "over" : ""} ${cv ? "has" : ""}${shown.cv || shown.docs ? " invalid" : ""}`}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) onCv(f); }}>
-            <CvScan scanning={filling === "cv-file"} done={!!cv} size={92} />
+            <CvScan scanning={hot === "cv-file" || reading === "busy" || !!cvFill} done={!!cv && reading !== "busy" && !cvFill} size={92} />
             <span className="stack" style={{ gap: 4 }}>
               <span className="h4">{cv ? cv.name : <>Drop your CV here<Req /></>}</span>
-              <span className="small">{cv ? `${(cv.size / 1e6).toFixed(1)} MB · ready to read. Tap to swap it.` : `PDF, Word, or a phone photo of a printed CV (up to ${MAX_MB} MB)`}</span>
+              <span className="small">{cv ? `${(cv.size / 1e6).toFixed(1)} MB · ${reading === "busy" ? "reading it now…" : "ready. Tap to swap it."}` : `PDF, Word, or a phone photo of a printed CV (up to ${MAX_MB} MB)`}</span>
             </span>
             <input id="cv-file" type="file" accept={CV_TYPES.join(",")} aria-label="CV file" {...desc(shown.cv ? "cv" : "docs", shown.cv ? "cv-file" : "docs")}
               onChange={(e) => { onCv(e.target.files?.[0] ?? null); e.target.value = ""; }} />
@@ -372,8 +473,11 @@ export function Brief() {
           {cv && (
             <div className="row" style={{ gap: 8 }}>
               {cv === sampleCv && <Button size="sm" onClick={() => setPreview(true)}><Icon name="file" />Preview {sampleName ? `${sampleName.split(" ")[0]}'s` : "the"} CV</Button>}
-              <button type="button" className="link-btn" onClick={() => setCv(null)}>Remove CV</button>
+              <button type="button" className="link-btn" onClick={() => { setCv(null); setReading(""); }}>Remove CV</button>
             </div>
+          )}
+          {cv && cv !== sampleCv && reading && (
+            <p className="small" role="status">{reading === "busy" ? <Working label="Reading your CV to fill the form…" /> : reading}</p>
           )}
           <Err id="cv-file" msg={shown.cv} />
           <Err id="docs" msg={shown.docs} />
@@ -383,18 +487,18 @@ export function Brief() {
           <FileRow id="ex-file" label="Other profile" hint="Transcript, portfolio PDF, Word file…" file={extra} accept={CV_TYPES.join(",")} onFile={pickFile("extra", setExtra, CV_TYPES)} err={shown.extra} />
         </div>
         <div className="grid-2">
-          <div className={`field${filling === "gh" ? " filling" : ""}`}><label htmlFor="gh">GitHub<Opt /></label>
+          <div className={`field${hot === "gh" ? " filling" : ""}`}><label htmlFor="gh">GitHub<Opt /></label>
             <input id="gh" className={`input${shown.gh ? " invalid" : ""}`} value={github} onChange={(e) => setGithub(e.target.value)} placeholder="octocat or https://github.com/you/repo" autoComplete="off" maxLength={200} {...desc("gh", "gh")} />
             <Err id="gh" msg={shown.gh} /></div>
-          <div className={`field${filling === "pf" ? " filling" : ""}`}><label htmlFor="pf">Portfolio<Opt /></label>
+          <div className={`field${hot === "pf" ? " filling" : ""}`}><label htmlFor="pf">Portfolio<Opt /></label>
             <input id="pf" className={`input${shown.pf ? " invalid" : ""}`} type="url" inputMode="url" value={portfolio} onChange={(e) => setPortfolio(e.target.value)} placeholder="https://you.dev" maxLength={300} {...desc("pf", "pf")} />
             <Err id="pf" msg={shown.pf} /></div>
         </div>
-        <div className={`field${filling === "sk" ? " filling" : ""}`}><label htmlFor="sk">Skills<Req /></label>
+        <div className={`field${hot === "sk" ? " filling" : ""}`}><label htmlFor="sk">Skills<Req /></label>
           <input id="sk" className={`input${shown.sk ? " invalid" : ""}`} value={typedSkills} onChange={(e) => setTypedSkills(e.target.value)} placeholder="Python, SQL, Excel, Figma" maxLength={1000} {...desc("sk", "sk")} />
           <span className="hint">Separate with commas.</span>
           <Err id="sk" msg={shown.sk} /></div>
-        <div className={`field${filling === "exp" ? " filling" : ""}`}>
+        <div className={`field${hot === "exp" ? " filling" : ""}`}>
           <label htmlFor="exp">Experience in your own words<Req /></label>
           <textarea id="exp" className={`textarea${shown.exp ? " invalid" : ""}`} value={experience} onChange={(e) => setExperience(e.target.value)} maxLength={4000} rows={4}
             placeholder={"Part-time tutor (6 months): taught Excel to 12 students\nCampus app (3 months): built with Python, Flask and SQL"} {...desc("exp", "exp")} />
@@ -405,7 +509,7 @@ export function Brief() {
 
       <section className="card pad-lg stack" aria-labelledby="role-h">
         <h2 id="role-h" className="section-label">What you&apos;re looking for</h2>
-        <div className={`field${filling === "role-add" ? " filling" : ""}`}>
+        <div className={`field${hot === "role-add" ? " filling" : ""}`}>
           <span className="label" id="roles-l">Roles<Req sr /> <span className="opt">choose 1 to 4</span></span>
           <div className="chips" role="group" aria-labelledby="roles-l">
             {[...ROLE_PRESETS, ...roles.filter((r) => !ROLE_PRESETS.includes(r))].map((r) => (
@@ -423,24 +527,24 @@ export function Brief() {
           </div>
           <Err id="role-add" msg={shown.roles} />
         </div>
-        <div className={`field${filling === "jobtype" ? " filling" : ""}`} id="jobtype" tabIndex={-1}>
+        <div className={`field${hot === "jobtype" ? " filling" : ""}`} id="jobtype" tabIndex={-1}>
           <span className="label">Job type<Req /></span>
           <Segmented label="Job type (required)" value={jobType} onChange={setJobType}
             options={[{ value: "internship", label: "Internship" }, { value: "full-time", label: "Full-time" }, { value: "part-time", label: "Part-time" }, { value: "any", label: "Any" }]} />
         </div>
         <div className="grid-3">
-          <div className={`field${filling === "st-m" ? " filling" : ""}`}>
+          <div className={`field${hot === "st-m" ? " filling" : ""}`}>
             <span className="label" id="st-l">Start date<Req /></span>
             <MonthPicker value={start} onChange={setStart} invalid={!!shown.st} />
             <Err id="st-m" msg={shown.st} />
           </div>
-          <div className={`field${filling === "mo" ? " filling" : ""}`}>
+          <div className={`field${hot === "mo" ? " filling" : ""}`}>
             <span className="label row tight" style={{ gap: 4 }}><label htmlFor="mo">Months of experience</label><Opt />
               <InfoTip label="About months of experience">Total months of work experience, including internships, part-time and freelance work. JIA compares it with the years each job asks for.</InfoTip></span>
             <NumberField id="mo" label="Months of experience" value={months} onChange={setMonths} min={0} max={600} placeholder="0" suffix="mo" invalid={!!shown.mo} />
             <Err id="mo" msg={shown.mo} />
           </div>
-          <div className={`field${filling === "sal" ? " filling" : ""}`}>
+          <div className={`field${hot === "sal" ? " filling" : ""}`}>
             <span className="label"><label htmlFor="sal">Salary floor</label><Opt /></span>
             <NumberField id="sal" label="Salary floor per month" value={salary} onChange={setSalary} min={0} max={1000000} step={100} placeholder="Any" invalid={!!shown.sal} />
             <span className="hint">Per month, in local currency.</span>
@@ -453,7 +557,7 @@ export function Brief() {
         <h2 id="loc-h" className="section-label">Where</h2>
         <div className="grid-2" style={{ alignItems: "start", gap: 32 }}>
           <div className="stack">
-            <div className={`field${filling === "locmode" ? " filling" : ""}`} id="locmode" tabIndex={-1}>
+            <div className={`field${hot === "locmode" ? " filling" : ""}`} id="locmode" tabIndex={-1}>
               <span className="label">Where to look<Req /></span>
               <Segmented label="Where to look (required)" value={mode} onChange={setMode}
                 options={[{ value: "here", label: "Current location" }, { value: "city", label: "A city" }, { value: "anywhere", label: "Anywhere" }]} />
@@ -466,34 +570,34 @@ export function Brief() {
               </div>
             )}
             {mode === "city" && (
-              <div className={`field${filling === "city" ? " filling" : ""}`}><label htmlFor="city">City or campus<Req /></label>
+              <div className={`field${hot === "city" ? " filling" : ""}`}><label htmlFor="city">City or campus<Req /></label>
                 <input id="city" className={`input${shown.city ? " invalid" : ""}`} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Sepang, Malaysia" autoComplete="address-level2" maxLength={120} aria-required="true" {...desc("city", "city")} />
                 <Err id="city" msg={shown.city} /></div>
             )}
             {mode !== "anywhere" && (
-              <div className={`field${filling === "rad" ? " filling" : ""}`}>
+              <div className={`field${hot === "rad" ? " filling" : ""}`}>
                 <label htmlFor="rad">Radius: <span className="num">{radius} km</span></label>
                 <Slider id="rad" label="Search radius" value={radius} onChange={setRadius} min={5} max={500} step={5} format={(v) => `${v} kilometres`} />
               </div>
             )}
-            <div className={filling === "remote" ? "filling" : ""} id="remote" tabIndex={-1}><Switch checked={remote} onChange={setRemote} label="Remote jobs are OK" /></div>
+            <div className={hot === "remote" ? "filling" : ""} id="remote" tabIndex={-1}><Switch checked={remote} onChange={setRemote} label="Remote jobs are OK" /></div>
           </div>
           <div style={{ display: "grid", placeItems: "center" }}><div style={{ width: "100%", maxWidth: 240 }}><MapRing km={radius} anywhere={mode === "anywhere"} /></div></div>
         </div>
         <hr className="divider" />
         <div className="grid-2">
-          <div className={`field${filling === "countries" ? " filling" : ""}`}>
+          <div className={`field${hot === "countries" ? " filling" : ""}`}>
             <label htmlFor="countries">Countries to search<Req /> <span className="opt">up to 6</span></label>
             <MultiCombo id="countries" strayMsg="Pick a country from the list." label="Countries to search (required)" values={countries} onChange={setCountries} options={SEARCH_COUNTRIES} max={6} placeholder="Type a country" invalid={!!shown.countries} />
             <Err id="countries" msg={shown.countries} />
           </div>
           <div className="stack" style={{ gap: 8 }}>
-            <div className={`field${filling === "rights" ? " filling" : ""}`}>
+            <div className={`field${hot === "rights" ? " filling" : ""}`}>
               <label htmlFor="rights">I have the right to work in<Req /></label>
               <MultiCombo id="rights" strayMsg="Pick a country from the list." label="Countries where you have the right to work (required)" values={rights} onChange={setRights} options={RIGHTS_COUNTRIES} placeholder="Type a country" invalid={!!shown.rights} />
               <Err id="rights" msg={shown.rights} />
             </div>
-            <div className={filling === "sponsor" ? "filling" : ""} id="sponsor" tabIndex={-1}><Switch checked={sponsor} onChange={setSponsor} label="I need visa sponsorship elsewhere" /></div>
+            <div className={hot === "sponsor" ? "filling" : ""} id="sponsor" tabIndex={-1}><Switch checked={sponsor} onChange={setSponsor} label="I need visa sponsorship elsewhere" /></div>
           </div>
         </div>
       </section>
@@ -507,7 +611,7 @@ export function Brief() {
         )}
       </AnimatePresence>
       <div className="row">
-        <Button id="brief-go" type="submit" variant="primary" size="lg" disabled={!!filling || pending}>Read my brief<Icon name="arrow" /></Button>
+        <Button id="brief-go" className={nudge ? "go-nudge" : undefined} type="submit" variant="primary" size="lg" disabled={!!hot || pending}>Read my brief<Icon name="arrow" /></Button>
         {formErr && <span className="err" role="alert">{formErr}</span>}
       </div>
       <p className="tiny">Your data stays in this demo session and is never used to train AI.</p>
@@ -559,8 +663,26 @@ function CvPreview({ open, onClose, name }: { open: boolean; onClose: () => void
 
 // ------------------------------------------------------------------ Step 1b: the profile summary (all from state, no AI call)
 const TOOLS = new Set(["git", "docker", "kubernetes", "excel", "power bi", "tableau", "figma", "photoshop", "illustrator", "video editing",
-  "autocad", "solidworks", "matlab", "aws", "azure", "gcp", "linux", "ci/cd", "project management"]);
+  "autocad", "solidworks", "matlab", "ms office", "aws", "azure", "gcp", "linux", "ci/cd", "project management"]);
 const SPOKEN = new Set(["mandarin", "bahasa malaysia"]);
+// With more than 20 skills, the list folds into these families (each opens to show its sub-skills). Display only.
+const FAMILIES: [string, string[]][] = [
+  ["Programming languages", ["python", "java", "javascript", "typescript", "c++", "c#", "php", "kotlin", "swift", "golang"]],
+  ["Web development", ["web development", "html", "css", "react", "angular", "vue", "node.js", "express", "django", "flask", "fastapi", "spring boot", ".net", "rest api", "graphql"]],
+  ["Mobile", ["mobile development", "flutter", "react native", "android", "ios"]],
+  ["Data and databases", ["data analysis", "sql", "mysql", "postgresql", "mongodb", "redis", "pandas", "numpy", "statistics", "power bi", "tableau", "etl", "spark", "excel"]],
+  ["AI and machine learning", ["artificial intelligence", "machine learning", "deep learning", "pytorch", "tensorflow", "scikit-learn", "nlp", "computer vision", "llm"]],
+  ["Cloud and DevOps", ["git", "docker", "kubernetes", "aws", "azure", "gcp", "linux", "ci/cd", "testing"]],
+  ["Design and media", ["ui/ux", "figma", "graphic design", "photoshop", "illustrator", "animation", "3d modelling", "video editing"]],
+  ["Business and marketing", ["project management", "ms office", "digital marketing", "seo", "social media", "content writing", "sales", "customer service", "accounting", "financial analysis"]],
+  ["Engineering and security", ["cybersecurity", "networking", "embedded", "autocad", "solidworks", "matlab"]],
+  ["Languages", ["mandarin", "bahasa malaysia"]],
+];
+const FAM_ICON: Record<string, IconName> = {
+  "Programming languages": "code", "Web development": "globe", Mobile: "phone", "Data and databases": "database",
+  "AI and machine learning": "sparkle", "Cloud and DevOps": "terminal", "Design and media": "palette", "Business and marketing": "megaphone",
+  "Engineering and security": "shield", Languages: "chat", "More skills": "layers",
+};
 const SOURCES = [
   { label: "CV", cls: "src-cv" }, { label: "GitHub", cls: "src-gh" }, { label: "Your words", cls: "src-words" },
   { label: "Typed", cls: "src-typed" }, { label: "Portfolio", cls: "src-web" }, { label: "Added here", cls: "src-added" },
@@ -639,11 +761,19 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
   const search = async () => { setSearching(true); await act(() => api.search([...removed])); setSearching(false); };
 
   // Skills grouped, each with where it came from; the share of each source drawn as one calm bar.
-  const groups = [
-    { name: "Technical", list: p.skills.filter((s) => !TOOLS.has(s.key) && !SPOKEN.has(s.key)) },
-    { name: "Tools", list: p.skills.filter((s) => TOOLS.has(s.key)) },
-    { name: "Languages", list: p.skills.filter((s) => SPOKEN.has(s.key)) },
-  ];
+  const many = p.skills.length > 20;  // a long list folds into families, each with its sub-skills
+  const placed = new Set(FAMILIES.flatMap(([, ks]) => ks));
+  const groups = many
+    ? [...FAMILIES.map(([name, ks]) => ({ name, list: p.skills.filter((s) => ks.includes(s.key)) })),
+       { name: "More skills", list: p.skills.filter((s) => !placed.has(s.key)) }]
+    : [
+      { name: "Technical", list: p.skills.filter((s) => !TOOLS.has(s.key) && !SPOKEN.has(s.key)) },
+      { name: "Tools", list: p.skills.filter((s) => TOOLS.has(s.key)) },
+      { name: "Languages", list: p.skills.filter((s) => SPOKEN.has(s.key)) },
+      { name: "More skills", list: [] },
+    ];
+  // Other skills on the CV (no job-matching entry yet) sit with the rest, under "More skills".
+  const otherCv = (sum?.other_skills ?? []).filter((o) => !have.has(o.toLowerCase()));
   // Spoken languages on the CV that aren't job-matched skills (English, Tamil…) still show, as plain chips.
   const spokenExtra = (sum?.languages ?? []).filter((l) => {
     const t = l.toLowerCase().trim();
@@ -711,9 +841,9 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
             <div className="bf-bar" aria-hidden>{share.map((s) => <i key={s.label} className={s.cls} style={{ flex: s.n }} />)}</div>
             <div className="bf-legend-row">{share.map((s) => <span key={s.label}><i className={`bf-dot ${s.cls}`} aria-hidden />{s.label} {s.n}</span>)}</div>
             <div style={{ marginTop: 16 }}>
-              {groups.map((g) => (g.list.length || (g.name === "Languages" && spokenExtra.length)) ? (
-                <div className="bf-group" key={g.name}>
-                  <h4>{g.name}</h4>
+              {groups.map((g) => (g.list.length || (g.name === "Languages" && spokenExtra.length) || (g.name === "More skills" && otherCv.length)) ? (() => {
+                const n = g.list.filter((s) => !removed.has(s.key)).length + (g.name === "More skills" ? otherCv.length : 0);
+                const chips = (
                   <ul className="bf-skills">
                     {g.list.map((s) => {
                       const off = removed.has(s.key), src = source(s.evidence);
@@ -721,7 +851,7 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
                         <li key={s.key}>
                           <span className={`bf-skill${off ? " off" : ""}`}>
                             {s.skill}
-                            <span className="src"><i className={`bf-dot ${src.cls}`} aria-hidden />{src.label}</span>
+                            <span className="src" title={`From: ${src.label}`}><i className={`bf-dot ${src.cls}`} aria-hidden /><span className="sr-only">from {src.label}</span></span>
                             <InfoTip label={`Evidence for ${s.skill}`}>{s.evidence || "No evidence recorded"}</InfoTip>
                             <button type="button" className="x" aria-label={off ? `Keep ${s.skill}` : `Remove ${s.skill}`} onClick={() => toggle(s.key)}>
                               <Icon name={off ? "plus" : "x"} size={14} />
@@ -730,13 +860,25 @@ function ProfileSummary({ removed, setRemoved, onEdit }: { removed: Set<string>;
                         </li>
                       );
                     })}
-                    {g.name === "Languages" && spokenExtra.map((l) => <li key={l}><span className="bf-skill plain">{l}<span className="src"><i className="bf-dot src-cv" aria-hidden />CV</span></span></li>)}
+                    {g.name === "Languages" && spokenExtra.map((l) => <li key={l}><span className="bf-skill plain">{l}<span className="src" title="From: CV"><i className="bf-dot src-cv" aria-hidden /><span className="sr-only">from CV</span></span></span></li>)}
+                    {g.name === "More skills" && otherCv.map((o) => <li key={o}><span className="bf-skill plain">{o}<span className="src" title="From: CV"><i className="bf-dot src-cv" aria-hidden /><span className="sr-only">from CV</span></span></span></li>)}
                   </ul>
-                </div>
-              ) : null)}
+                );
+                return many ? (
+                  <details className="bf-group bf-fam" key={g.name}>
+                    <summary>
+                      <span className="bf-fam-ic" aria-hidden><Icon name={FAM_ICON[g.name] ?? "layers"} size={18} /></span>
+                      <span className="bf-fam-t"><b>{g.name}</b>
+                        <span className="bf-fam-peek">{[...g.list.map((s) => s.skill), ...(g.name === "More skills" ? otherCv : [])].slice(0, 3).join(" · ")}{n > 3 ? ` +${n - 3}` : ""}</span></span>
+                      <span className="bf-fam-n">{n + (g.name === "Languages" ? spokenExtra.length : 0)}</span>
+                      <Icon name="chevron" size={16} className="bf-fam-chev" />
+                    </summary>
+                    {chips}
+                  </details>
+                ) : <div className="bf-group" key={g.name}><h4>{g.name}</h4>{chips}</div>;
+              })() : null)}
             </div>
             {removed.size > 0 && <Button size="sm" variant="ghost" onClick={() => setRemoved(new Set())} style={{ marginTop: 8 }}>Undo removals ({removed.size})</Button>}
-            {(sum?.other_skills.length ?? 0) > 0 && <p className="small" style={{ marginTop: 12 }}>Also on your CV, not matched to jobs: {sum!.other_skills.join(", ")}</p>}
             <div className="field add-skill" style={{ marginTop: 16 }}>
               <label htmlFor="add-skill">Add a skill</label>
               <MultiCombo id="add-skill" label="Add a skill" values={[]} onChange={add} allowCustom options={known.filter((k) => !have.has(k.toLowerCase()))}

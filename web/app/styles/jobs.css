@@ -8,9 +8,11 @@
   transition: background var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
 .sel-all .tri svg { width: 12px; height: 12px; }
-.sel-all[aria-pressed="true"], .sel-all[aria-pressed="mixed"] { border-color: color-mix(in srgb, var(--brand) 45%, transparent); }
-.sel-all[aria-pressed="true"] { background: var(--brand-soft); color: var(--brand-ink); }
-.sel-all[aria-pressed="true"] .tri, .sel-all[aria-pressed="mixed"] .tri { background: var(--brand); border-color: var(--brand); }
+/* only "all selected" looks active; a partial selection just shows a muted dash in the box */
+.sel-all[aria-pressed="true"] { border-color: color-mix(in srgb, var(--brand) 45%, transparent); background: var(--brand-soft); color: var(--brand-ink); }
+.sel-all[aria-pressed="true"] .tri { background: var(--brand); border-color: var(--brand); }
+.sel-all[aria-pressed="mixed"] .tri { color: var(--muted); }
+[data-theme="dark"] .sel-all[aria-pressed="mixed"] .tri { color: var(--muted); }
 [data-theme="dark"] .sel-all .tri { color: #0d0d12; }
 
 /* Sticky selection bar: count, pill and hint on one row; the hint text shortens with an ellipsis, never wraps */
@@ -82,6 +84,30 @@
 
 @media (prefers-reduced-motion: reduce) { .sel-all .tri { transition: none; } }
 
+/* Search: the boards the search covers (Search.tsx boards) */
+.srch-boards { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; max-height: 3.6em; overflow: hidden; }
+.srch-boards .tiny { color: var(--muted); margin-right: 2px; }
+.srch-boards .pill { padding: 0 8px; }
+
+/* Jobs header + market card, compact: smaller art, icon badges, airy tiles, thinner bars */
+.stage-head:has(+ .mk) .art { width: 150px; height: 104px; }
+.mk { padding: var(--s4) var(--s5); gap: var(--s4); background: linear-gradient(180deg, var(--panel), var(--panel-2)); }
+.mk-head .section-label { color: var(--muted); }
+.mk-grid { gap: var(--s5); align-items: center; }
+.mk-tile + .mk-tile { padding-left: var(--s5); }
+.mk-t { font-size: var(--t-12); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); gap: 8px; }
+.mk-t svg { box-sizing: content-box; padding: 5px; border-radius: 8px; background: var(--brand-soft); }
+.mk-bars { gap: 6px; }
+.mk-bars .track { height: 6px; }
+.mk-big b { font-size: var(--t-24); }
+.mk-range { height: 8px; }
+@media (max-width: 900px) { .mk-tile + .mk-tile { padding-left: 0; } .mk-grid { gap: var(--s3); } }
+
+/* Jobs: guidance next to Show top / Select all */
+.tb-hint { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-13); color: var(--muted); white-space: nowrap; }
+.tb-hint svg { color: var(--brand); flex: none; }
+@media (max-width: 900px) { .tb-hint { display: none; } }
+
 .mk-axis { flex-wrap: wrap; gap: 2px var(--s2); }
 
 /* Skill check as its own section (Analysis.tsx SkillCheck + ProofChart): the check on the left, what proof is worth on the right */
@@ -96,20 +122,30 @@
 .pf-big { display: inline-flex; align-items: center; gap: var(--s2); color: var(--muted); }
 .pf-big b { font-size: var(--t-24); font-weight: 750; letter-spacing: -0.02em; }
 .pf-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.pf-rows li { display: grid; grid-template-columns: minmax(0, 8em) minmax(0, 1fr) 7ch; align-items: center; gap: var(--s3); font-size: var(--t-12); }
-.pf-rows .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
-.pf-rows .num { text-align: right; white-space: nowrap; }
-.pf-track { position: relative; height: 14px; }
-.pf-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; translate: 0 -50%; border-radius: 99px; background: var(--bg-2); }
-.pf-span { position: absolute; top: 50%; height: 4px; translate: 0 -50%; border-radius: 99px; background: linear-gradient(90deg, var(--red), var(--mint)); }
-.pf-dot { position: absolute; top: 50%; width: 12px; height: 12px; translate: -50% -50%; border-radius: 50%; border: 2px solid var(--panel); }
-.pf-dot.bad { background: var(--red); }
-.pf-dot.good { background: var(--mint); }
-.pf-now { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--ink); }
-.pf-key { display: flex; flex-wrap: wrap; gap: 4px var(--s4); }
+/* Each job: full title and company on their own line (wrapping, never cut), then the bar and today → proven. */
+.pf-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px var(--s3); }
+.pf-job { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); min-width: 0; }
+.pf-job b { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-13); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.pf-job b svg { flex: none; color: var(--mint-ink); }
+.pf-job .tiny { color: var(--muted); overflow-wrap: anywhere; }
+.pf-bar { position: relative; height: 8px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.pf-bar i { position: absolute; inset-block: 0; left: 0; border-radius: 99px; }
+.pf-today { background: var(--brand); }
+.pf-gain { background: color-mix(in srgb, var(--mint) 55%, transparent); }
+.pf-nums { white-space: nowrap; color: var(--muted); }
+.pf-nums b { color: var(--mint-ink); }
+.pf-key { display: flex; flex-wrap: wrap; gap: 4px var(--s4); color: var(--muted); }
 .pf-key span { display: inline-flex; align-items: center; gap: 6px; }
-.pf-key .pf-dot, .pf-key .pf-now { position: static; translate: none; display: inline-block; }
-.pf-key .pf-now { height: 12px; }
+.pf-key svg { color: var(--mint-ink); }
+.pf-sw { display: inline-block; width: 14px; height: 8px; border-radius: 99px; }
+.pf-sw.today { background: var(--brand); }
+.pf-sw.gain { background: color-mix(in srgb, var(--mint) 55%, transparent); }
+/* After a weak skill check: the picked jobs that use what the student did prove */
+.vf-focus { display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s3); border-radius: var(--r-ctl); background: var(--mint-soft); color: var(--ink-2); }
+.vf-focus > svg { flex: none; margin-top: 2px; color: var(--mint-ink); }
+.vf-focus-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vf-focus-jobs li { display: grid; }
+.vf-fj-t { font-size: var(--t-13); font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 @media (max-width: 900px) { .vf-hero { grid-template-columns: 1fr; } }
 
 /* "Select recommended": each card glows as its choice is set */
